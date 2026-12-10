@@ -1,8 +1,8 @@
 /**
  * Temu: die Quittung jeder bezahlten Bestellung aus „Deine Bestellungen“. Die Seite lädt die Bestellungen über
- * `/api/bg/aristotle/user_order_list` (weitere lädt der Knopf „Mehr“ unter der Liste); das Rezept liest diese Antworten mit. Die Quittung
- * steht unter `bgt_order_receipt.html?parent_order_sn=…` („Quittung ansehen“ an der Bestellung) mit Artikeln,
- * Händlern, Versand, Einfuhrabgaben und enthaltener Umsatzsteuer; das Rezept druckt sie als PDF.
+ * `/api/bg/aristotle/user_order_list` (weitere lädt der Knopf „Mehr“); das Rezept liest diese Antworten mit. Die
+ * Quittung steht unter `bgt_order_receipt.html?parent_order_sn=…` („Quittung ansehen“ an der Bestellung) mit
+ * Artikeln, Händlern, Versand, Einfuhrabgaben und enthaltener Umsatzsteuer; das Rezept druckt sie als PDF.
  */
 import type { Page, Response } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
@@ -85,24 +85,106 @@ async function readOrderList(response: Response) {
 /** Höchstzahl der Runden Nachladen (je ein Klick auf „Mehr“) */
 const MAX_ROUNDS = 60;
 
-/** So lange wartet das Rezept auf den Knopf „Mehr“ und nach dem Klick auf neue Bestellungen: Temu lädt langsam */
+/**
+ * So lange wartet das Rezept je Runde höchstens, auf den Knopf „Mehr“ und auf neue Bestellungen zusammen: Temu lädt
+ * langsam
+ */
 const ROUND_WAIT_MS = 20_000;
 
+/** Attribut, mit dem `markLoadMore` den Knopf „Mehr“ kennzeichnet, damit nur er geklickt wird */
+const MORE_MARK = "data-abgeholt-more";
+
 /**
- * Der Knopf „Mehr“ unter der Liste; erst ein Klick lädt ältere Bestellungen nach, Scrollen nicht. Ob Temu ihn als
- * button oder als anderes Element baut, ist offen, deshalb gilt die Rolle button oder ein Element mit genau dem Text
- * „Mehr“. „Genau“ lässt „Mehr erfahren“ aus. Gibt es mehrere (etwa ein Menü „Mehr“ in der Kopfzeile), zählt das
- * letzte: Der Knopf steht unter der Liste, also spät im Dokument.
+ * Kennzeichnet den Knopf „Mehr“ unter der Liste. Die Seite ist nicht vertrauenswürdig und hat weitere „Mehr“ (Kopf-
+ * und Mobilmenü, Menü je Bestellung, Fußzeile, Formulare), die nie geklickt werden dürfen. Deshalb gilt nur ein
+ * Element mit genau dem Text „Mehr“, wenn es
+ * - sichtbar ist und Mausereignisse annimmt,
+ * - weder in einem Link noch in einem Formular noch ein Submit-Knopf ist,
+ * - im Behälter der Liste oder dessen Elternelement steht (der Behälter ist der kleinste gemeinsame Vorfahre der
+ *   Stellen, die eine bekannte Bestellnummer zeigen, nie body oder html),
+ * - nicht in einer Bestellkarte liegt (auch nicht in der zu einer unbekannten Bestellung) und im Dokument nach der
+ *   letzten bekannten Karte kommt
+ * und es genau eines gibt. Sonst wird nichts gekennzeichnet, und es gibt keinen Klick. Läuft im Browser, daher
+ * ohne Verweise nach außen.
  */
-const moreButton = (page: Page) =>
-  page
-    .getByRole("button", { name: "Mehr", exact: true })
-    .or(page.getByText("Mehr", { exact: true }))
-    .last();
+function markLoadMore({
+  attribute,
+  orderNumbers,
+}: {
+  attribute: string;
+  orderNumbers: string[];
+}): boolean {
+  for (const old of document.querySelectorAll(`[${attribute}]`)) old.removeAttribute(attribute);
+  if (orderNumbers.length === 0) return false;
+  const known = new RegExp(
+    orderNumbers.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
+  );
+  const shown = (element: Element) => element.getClientRects().length > 0;
+  const anchors: Element[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (
+      parent &&
+      !parent.closest("script, style, template, noscript") &&
+      known.test(node.nodeValue ?? "")
+    )
+      anchors.push(parent);
+  }
+  for (const link of document.querySelectorAll("a[href]"))
+    if (known.test(link.getAttribute("href") ?? "")) anchors.push(link);
+  const visibleAnchors = anchors.filter(shown);
+  if (visibleAnchors.length === 0) return false;
+  let container: Element | null = visibleAnchors[0]!;
+  while (container && !visibleAnchors.every((anchor) => container?.contains(anchor)))
+    container = container.parentElement;
+  // Ist die Fundstelle selbst der gemeinsame Vorfahr (eine einzige Karte), zählt ihr Elternelement
+  if (container && visibleAnchors.includes(container)) container = container.parentElement;
+  if (!container || container === document.body || container === document.documentElement)
+    return false;
+  const parent = container.parentElement;
+  const scope =
+    parent && parent !== document.body && parent !== document.documentElement ? parent : container;
+  const cardOf = (anchor: Element) => {
+    let card = anchor;
+    while (card.parentElement && card.parentElement !== container) card = card.parentElement;
+    return card;
+  };
+  const cards = visibleAnchors.map(cardOf);
+  const lastCard = cards.reduce((last, card) =>
+    last.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? card : last,
+  );
+  // Auch Karten zu Bestellungen, die das Rezept nicht kennt (verworfene Antwort), sind keine Knöpfe der Liste
+  for (const link of document.querySelectorAll("a[href*='parent_order_sn=']"))
+    if (container.contains(link) && link !== container) cards.push(cardOf(link));
+  const withText = [...scope.querySelectorAll("*")].filter(
+    (el) => (el.textContent ?? "").trim() === "Mehr",
+  );
+  const matches = withText.filter((el) => {
+    if (withText.some((other) => other !== el && el.contains(other))) return false;
+    if (el.closest("a[href], form, [type=submit]")) return false;
+    if (cards.some((card) => card.contains(el))) return false;
+    if (!(lastCard.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    const style = getComputedStyle(el);
+    return (
+      shown(el) &&
+      style.visibility === "visible" &&
+      style.opacity !== "0" &&
+      style.pointerEvents !== "none"
+    );
+  });
+  if (matches.length !== 1) return false;
+  matches[0]!.setAttribute(attribute, "");
+  return true;
+}
+
+const MORE_FAILS =
+  "Temu meldet ältere Bestellungen, aber der Knopf „Mehr“ zum Nachladen fehlt oder lässt sich nicht klicken";
 
 /**
  * Klickt auf „Mehr“, bis die älteste Bestellung vor `since` liegt oder Temu keine weiteren meldet. Kommen gemeldete
- * nicht an (kein Knopf, nichts Neues nach dem Klick, `maxRounds` erreicht), ist das ein Fehler.
+ * nicht an (Knopf fehlt oder nicht klickbar, nichts Neues nach dem Klick, `maxRounds` erreicht), ist das ein
+ * Fehler. Je Runde gelten höchstens `waitMs` für Knopf und Antwort zusammen.
  */
 async function loadOlder(
   page: Page,
@@ -120,16 +202,28 @@ async function loadOlder(
         `Temu meldet im Abrufzeitraum ältere Bestellungen, aber das Rezept hört nach ${maxRounds} Runden Nachladen auf. Erneut abrufen hilft nicht: einmal ab einem späteren Datum abrufen oder ein neues Konto mit späterem Startdatum anlegen, siehe Rezepte › Temu`,
       );
     }
+    const deadline = Date.now() + waitMs;
     const before = orders.size;
-    try {
-      await moreButton(page).click({ timeout: waitMs });
-    } catch {
-      throw incomplete(
-        "Temu meldet ältere Bestellungen, aber es gibt keinen Knopf „Mehr“ zum Nachladen",
-      );
-    }
-    for (let waited = 0; waited < waitMs && orders.size === before && hasMore(); waited += 500) {
+    // Den Knopf abwarten: Temu zeigt ihn erst nach der Antwort und ersetzt ihn beim Laden durch einen Spinner
+    let found = false;
+    while (!found) {
+      found = await page.evaluate(markLoadMore, {
+        attribute: MORE_MARK,
+        orderNumbers: [...orders.keys()],
+      });
+      if (found || Date.now() >= deadline) break;
       await page.waitForTimeout(500);
+    }
+    const marked = page.locator(`[${MORE_MARK}]`);
+    if (!found || (await marked.count()) !== 1) throw incomplete(MORE_FAILS);
+    try {
+      // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst spät kam
+      await marked.click({ timeout: Math.max(deadline - Date.now(), 500) });
+    } catch {
+      throw incomplete(MORE_FAILS);
+    }
+    while (Date.now() < deadline && orders.size === before && hasMore()) {
+      await page.waitForTimeout(250);
     }
     if (orders.size === before && hasMore())
       throw incomplete("Temu meldet ältere Bestellungen, aber beim Nachladen kommen keine neuen");

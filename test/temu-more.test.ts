@@ -99,6 +99,18 @@ describe("Rezept temu-de: Nachladen über den Knopf „Mehr“", () => {
 });
 
 describe("Rezept temu-de: fehlender oder nicht klickbarer Knopf „Mehr“ ist ein Fehler", () => {
+  it("klickt keinen, wenn es zwei gleiche Knöpfe gibt, und meldet es", async () => {
+    const page = await openFakeOrders(browser, {
+      responses: threePages,
+      onLoad: ["1"],
+      onMore: [["2"], ["3"]],
+      twice: true,
+    });
+    await expect(loadOrders(page, "2020-01-01", { waitMs: 1_500 })).rejects.toThrow(noMore);
+    expect(await clicks(page)).toEqual({ more: 0, other: 0 });
+    await page.close();
+  });
+
   it("meldet einen Fehler, wenn es den Knopf nicht gibt, und klickt keines der anderen „Mehr“", async () => {
     const page = await openFakeOrders(browser, {
       responses: { "1": list([fakeOrder(1), fakeOrder(2)], true) },

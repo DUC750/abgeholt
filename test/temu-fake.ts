@@ -43,10 +43,12 @@ interface FakeOrders {
   moreDelayMs?: number;
   /** Ein Cookie-Hinweis über der ganzen Seite verdeckt den Knopf */
   overlay?: boolean;
-  /** Unter dem Knopf steht ein Formular mit einem Submit-Knopf „Mehr“ */
+  /** Unter dem Knopf stehen ein Formular mit einem Knopf „Mehr“ und ein Submit-Knopf „Mehr“ außerhalb davon */
   form?: boolean;
-  /** Ein durchsichtiges „Mehr“ ohne Mausereignisse liegt über einem Knopf „Erneut kaufen“ */
+  /** Ein „Mehr“ ohne Mausereignisse liegt über einem Knopf „Erneut kaufen“ (beides unter dem Knopf) */
   ghost?: boolean;
+  /** Der Knopf steht zweimal da, es gibt also keinen eindeutigen */
+  twice?: boolean;
 }
 
 /**
@@ -79,25 +81,29 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       : moreAs === "div"
         ? '<div id="more">Mehr</div>'
         : '<button id="more">Mehr <svg width="12" height="12"><path d="M2 4l4 4 4-4"/></svg></button>';
-  const extras = [
+  // Unter der Liste, im selben Bereich wie der Knopf
+  const below = [
+    '<a class="other" href="#">Mehr</a>',
     fake.form
-      ? '<form action="https://www.temu.com/api/order/cancel" method="post"><button type="submit" class="other">Mehr</button></form>'
+      ? '<form action="https://www.temu.com/api/order/cancel" method="post"><button type="button" class="other">Mehr</button></form><button type="submit" form="cancel" class="other">Mehr</button>'
       : "",
     fake.ghost
-      ? '<button class="other" style="position:absolute;top:900px;left:0">Erneut kaufen</button><div class="other" style="position:absolute;top:900px;left:0;pointer-events:none;opacity:0">Mehr</div>'
-      : "",
-    fake.overlay
-      ? '<div style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9">Cookies? <button class="other">Ablehnen</button></div>'
+      ? '<button class="other" style="position:absolute;top:900px;left:0">Erneut kaufen</button><div class="other" style="position:absolute;top:900px;left:0;pointer-events:none">Mehr</div>'
       : "",
   ].join("");
+  const overlay = fake.overlay
+    ? '<div style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9">Cookies? <button class="other">Ablehnen</button></div>'
+    : "";
   await page.route("https://www.temu.com/bgt_orders.html", (route) =>
     route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><nav><a class="other" href="#">Mehr</a></nav>
+<section><div><span class="other">Mehr</span></div>
 <main id="list" style="min-height: 800px"><h1>Deine Bestellungen</h1></main>
 <div id="slot"></div>
+${below}</section>
 <button class="other">Mehr erfahren</button>
-${extras}
+${overlay}
 <footer><a class="other" href="#">Mehr</a></footer>
 <div style="display: none"><a class="other" href="#">Mehr</a></div>
 <script>
@@ -128,7 +134,7 @@ ${extras}
     if (e.target.closest(".other")) { e.preventDefault(); window.otherClicks++; }
   });
   const show = () => {
-    slot.innerHTML = ${JSON.stringify(more)};
+    slot.innerHTML = ${JSON.stringify(fake.twice ? more + more : more)};
     slot.firstElementChild?.addEventListener("click", () => {
       window.moreClicks++;
       // Beim Laden steht ein Spinner statt des Knopfs
