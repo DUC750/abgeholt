@@ -37,10 +37,24 @@ interface FakeOrders {
   onLoad: string[];
   /** Je Klick auf „Mehr“ die nächste Gruppe von Antworten; danach lädt ein Klick nichts mehr */
   onMore?: string[][];
-  /** Als was die Seite „Mehr“ baut (Standard: button mit Pfeil); false: ganz ohne, auch ohne Menü „Mehr“ */
+  /** Als was die Seite „Mehr“ unter der Liste baut (Standard: button mit Pfeil); false: gar nicht, andere „Mehr“ bleiben */
   moreAs?: "button" | "div" | false;
+  /** Der Knopf erscheint erst so viele ms nach den ersten Antworten (Temu rendert langsam) */
+  moreDelayMs?: number;
+  /** Ein Cookie-Hinweis über der ganzen Seite verdeckt den Knopf */
+  overlay?: boolean;
+  /** Unter dem Knopf steht ein Formular mit einem Submit-Knopf „Mehr“ */
+  form?: boolean;
+  /** Ein durchsichtiges „Mehr“ ohne Mausereignisse liegt über einem Knopf „Erneut kaufen“ */
+  ghost?: boolean;
 }
 
+/**
+ * Erfundene Seite „Deine Bestellungen“. Sie zeigt zu jeder geladenen Bestellung eine Karte mit Nummer, „Quittung
+ * ansehen“ und einem Aktionsmenü „Mehr“. Unter der Liste steht der Knopf „Mehr“, der beim Laden durch einen Spinner
+ * ersetzt wird; drumherum weitere Elemente mit dem Text „Mehr“: Kopfmenü, Fußzeile, verstecktes Mobilmenü und
+ * „Mehr erfahren“. Jeder Klick auf eines davon zählt in `otherClicks`, der Klick auf den Knopf in `moreClicks`.
+ */
 export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promise<Page> {
   const page = await browser.newPage();
   // Jeder Aufruf mit `?p=` wird hier beantwortet, auch an fremde Hosts: nichts geht ins Netz
@@ -65,30 +79,64 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       : moreAs === "div"
         ? '<div id="more">Mehr</div>'
         : '<button id="more">Mehr <svg width="12" height="12"><path d="M2 4l4 4 4-4"/></svg></button>';
+  const extras = [
+    fake.form
+      ? '<form action="https://www.temu.com/api/order/cancel" method="post"><button type="submit" class="other">Mehr</button></form>'
+      : "",
+    fake.ghost
+      ? '<button class="other" style="position:absolute;top:900px;left:0">Erneut kaufen</button><div class="other" style="position:absolute;top:900px;left:0;pointer-events:none;opacity:0">Mehr</div>'
+      : "",
+    fake.overlay
+      ? '<div style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9">Cookies? <button class="other">Ablehnen</button></div>'
+      : "",
+  ].join("");
   await page.route("https://www.temu.com/bgt_orders.html", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><nav>${moreAs === false ? "" : '<a id="menu" href="#">Mehr</a>'}</nav>
-<main style="height: 5000px">Deine Bestellungen</main>
-<button id="decoy">Mehr erfahren</button>
-${more}
+      body: `<!doctype html><nav><a class="other" href="#">Mehr</a></nav>
+<main id="list" style="min-height: 800px"><h1>Deine Bestellungen</h1></main>
+<div id="slot"></div>
+<button class="other">Mehr erfahren</button>
+${extras}
+<footer><a class="other" href="#">Mehr</a></footer>
+<div style="display: none"><a class="other" href="#">Mehr</a></div>
 <script>
   const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+  const list = document.getElementById("list");
+  const slot = document.getElementById("slot");
+  const render = (text) => {
+    try {
+      for (const order of JSON.parse(text).view_orders) {
+        if (typeof order?.parent_order_sn !== "string") continue;
+        const sn = order.parent_order_sn;
+        list.insertAdjacentHTML("beforeend", '<div class="card">' + sn
+          + ' <a href="/bgt_order_receipt.html?parent_order_sn=' + sn + '">Quittung ansehen</a>'
+          + ' <span class="other" role="button">Mehr</span></div>');
+      }
+    } catch {}
+  };
   const load = (names) => names.reduce((prev, name) => prev
     .then(() => fetch(name.startsWith("https:") ? name : "/api/bg/aristotle/user_order_list?p=" + name))
-    .then((r) => r.text(), () => {})
+    .then((r) => r.text(), () => null)
+    .then((text) => { if (text) render(text); })
     .then(pause), Promise.resolve());
-  load(${JSON.stringify(fake.onLoad)});
   const groups = ${JSON.stringify(fake.onMore ?? [])};
   let next = 0;
   window.moreClicks = 0;
   window.otherClicks = 0;
-  for (const id of ["menu", "decoy"])
-    document.getElementById(id)?.addEventListener("click", () => window.otherClicks++);
-  document.getElementById("more")?.addEventListener("click", () => {
-    window.moreClicks++;
-    if (next < groups.length) load(groups[next++]);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".other")) { e.preventDefault(); window.otherClicks++; }
   });
+  const show = () => {
+    slot.innerHTML = ${JSON.stringify(more)};
+    slot.firstElementChild?.addEventListener("click", () => {
+      window.moreClicks++;
+      // Beim Laden steht ein Spinner statt des Knopfs
+      slot.innerHTML = '<div class="spinner">…</div>';
+      (next < groups.length ? load(groups[next++]) : Promise.resolve()).then(() => setTimeout(show, 150));
+    });
+  };
+  load(${JSON.stringify(fake.onLoad)}).then(() => setTimeout(show, ${fake.moreDelayMs ?? 0}));
 </script>`,
     }),
   );
