@@ -7,7 +7,7 @@ der Bestellung): Artikel, Händler, Versand, Einfuhrabgaben und enthaltene Umsat
   Anmeldungen oft ein Captcha oder einen Code ab.
 - **Keine Quittung:** für unbezahlte und stornierte Bestellungen; das Protokoll nennt ihre Anzahl.
 - **Bestellungen unvollständig:** Meldet Temu ältere Bestellungen, die das Rezept nicht laden kann, endet der Abruf
-  mit einem Fehler statt als erfolgreich. Bei „beim Scrollen kommen keine neuen“ noch einmal abrufen; kommt der Fehler
+  mit einem Fehler statt als erfolgreich. Bei „beim Nachladen kommen keine neuen“ noch einmal abrufen; kommt der Fehler
   wieder, ein [Issue melden](https://github.com/Speicherstadt/abgeholt/issues/new?template=fehler.yml).
 - **„Temu antwortet, aber das Rezept erkennt die Bestellliste nicht“:** Datum und Uhrzeit des Rechners prüfen und noch
   einmal abrufen; kommt die Meldung wieder, hat Temu seine Antwort geändert: ein
