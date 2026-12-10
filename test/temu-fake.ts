@@ -37,7 +37,7 @@ interface FakeOrders {
   onLoad: string[];
   /** Je Klick auf „Mehr“ die nächste Gruppe von Antworten; danach lädt ein Klick nichts mehr */
   onMore?: string[][];
-  /** Als was die Seite „Mehr“ baut (Standard: button mit Pfeil); false: ganz ohne */
+  /** Als was die Seite „Mehr“ baut (Standard: button mit Pfeil); false: ganz ohne, auch ohne Menü „Mehr“ */
   moreAs?: "button" | "div" | false;
 }
 
@@ -68,7 +68,7 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
   await page.route("https://www.temu.com/bgt_orders.html", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><nav><a id="menu" href="#">Mehr</a></nav>
+      body: `<!doctype html><nav>${moreAs === false ? "" : '<a id="menu" href="#">Mehr</a>'}</nav>
 <main style="height: 5000px">Deine Bestellungen</main>
 <button id="decoy">Mehr erfahren</button>
 ${more}
@@ -84,7 +84,7 @@ ${more}
   window.moreClicks = 0;
   window.otherClicks = 0;
   for (const id of ["menu", "decoy"])
-    document.getElementById(id).addEventListener("click", () => window.otherClicks++);
+    document.getElementById(id)?.addEventListener("click", () => window.otherClicks++);
   document.getElementById("more")?.addEventListener("click", () => {
     window.moreClicks++;
     if (next < groups.length) load(groups[next++]);

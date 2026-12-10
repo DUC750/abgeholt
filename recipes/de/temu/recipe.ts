@@ -1,6 +1,6 @@
 /**
  * Temu: die Quittung jeder bezahlten Bestellung aus „Deine Bestellungen“. Die Seite lädt die Bestellungen über
- * `/api/bg/aristotle/user_order_list` (beim Scrollen weitere); das Rezept liest diese Antworten mit. Die Quittung
+ * `/api/bg/aristotle/user_order_list` (weitere lädt der Knopf „Mehr“ unter der Liste); das Rezept liest diese Antworten mit. Die Quittung
  * steht unter `bgt_order_receipt.html?parent_order_sn=…` („Quittung ansehen“ an der Bestellung) mit Artikeln,
  * Händlern, Versand, Einfuhrabgaben und enthaltener Umsatzsteuer; das Rezept druckt sie als PDF.
  */
@@ -82,15 +82,27 @@ async function readOrderList(response: Response) {
   return { orders: body.view_orders, hasMore: body.has_next_page ?? body.has_next };
 }
 
-/** Höchstzahl der Runden Nachladen beim Scrollen */
+/** Höchstzahl der Runden Nachladen (je ein Klick auf „Mehr“) */
 const MAX_ROUNDS = 60;
 
-/** So lange wartet das Rezept nach dem Scrollen auf neue Bestellungen */
-const ROUND_WAIT_MS = 8_000;
+/** So lange wartet das Rezept auf den Knopf „Mehr“ und nach dem Klick auf neue Bestellungen: Temu lädt langsam */
+const ROUND_WAIT_MS = 20_000;
 
 /**
- * Scrollt, bis die älteste Bestellung vor `since` liegt oder Temu keine weiteren meldet. Kommen gemeldete nicht an
- * (nichts Neues nach dem Scrollen, `maxRounds` erreicht), ist das ein Fehler.
+ * Der Knopf „Mehr“ unter der Liste; erst ein Klick lädt ältere Bestellungen nach, Scrollen nicht. Ob Temu ihn als
+ * button oder als anderes Element baut, ist offen, deshalb gilt die Rolle button oder ein Element mit genau dem Text
+ * „Mehr“. „Genau“ lässt „Mehr erfahren“ aus. Gibt es mehrere (etwa ein Menü „Mehr“ in der Kopfzeile), zählt das
+ * letzte: Der Knopf steht unter der Liste, also spät im Dokument.
+ */
+const moreButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "Mehr", exact: true })
+    .or(page.getByText("Mehr", { exact: true }))
+    .last();
+
+/**
+ * Klickt auf „Mehr“, bis die älteste Bestellung vor `since` liegt oder Temu keine weiteren meldet. Kommen gemeldete
+ * nicht an (kein Knopf, nichts Neues nach dem Klick, `maxRounds` erreicht), ist das ein Fehler.
  */
 async function loadOlder(
   page: Page,
@@ -109,12 +121,18 @@ async function loadOlder(
       );
     }
     const before = orders.size;
-    await page.mouse.wheel(0, 20_000);
+    try {
+      await moreButton(page).click({ timeout: waitMs });
+    } catch {
+      throw incomplete(
+        "Temu meldet ältere Bestellungen, aber es gibt keinen Knopf „Mehr“ zum Nachladen",
+      );
+    }
     for (let waited = 0; waited < waitMs && orders.size === before && hasMore(); waited += 500) {
       await page.waitForTimeout(500);
     }
     if (orders.size === before && hasMore())
-      throw incomplete("Temu meldet ältere Bestellungen, aber beim Scrollen kommen keine neuen");
+      throw incomplete("Temu meldet ältere Bestellungen, aber beim Nachladen kommen keine neuen");
   }
 }
 
