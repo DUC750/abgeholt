@@ -1,5 +1,5 @@
 /** Rezept temu-de im echten Chromium auf der erfundenen Seite aus `temu-fake.ts`. */
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadOrders } from "../recipes/de/temu/recipe.ts";
 import {
@@ -38,7 +38,7 @@ describe("Rezept temu-de: nur Antworten mit Bestellliste zählen", () => {
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
         onLoad: ["1", "bad"],
-        onWheel: [["2"]],
+        onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
       expect(ids).toEqual(sn(1, 2, 3, 4, 5));
@@ -69,7 +69,7 @@ describe("Rezept temu-de: nur die Bestellliste von Temu zählt", () => {
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
         onLoad: ["1", url],
-        onWheel: [["2"]],
+        onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
       expect(ids).toEqual(sn(1, 2, 3, 4, 5));
@@ -107,7 +107,7 @@ describe("Rezept temu-de: nur plausible Bestellzeiten", () => {
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
         onLoad: ["1", "bad"],
-        onWheel: [["2"]],
+        onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
       expect(ids).toEqual(sn(1, 2, 3, 4, 5));
@@ -120,7 +120,7 @@ describe("Rezept temu-de: nur plausible Bestellzeiten", () => {
     const page = await openFakeOrders(browser, {
       responses: { "1": list([fakeOrder(1), fakeOrder(2)], true), "2": list([ms], false) },
       onLoad: ["1"],
-      onWheel: [["2"]],
+      onMore: [["2"]],
     });
     await expect(loadOrders(page, "2020-01-01", { waitMs: 1_000 })).rejects.toThrow(
       /ältere Bestellungen/,
@@ -149,10 +149,90 @@ describe("Rezept temu-de: jede Bestellung zählt einmal", () => {
         "2": list([fakeOrder(6), fakeOrder(4), fakeOrder(5)], true),
       },
       onLoad: ["1"],
-      onWheel: [["2"]],
+      onMore: [["2"]],
     });
     const { ids } = await fetchInvoices(page, orderDay(5));
     expect(ids).toEqual(sn(1, 2, 3, 4, 5));
+    await page.close();
+  });
+});
+
+describe("Rezept temu-de: Nachladen über den Knopf „Mehr“", () => {
+  const clicks = (page: Page) =>
+    page.evaluate(() => ({
+      more: (window as unknown as { moreClicks: number }).moreClicks,
+      other: (window as unknown as { otherClicks: number }).otherClicks,
+    }));
+
+  it.each(["button", "div"] as const)(
+    "lädt als %s alle Seiten bis since und klickt kein anderes „Mehr“",
+    async (moreAs) => {
+      const page = await openFakeOrders(browser, {
+        responses: {
+          "1": list([fakeOrder(1), fakeOrder(2)], true),
+          "2": list([fakeOrder(3), fakeOrder(4)], true),
+          "3": list([fakeOrder(5), fakeOrder(6)], false),
+        },
+        onLoad: ["1"],
+        onMore: [["2"], ["3"]],
+        moreAs,
+      });
+      const { ids } = await fetchInvoices(page);
+      expect(ids).toEqual(sn(1, 2, 3, 4, 5, 6));
+      expect(await clicks(page)).toEqual({ more: 2, other: 0 });
+      await page.close();
+    },
+  );
+
+  it("klickt nicht mehr, sobald die älteste Bestellung vor since liegt", async () => {
+    const page = await openFakeOrders(browser, {
+      responses: {
+        "1": list([fakeOrder(1), fakeOrder(2)], true),
+        "2": list([fakeOrder(3), fakeOrder(4)], true),
+        "3": list([fakeOrder(5)], true),
+      },
+      onLoad: ["1"],
+      onMore: [["2"], ["3"]],
+    });
+    const { ids } = await fetchInvoices(page, orderDay(3));
+    expect(ids).toEqual(sn(1, 2, 3));
+    expect((await clicks(page)).more).toBe(1);
+    await page.close();
+  });
+
+  it("meldet einen Fehler, wenn es keinen Knopf „Mehr“ gibt, sonst fehlen ältere ohne Hinweis", async () => {
+    const page = await openFakeOrders(browser, {
+      responses: { "1": list([fakeOrder(1), fakeOrder(2)], true) },
+      onLoad: ["1"],
+      moreAs: false,
+    });
+    await expect(loadOrders(page, "2020-01-01", { waitMs: 1_000 })).rejects.toThrow(
+      /Bestellungen unvollständig.*keinen Knopf „Mehr“/,
+    );
+    await page.close();
+  });
+
+  it("meldet einen Fehler, wenn nach dem Klick nichts Neues kommt", async () => {
+    const page = await openFakeOrders(browser, {
+      responses: { "1": list([fakeOrder(1), fakeOrder(2)], true) },
+      onLoad: ["1"],
+    });
+    await expect(loadOrders(page, "2020-01-01", { waitMs: 1_000 })).rejects.toThrow(
+      /Bestellungen unvollständig.*beim Nachladen kommen keine neuen/,
+    );
+    await page.close();
+  });
+
+  it("Scrollen allein lädt nichts nach", async () => {
+    const page = await openFakeOrders(browser, {
+      responses: { "1": list([fakeOrder(1)], true), "2": list([fakeOrder(2)], false) },
+      onLoad: ["1"],
+      onMore: [["2"]],
+    });
+    await page.goto("https://www.temu.com/bgt_orders.html");
+    await page.mouse.wheel(0, 20_000);
+    await page.waitForTimeout(500);
+    expect(await clicks(page)).toEqual({ more: 0, other: 0 });
     await page.close();
   });
 });
@@ -169,11 +249,11 @@ describe("Rezept temu-de: unvollständiger Abruf ist ein Fehler", () => {
     await page.close();
   });
 
-  it("meldet einen Fehler, wenn Scrollen nur dieselbe Seite noch einmal bringt, sonst fehlen ältere ohne Hinweis", async () => {
+  it("meldet einen Fehler, wenn Nachladen nur dieselbe Seite noch einmal bringt, sonst fehlen ältere ohne Hinweis", async () => {
     const page = await openFakeOrders(browser, {
       responses: { "1": list([fakeOrder(1), fakeOrder(2)], true) },
       onLoad: ["1"],
-      onWheel: [["1"]],
+      onMore: [["1"]],
     });
     await expect(loadOrders(page, "2020-01-01", { waitMs: 1_000 })).rejects.toThrow(
       /ältere Bestellungen/,
@@ -190,7 +270,7 @@ describe("Rezept temu-de: unvollständiger Abruf ist ein Fehler", () => {
         "4": list([fakeOrder(4)], true),
       },
       onLoad: ["1"],
-      onWheel: [["2"], ["3"], ["4"]],
+      onMore: [["2"], ["3"], ["4"]],
     });
     await expect(loadOrders(page, "2020-01-01", { maxRounds: 2 })).rejects.toThrow(
       /im Abrufzeitraum ältere Bestellungen.*nach 2 Runden.*Erneut abrufen hilft nicht.*späterem Startdatum.*Rezepte › Temu/,
@@ -205,7 +285,7 @@ describe("Rezept temu-de: unvollständiger Abruf ist ein Fehler", () => {
         "2": list([fakeOrder(3)], false),
       },
       onLoad: ["1"],
-      onWheel: [["2", "1"]],
+      onMore: [["2", "1"]],
     });
     const { ids } = await fetchInvoices(page);
     expect(ids).toEqual(sn(1, 2, 3));
@@ -216,7 +296,7 @@ describe("Rezept temu-de: unvollständiger Abruf ist ein Fehler", () => {
     const page = await openFakeOrders(browser, {
       responses: { "1": list([fakeOrder(1), fakeOrder(2)], true), ende: list([], false) },
       onLoad: ["1"],
-      onWheel: [["ende"]],
+      onMore: [["ende"]],
     });
     const { ids } = await fetchInvoices(page);
     expect(ids).toEqual(sn(1, 2));

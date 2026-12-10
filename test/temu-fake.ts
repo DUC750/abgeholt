@@ -1,6 +1,7 @@
 /**
  * Erfundene Temu-Seite für die Tests des Rezepts temu-de, ohne Portal: „Deine Bestellungen“ lädt ihre Bestellungen
- * wie Temu über `/api/bg/aristotle/user_order_list`, beim Scrollen weitere. Alle Werte sind erfunden.
+ * wie Temu über `/api/bg/aristotle/user_order_list`; weitere lädt erst ein Klick auf „Mehr“, Scrollen nicht. Alle
+ * Werte sind erfunden.
  */
 import type { Browser, Page } from "playwright";
 import temu from "../recipes/de/temu/recipe.ts";
@@ -34,8 +35,10 @@ interface FakeOrders {
   responses: Record<string, FakeResponse>;
   /** Diese Antworten lädt die Seite beim Öffnen, nacheinander: Name (Bestellliste von Temu) oder volle Adresse */
   onLoad: string[];
-  /** Je Scrollen die nächste Gruppe von Antworten; danach lädt Scrollen nichts mehr */
-  onWheel?: string[][];
+  /** Je Klick auf „Mehr“ die nächste Gruppe von Antworten; danach lädt ein Klick nichts mehr */
+  onMore?: string[][];
+  /** Als was die Seite „Mehr“ baut (Standard: button mit Pfeil); false: ganz ohne */
+  moreAs?: "button" | "div" | false;
 }
 
 export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promise<Page> {
@@ -55,10 +58,20 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       });
     },
   );
+  const moreAs = fake.moreAs ?? "button";
+  const more =
+    moreAs === false
+      ? ""
+      : moreAs === "div"
+        ? '<div id="more">Mehr</div>'
+        : '<button id="more">Mehr <svg width="12" height="12"><path d="M2 4l4 4 4-4"/></svg></button>';
   await page.route("https://www.temu.com/bgt_orders.html", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><main style="height: 5000px">Deine Bestellungen</main>
+      body: `<!doctype html><nav><a id="menu" href="#">Mehr</a></nav>
+<main style="height: 5000px">Deine Bestellungen</main>
+<button id="decoy">Mehr erfahren</button>
+${more}
 <script>
   const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
   const load = (names) => names.reduce((prev, name) => prev
@@ -66,9 +79,16 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
     .then((r) => r.text(), () => {})
     .then(pause), Promise.resolve());
   load(${JSON.stringify(fake.onLoad)});
-  const wheel = ${JSON.stringify(fake.onWheel ?? [])};
+  const groups = ${JSON.stringify(fake.onMore ?? [])};
   let next = 0;
-  addEventListener("wheel", () => { if (next < wheel.length) load(wheel[next++]); }, { passive: true });
+  window.moreClicks = 0;
+  window.otherClicks = 0;
+  for (const id of ["menu", "decoy"])
+    document.getElementById(id).addEventListener("click", () => window.otherClicks++);
+  document.getElementById("more")?.addEventListener("click", () => {
+    window.moreClicks++;
+    if (next < groups.length) load(groups[next++]);
+  });
 </script>`,
     }),
   );
