@@ -20,7 +20,7 @@ interface Fake {
   responses: Record<string, FakeResponse>;
   onLoad: string[];
   onMore: string[][];
-  /** Seite mit `<div id="list"></div>` (Karten) und `<div id="slot"></div>` (Knopf) */
+  /** Seite mit `<div id="list">` (Karten) und darin `<div id="slot">` (Knopf, nach den Karten) */
   shell: string;
   /** JS-Ausdruck `(sn) => html` für eine Karte */
   card: string;
@@ -58,11 +58,13 @@ async function openPage(fake: Fake): Promise<Page> {
   const keep = ${JSON.stringify(fake.keep ?? null)};
   const listEl = document.getElementById("list");
   const slot = document.getElementById("slot");
+  // Wie auf der echten Seite steht der Knopf im Behälter der Karten, nach der letzten Karte
+  const put = (html) => listEl.contains(slot) ? slot.insertAdjacentHTML("beforebegin", html) : listEl.insertAdjacentHTML("beforeend", html);
   const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
   const render = (text) => {
     try {
-      for (const o of JSON.parse(text).view_orders) listEl.insertAdjacentHTML("beforeend", card(o.parent_order_sn));
-      if (keep !== null) while (listEl.children.length > keep) listEl.firstElementChild.remove();
+      for (const o of JSON.parse(text).view_orders) put(card(o.parent_order_sn));
+      if (keep !== null) while ([...listEl.children].filter((c) => c !== slot).length > keep) listEl.firstElementChild.remove();
     } catch {}
   };
   const load = (names) => names.reduce((prev, name) => prev
@@ -117,7 +119,7 @@ const realCard = `(sn) => '<div class="card"><div class="head"><span>Bestellnumm
 const cardNoLink = (number: string) =>
   `(sn) => '<div class="card"><div class="head">${number}</div><div class="actions"><span class="other" role="button">Mehr</span></div></div>'`;
 const shell = `<nav><span class="other" role="button">Mehr</span></nav>
-<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div></main>
+<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div></div></main>
 <footer><a class="other" href="#">Mehr</a></footer>`;
 
 describe("Rezept temu-de, Knopf „Mehr“: Karten „Bestellnummer: PO-…“ mit Menü und Quittung", () => {
@@ -142,11 +144,11 @@ describe("Rezept temu-de, Knopf „Mehr“: Karten „Bestellnummer: PO-…“ m
       responses: threePages,
       onLoad: ["1"],
       onMore: [["2"], ["3"]],
-      shell: `<main><div id="list"></div><div id="slot"></div>
+      shell: `<main><div id="list"><div id="slot"></div>
 <div style="display:none"><button class="other">Mehr</button></div>
 <a class="other" href="#">Mehr</a>
 <form action="https://www.temu.com/api/order/cancel" method="post"><button class="other">Mehr</button></form>
-<button type="submit" form="x" class="other">Mehr</button></main>`,
+<button type="submit" form="x" class="other">Mehr</button></div></main>`,
       card: realCard,
     });
     const orders = await loadOrders(page, "2020-01-01", { waitMs: 3_000 }).catch((e) => e);
@@ -222,7 +224,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Anker an der Bestellnummer", () => {
       onLoad: ["1"],
       onMore: [["2"], ["3"]],
       shell: `<header><div class="toast">Bestellnummer: ${fakeOrder(1).parent_order_sn} wurde versandt <span class="other" role="button">Mehr</span></div></header>
-<main><div id="list"></div><div id="slot"></div></main>`,
+<main><div id="list"><div id="slot"></div></div></main>`,
       card: realCard,
     });
     await loadOrders(page, "2020-01-01", { waitMs: 1_500 }).catch((e) => e);
@@ -309,7 +311,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Anker an der Bestellnummer", () => {
       responses: threePages,
       onLoad: ["1"],
       onMore: [["2"], ["3"]],
-      shell: `<main><div id="list"></div><div id="slot"></div><div class="menu" style="opacity:0"><span class="other" role="button">Mehr</span></div></main>`,
+      shell: `<main><div id="list"><div id="slot"></div><div class="menu" style="opacity:0"><span class="other" role="button">Mehr</span></div></div></main>`,
       card: realCard,
       moreDelayMs: 1_000,
     });
@@ -325,10 +327,10 @@ describe("Rezept temu-de, Knopf „Mehr“: Unsichtbares, Fußzeile und versteck
       responses: threePages,
       onLoad: ["1"],
       onMore: [["2"], ["3"]],
-      shell: `<main><div id="list"></div><div id="slot"></div>
+      shell: `<main><div id="list"><div id="slot"></div>
 <div style="display:none"><span class="other" role="button">Mehr</span></div>
 <span class="other" role="button" style="visibility:hidden">Mehr</span>
-<span class="other" role="button" style="opacity:0">Mehr</span></main>
+<span class="other" role="button" style="opacity:0">Mehr</span></div></main>
 <aside><span class="other" role="button">Mehr</span></aside>`,
       card: realCard,
     });
@@ -358,7 +360,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Unsichtbares, Fußzeile und versteck
       onLoad: ["1"],
       onMore: [["2"], ["3"]],
       shell: `<header>Bestellnummer: ${fakeOrder(1).parent_order_sn} wurde versandt</header>
-<main><div id="list"></div><div id="slot"></div></main>
+<main><div id="list"><div id="slot"></div></div></main>
 <footer><span class="other" role="button">Mehr</span></footer>`,
       card: realCard,
     });

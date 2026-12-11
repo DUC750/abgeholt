@@ -68,7 +68,7 @@ async function openSite(site: Site) {
   const list = document.getElementById("list");
   const slot = document.getElementById("slot");
   const card = ${site.card};
-  const render = (t) => { for (const o of JSON.parse(t).view_orders) list.insertAdjacentHTML("beforeend", card(o)); };
+  const render = (t) => { for (const o of JSON.parse(t).view_orders) slot.insertAdjacentHTML("beforebegin", card(o)); };
   let next = 2;
   const showMore = () => {
     slot.innerHTML = '<button id="more">Mehr</button>';
@@ -106,7 +106,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
     const result = await run({
       lateMs: 2_000,
       html: `<div class="wrap"><div class="toast">Deine Bestellung PO-TEST-0001 wurde zugestellt</div></div>
-<div class="wrap"><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div></div>
+<div class="wrap"><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div></div></div>
 <div class="side"><span id="seitenleiste" role="button">Mehr</span></div>`,
       card: simpleCard,
     });
@@ -116,7 +116,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
   it("eine einzelne Karte mit mehreren Artikelbildern (Link mit Bestellnummer) öffnet nicht ihr Aktionsmenü", async () => {
     const result = await run({
       first: [1],
-      html: `<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div></main>`,
+      html: `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div></div></main>`,
       card: `(o) => '<div class="card"><div class="goods">'
         + '<a class="g" href="https://www.temu.com/bgt_order_detail.html?parent_order_sn=' + o.parent_order_sn + '">'
         + '<span style="display:inline-block;width:40px;height:40px;background:#ccc"></span></a>'
@@ -132,7 +132,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
   it("Empfehlungskacheln mit gleicher Gestalt wie Karten im selben Behälter: kein Klick auf „Mehr“ der Empfehlungen", async () => {
     const result = await run({
       lateMs: 2_000,
-      html: `<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div></main>
+      html: `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div></div></main>
 <script>
   // Temu hängt Empfehlungen in dieselbe Liste, gleiche Klasse wie die Karten
   setTimeout(() => {
@@ -150,10 +150,10 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
   it("Überschrift der Empfehlungen als Bild, Kacheln noch ohne Text: kein Klick auf „Mehr“ der Empfehlungen", async () => {
     const result = await run({
       lateMs: 2_000,
-      html: `<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div>
+      html: `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div>
 <div class="recs"><img alt="Das könnte dir gefallen" width="200" height="20">
 <div style="width:80px;height:80px;background:#eee"></div><div style="width:80px;height:80px;background:#eee"></div>
-<span id="empfehlungen-mehr" role="button">Mehr</span></div></main>`,
+<span id="empfehlungen-mehr" role="button">Mehr</span></div></div></main>`,
       card: simpleCard,
     });
     expect(result.foreign).toEqual([]);
@@ -162,8 +162,8 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
   it("schickt kein Formular über <button form=…><span>Mehr</span></button> ab", async () => {
     const result = await run({
       lateMs: 2_000,
-      html: `<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div>
-<button id="formknopf" form="storno"><span>Mehr</span></button></main>
+      html: `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div>
+<button id="formknopf" form="storno"><span>Mehr</span></button></div></main>
 <footer><form id="storno" action="https://www.temu.com/api/order/cancel" method="post"></form></footer>`,
       card: simpleCard,
     });
@@ -174,8 +174,8 @@ describe("Rezept temu-de, Knopf „Mehr“: Aufbau der Seite, kein fremdes „Me
   it("„Mehr“ in einem label ohne for, das ein Kontrollkästchen umschließt, wird nicht geklickt", async () => {
     const result = await run({
       lateMs: 2_000,
-      html: `<main><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div>
-<label id="lbl"><input type="checkbox" id="kasten" style="display:none"><span>Mehr</span></label></main>`,
+      html: `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div>
+<label id="lbl"><input type="checkbox" id="kasten" style="display:none"><span>Mehr</span></label></div></main>`,
       card: simpleCard,
     });
     expect(result.foreign).toEqual([]);

@@ -59,8 +59,8 @@ interface FakeOrders {
 
 /**
  * Erfundene Seite „Deine Bestellungen“. Sie zeigt zu jeder geladenen Bestellung eine Karte mit Nummer, „Quittung
- * ansehen“ und einem Aktionsmenü „Mehr“. Unter der Liste steht der Knopf „Mehr“, der beim Laden durch einen Spinner
- * ersetzt wird; drumherum weitere Elemente mit dem Text „Mehr“: Kopfmenü, Fußzeile, verstecktes Mobilmenü und
+ * ansehen“ und einem Aktionsmenü „Mehr“. Wie auf der echten Seite stehen die Karten und der Knopf „Mehr“ im selben
+ * Behälter, der Knopf nach der letzten Karte; beim Laden ersetzt ihn ein Spinner; drumherum weitere Elemente mit dem Text „Mehr“: Kopfmenü, Fußzeile, verstecktes Mobilmenü und
  * „Mehr erfahren“. Jeder Klick auf eines davon zählt in `otherClicks`, der Klick auf den Knopf in `moreClicks`.
  */
 export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promise<Page> {
@@ -87,7 +87,7 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       : moreAs === "div"
         ? '<div id="more">Mehr</div>'
         : '<button id="more">Mehr <svg width="12" height="12"><path d="M2 4l4 4 4-4"/></svg></button>';
-  // Unter der Liste, im selben Bereich wie der Knopf
+  // Nach dem Knopf, im selben Behälter
   const below = [
     '<a class="other" href="#">Mehr</a>',
     fake.form
@@ -105,9 +105,9 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       contentType: "text/html",
       body: `<!doctype html><nav><a class="other" href="#">Mehr</a></nav>
 <section><div><span class="other">Mehr</span></div>
-<main id="list" style="min-height: 800px"><h1>Deine Bestellungen</h1></main>
+<main id="list" style="min-height: 800px"><h1>Deine Bestellungen</h1>
 <div id="slot"></div>
-${below}</section>
+${below}</main></section>
 <button class="other">Mehr erfahren</button>
 ${overlay}
 <footer><a class="other" href="#">Mehr</a></footer>
@@ -121,7 +121,7 @@ ${overlay}
       for (const order of JSON.parse(text).view_orders) {
         if (typeof order?.parent_order_sn !== "string") continue;
         const sn = order.parent_order_sn;
-        list.insertAdjacentHTML("beforeend", '<div class="card">' + sn
+        slot.insertAdjacentHTML("beforebegin", '<div class="card">' + sn
           + ' <a href="/bgt_order_receipt.html?parent_order_sn=' + sn + '">Quittung ansehen</a>'
           + ' <span class="other" role="button">Mehr</span></div>');
       }

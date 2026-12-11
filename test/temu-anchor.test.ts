@@ -76,7 +76,7 @@ async function openSite(site: Site) {
       body: `<!doctype html><div id="app">
 <header><a id="kopf-link" href="https://www.temu.com/kategorien.html">Mehr</a>
 <span id="kopf" role="button">Mehr</span>${site.head ?? ""}</header>
-<section id="orders"><h1>Deine Bestellungen</h1><div id="list"></div><div id="slot"></div>${site.below ?? ""}</section>
+<section id="orders"><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div>${site.below ?? ""}</div></section>
 ${site.after ?? ""}</div>
 <footer><a id="fuss" href="https://www.temu.com/kampagne.html">Mehr</a>${site.footer ?? ""}</footer>
 <script>
@@ -102,7 +102,7 @@ ${site.after ?? ""}</div>
       card.querySelector(".menu").id = "aktionen-" + sn;
       card.querySelector(".storno").id = "storno-" + sn;
       card.querySelector(".menu").addEventListener("click", (e) => { e.currentTarget.nextElementSibling.hidden = false; });
-      list.append(card);
+      slot.before(card);
     }
   };
   let next = 2;
@@ -119,7 +119,7 @@ ${site.after ?? ""}</div>
     .then((r) => r.text())
     .then((t) => {
       render(t);
-      list.insertAdjacentHTML("beforeend", ${JSON.stringify(site.extraCards ?? "")});
+      slot.insertAdjacentHTML("beforebegin", ${JSON.stringify(site.extraCards ?? "")});
       setTimeout(showMore, ${site.lateMs ?? 0});
     });
   ${site.script ?? ""}
