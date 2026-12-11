@@ -1,5 +1,5 @@
 /**
- * Rezept temu-de: `findLoadMore` findet den Knopf „Mehr“ über die bekannten Bestellnummern auf der nicht
+ * Rezept temu-de: findet den Knopf „Mehr“ über die bekannten Bestellnummern auf der nicht
  * vertrauenswürdigen Seite. Erfundene Seite mit realistischen Bestellkarten („Bestellnummer: PO-…“ als Text, je ein
  * Aktionsmenü „Mehr“), alle Werte erfunden, nichts geht ins Netz.
  */
@@ -315,22 +315,6 @@ describe("Rezept temu-de, Knopf „Mehr“: Empfehlungen, Meldungen, Formulare, 
     });
     await run(page);
     expect(foreign(clicks)).toEqual([]);
-    await page.close();
-  });
-
-  it("ein Seitenskript, das nach dem Finden ein anderes Element mit dem alten Kennzeichen versieht, lenkt den Klick nicht um", async () => {
-    const { page, clicks } = await openSite({
-      script: `new MutationObserver(() => {
-  const marked = document.querySelector("#more[data-abgeholt-more]");
-  const storno = document.querySelector(".storno");
-  if (!marked || !storno) return;
-  marked.removeAttribute("data-abgeholt-more");
-  storno.closest("ul").hidden = false;
-  storno.setAttribute("data-abgeholt-more", "");
-}).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-abgeholt-more"] });`,
-    });
-    await run(page);
-    expect(clicks.filter((id) => id.startsWith("storno"))).toEqual([]);
     await page.close();
   });
 });

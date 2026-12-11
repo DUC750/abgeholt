@@ -1,6 +1,7 @@
 /**
- * Rezept temu-de: Karten mit Zustandsklassen, erste Seite mit nur einer Bestellung, gleich gebaute Hüllen um Kopf und
- * Liste und Teile des Aufbaus, die der Anker beachten muss. Erfundene Seiten, alle Werte erfunden, nichts geht ins Netz.
+ * Rezept temu-de: Karten mit Zustandsklassen, erste Seite mit nur einer Bestellung, gleich gebaute Hüllen um Kopf
+ * und Liste und Teile des Aufbaus, die der Anker beachten muss. Erfundene Seiten, alle Werte erfunden, nichts
+ * geht ins Netz.
  */
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
