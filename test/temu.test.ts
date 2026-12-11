@@ -184,10 +184,10 @@ describe("Rezept temu-de: unvollständiger Abruf ist ein Fehler", () => {
   it("meldet einen Fehler, wenn nach der Höchstzahl der Runden noch ältere Bestellungen fehlen", async () => {
     const page = await openFakeOrders(browser, {
       responses: {
-        "1": list([fakeOrder(1)], true),
-        "2": list([fakeOrder(2)], true),
-        "3": list([fakeOrder(3)], true),
-        "4": list([fakeOrder(4)], true),
+        "1": list([fakeOrder(1), fakeOrder(2)], true),
+        "2": list([fakeOrder(3), fakeOrder(4)], true),
+        "3": list([fakeOrder(5), fakeOrder(6)], true),
+        "4": list([fakeOrder(7), fakeOrder(8)], true),
       },
       onLoad: ["1"],
       onMore: [["2"], ["3"], ["4"]],
