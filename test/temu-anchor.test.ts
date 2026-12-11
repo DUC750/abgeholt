@@ -286,6 +286,18 @@ describe("Rezept temu-de, Knopf „Mehr“: Empfehlungen, Meldungen, Formulare, 
     await page.close();
   });
 
+  it("klickt kein <label for> mit Text „Mehr“, auch wenn es nur ein Feld außerhalb eines Formulars schaltet", async () => {
+    const { page, clicks, visits } = await openSite({
+      lateMs: 1_500,
+      below: '<label id="label-feld" for="feld">Mehr</label>',
+      footer: '<input id="feld" type="checkbox">',
+    });
+    await run(page);
+    expect(visits).toEqual([]);
+    expect(foreign(clicks)).toEqual([]);
+    await page.close();
+  });
+
   it("klickt kein unsichtbares „Mehr“ (opacity 0 am Vorfahren)", async () => {
     const { page, clicks } = await openSite({
       lateMs: 1_500,
