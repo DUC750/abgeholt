@@ -33,7 +33,10 @@ export const list = (orders: unknown[], hasNext: boolean): FakeResponse => ({
 interface FakeOrders {
   /** Antworten, nach dem Namen im Aufruf (`?p=…`) */
   responses: Record<string, FakeResponse>;
-  /** Diese Antworten lädt die Seite beim Öffnen, nacheinander: Name (Bestellliste von Temu) oder volle Adresse */
+  /**
+   * Diese Antworten lädt die Seite beim Öffnen, nacheinander: Name (Bestellliste von Temu) oder volle Adresse. Mit
+   * „~“ davor lädt die Seite die Antwort, zeigt aber keine Karte dazu (sie gehört nicht zur Liste)
+   */
   onLoad: string[];
   /** Je Klick auf „Mehr“ die nächste Gruppe von Antworten; danach lädt ein Klick nichts mehr */
   onMore?: string[][];
@@ -124,10 +127,14 @@ ${overlay}
       }
     } catch {}
   };
+  const url = (name) => {
+    const plain = name.replace(/^~/, "");
+    return plain.startsWith("https:") ? plain : "/api/bg/aristotle/user_order_list?p=" + plain;
+  };
   const load = (names) => names.reduce((prev, name) => prev
-    .then(() => fetch(name.startsWith("https:") ? name : "/api/bg/aristotle/user_order_list?p=" + name))
+    .then(() => fetch(url(name)))
     .then((r) => r.text(), () => null)
-    .then((text) => { if (text) render(text); })
+    .then((text) => { if (text && !name.startsWith("~")) render(text); })
     .then(pause), Promise.resolve());
   const groups = ${JSON.stringify(fake.onMore ?? [])};
   let next = 0;

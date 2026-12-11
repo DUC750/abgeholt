@@ -37,7 +37,7 @@ describe("Rezept temu-de: nur Antworten mit Bestellliste zählen", () => {
           bad: broken[kind]!,
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
-        onLoad: ["1", "bad"],
+        onLoad: ["1", "~bad"],
         onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
@@ -68,7 +68,7 @@ describe("Rezept temu-de: nur die Bestellliste von Temu zählt", () => {
           fremd: list([fakeOrder(900)], false),
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
-        onLoad: ["1", url],
+        onLoad: ["1", `~${url}`],
         onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
@@ -106,7 +106,7 @@ describe("Rezept temu-de: nur plausible Bestellzeiten", () => {
           bad: list([withTime(9, time)], true),
           "2": list([fakeOrder(4), fakeOrder(5)], false),
         },
-        onLoad: ["1", "bad"],
+        onLoad: ["1", "~bad"],
         onMore: [["2"]],
       });
       const { ids } = await fetchInvoices(page);
