@@ -8,7 +8,7 @@ der Bestellung): Artikel, Händler, Versand, Einfuhrabgaben und enthaltene Umsat
 - **Keine Quittung:** für unbezahlte und stornierte Bestellungen; das Protokoll nennt ihre Anzahl.
 - **Bestellungen unvollständig:** Meldet Temu ältere Bestellungen, die das Rezept nicht laden kann, endet der Abruf
   mit einem Fehler statt als erfolgreich. Bei „beim Nachladen kommen keine neuen“ oder „der Knopf „Mehr“ zum Nachladen
-  fehlt oder lässt sich nicht klicken“ Popups bei Temu schließen und noch einmal abrufen; kommt der Fehler wieder, ein
+  fehlt oder lässt sich nicht klicken“ noch einmal abrufen; kommt der Fehler wieder, ein
   [Issue melden](https://github.com/Speicherstadt/abgeholt/issues/new?template=fehler.yml).
 - **„Temu antwortet, aber das Rezept erkennt die Bestellliste nicht“:** Datum und Uhrzeit des Rechners prüfen und noch
   einmal abrufen; kommt die Meldung wieder, hat Temu seine Antwort geändert: ein

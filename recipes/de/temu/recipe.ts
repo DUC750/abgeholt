@@ -4,7 +4,7 @@
  * Quittung steht unter `bgt_order_receipt.html?parent_order_sn=…` („Quittung ansehen“ an der Bestellung) mit
  * Artikeln, Händlern, Versand, Einfuhrabgaben und enthaltener Umsatzsteuer; das Rezept druckt sie als PDF.
  */
-import type { Page, Response } from "playwright";
+import type { ElementHandle, Page, Response } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
 import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
 
@@ -64,7 +64,9 @@ function isOrder(value: unknown): value is Order {
   // Erst der Typ: Nicht jeder Wert aus JSON lässt sich in eine Zahl umwandeln
   const time = typeof raw === "number" || typeof raw === "string" ? Number(raw) : Number.NaN;
   const latest = Date.now() / 1000 + CLOCK_SKEW_SECONDS;
-  return Boolean(order?.parent_order_sn) && time >= EARLIEST_ORDER_TIME && time <= latest;
+  // Die Nummer muss Text sein: Das Rezept sucht sie auf der Seite
+  const number = typeof order?.parent_order_sn === "string" && order.parent_order_sn !== "";
+  return number && time >= EARLIEST_ORDER_TIME && time <= latest;
 }
 
 /**
@@ -86,40 +88,35 @@ async function readOrderList(response: Response) {
 const MAX_ROUNDS = 60;
 
 /**
- * So lange wartet das Rezept je Runde höchstens, auf den Knopf „Mehr“ und auf neue Bestellungen zusammen: Temu lädt
- * langsam
+ * So lange wartet das Rezept je Runde auf den Knopf „Mehr“ und auf neue Bestellungen zusammen: Temu lädt langsam. Der
+ * Klick bekommt mindestens 500 ms, die Runde kann also knapp länger dauern.
  */
 const ROUND_WAIT_MS = 20_000;
 
-/** Attribut, mit dem `markLoadMore` den Knopf „Mehr“ kennzeichnet, damit nur er geklickt wird */
-const MORE_MARK = "data-abgeholt-more";
-
 /**
- * Kennzeichnet den Knopf „Mehr“ unter der Liste. Die Seite ist nicht vertrauenswürdig und hat weitere „Mehr“ (Kopf-
- * und Mobilmenü, Menü je Bestellung, Fußzeile, Formulare), die nie geklickt werden dürfen. Deshalb gilt nur ein
- * Element mit genau dem Text „Mehr“, wenn es
- * - sichtbar ist und Mausereignisse annimmt,
- * - weder in einem Link noch in einem Formular noch ein Submit-Knopf ist,
- * - im Behälter der Liste oder dessen Elternelement steht (der Behälter ist der kleinste gemeinsame Vorfahre der
- *   Stellen, die eine bekannte Bestellnummer zeigen, nie body oder html),
- * - nicht in einer Bestellkarte liegt (auch nicht in der zu einer unbekannten Bestellung) und im Dokument nach der
- *   letzten bekannten Karte kommt
- * und es genau eines gibt. Sonst wird nichts gekennzeichnet, und es gibt keinen Klick. Läuft im Browser, daher
- * ohne Verweise nach außen.
+ * Findet den Knopf „Mehr“ unter der Liste. Die Seite ist nicht vertrauenswürdig und hat weitere „Mehr“ (Kopf- und
+ * Mobilmenü, Menü je Bestellung, Empfehlungen, Fußzeile, Formulare), die nie geklickt werden dürfen. Der Anker sind
+ * die Bestellkarten: Stellen, die eine bekannte Bestellnummer als Text oder im Link zeigen, zählen nur, wenn sie in
+ * einer Reihe gleichartiger Geschwister (gleiches Tag und gleiche Klasse) stehen; die Karte ist das oberste Glied
+ * dieser Reihe, ihr Behälter deren Elternelement. Eine Meldung mit Bestellnummer im Kopf oder eine einzelne Karte
+ * ist keine Reihe. Gleichartige Geschwister gelten auch dann als Karte, wenn das Rezept ihre Bestellung nicht kennt.
+ * Dann gilt nur ein Element mit genau dem Text „Mehr“, wenn es
+ * - im Behälter der Liste oder dessen Elternelement steht und nach der letzten Karte kommt,
+ * - zwischen der letzten Karte und ihm keinen anderen sichtbaren Text hat (anderes „Mehr“ stört nicht, es macht den
+ *   Treffer nur uneindeutig),
+ * - sichtbar ist (auch kein Vorfahr durchsichtig oder versteckt) und Mausereignisse annimmt,
+ * - weder in einem Link noch in einem Formular noch ein Submit-Knopf oder `label` ist und auch nicht über `form=` zu
+ *   einem Formular gehört
+ * und es genau eines gibt. Sonst gibt es kein Ergebnis und keinen Klick. Läuft im Browser, daher ohne Verweise nach
+ * außen.
  */
-function markLoadMore({
-  attribute,
-  orderNumbers,
-}: {
-  attribute: string;
-  orderNumbers: string[];
-}): boolean {
-  for (const old of document.querySelectorAll(`[${attribute}]`)) old.removeAttribute(attribute);
-  if (orderNumbers.length === 0) return false;
+function markLoadMore({ orderNumbers }: { orderNumbers: string[] }): Element | null {
+  if (orderNumbers.length === 0) return null;
   const known = new RegExp(
     orderNumbers.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
   );
-  const shown = (element: Element) => element.getClientRects().length > 0;
+  const visible = (element: Element) =>
+    element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const anchors: Element[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -127,55 +124,74 @@ function markLoadMore({
     if (
       parent &&
       !parent.closest("script, style, template, noscript") &&
-      known.test(node.nodeValue ?? "")
+      known.test(node.nodeValue ?? "") &&
+      visible(parent)
     )
       anchors.push(parent);
   }
   for (const link of document.querySelectorAll("a[href]"))
-    if (known.test(link.getAttribute("href") ?? "")) anchors.push(link);
-  const visibleAnchors = anchors.filter(shown);
-  if (visibleAnchors.length === 0) return false;
-  let container: Element | null = visibleAnchors[0]!;
-  while (container && !visibleAnchors.every((anchor) => container?.contains(anchor)))
-    container = container.parentElement;
-  // Ist die Fundstelle selbst der gemeinsame Vorfahr (eine einzige Karte), zählt ihr Elternelement
-  if (container && visibleAnchors.includes(container)) container = container.parentElement;
-  if (!container || container === document.body || container === document.documentElement)
-    return false;
-  const parent = container.parentElement;
+    if (known.test(link.getAttribute("href") ?? "") && visible(link)) anchors.push(link);
+  const shape = (element: Element) => `${element.localName}.${element.getAttribute("class") ?? ""}`;
+  const rowsOf = new Map<Element, Set<Element>>();
+  for (const anchor of anchors) {
+    let card: Element | null = null;
+    for (let el: Element | null = anchor; el && el !== document.body; el = el.parentElement) {
+      const current = el;
+      const inRow = [...(current.parentElement?.children ?? [])].some(
+        (sibling) =>
+          sibling !== current &&
+          shape(sibling) === shape(current) &&
+          anchors.some((other) => sibling.contains(other)),
+      );
+      if (inRow) card = current;
+    }
+    const parent = card?.parentElement;
+    if (card && parent) rowsOf.set(parent, (rowsOf.get(parent) ?? new Set()).add(card));
+  }
+  let container: Element | null = null;
+  for (const [parent, cards] of rowsOf)
+    if (!container || cards.size >= (rowsOf.get(container)?.size ?? 0)) container = parent;
+  if (!container) return null;
+  const shapes = new Set([...(rowsOf.get(container) ?? [])].map(shape));
+  const lastCard = [...container.children].filter((child) => shapes.has(shape(child))).at(-1);
+  if (!lastCard) return null;
+  const outer = container.parentElement;
   const scope =
-    parent && parent !== document.body && parent !== document.documentElement ? parent : container;
-  const cardOf = (anchor: Element) => {
-    let card = anchor;
-    while (card.parentElement && card.parentElement !== container) card = card.parentElement;
-    return card;
-  };
-  const cards = visibleAnchors.map(cardOf);
-  const lastCard = cards.reduce((last, card) =>
-    last.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? card : last,
-  );
-  // Auch Karten zu Bestellungen, die das Rezept nicht kennt (verworfene Antwort), sind keine Knöpfe der Liste
-  for (const link of document.querySelectorAll("a[href*='parent_order_sn=']"))
-    if (container.contains(link) && link !== container) cards.push(cardOf(link));
+    outer && outer !== document.body && outer !== document.documentElement ? outer : container;
+  const follows = (node: Node, reference: Node) =>
+    Boolean(reference.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+    !reference.contains(node);
+  // Sichtbarer Text im Bereich, der nicht „Mehr“ ist: ein Block zwischen der Liste und einem Treffer
+  const blocks: Node[] = [];
+  const texts = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const text = (node.nodeValue ?? "").trim();
+    const parent = node.parentElement;
+    if (
+      text !== "" &&
+      text !== "Mehr" &&
+      parent &&
+      !parent.closest("script, style, template, noscript") &&
+      visible(parent) &&
+      follows(node, lastCard)
+    )
+      blocks.push(node);
+  }
   const withText = [...scope.querySelectorAll("*")].filter(
     (el) => (el.textContent ?? "").trim() === "Mehr",
   );
   const matches = withText.filter((el) => {
     if (withText.some((other) => other !== el && el.contains(other))) return false;
-    if (el.closest("a[href], form, [type=submit]")) return false;
-    if (cards.some((card) => card.contains(el))) return false;
-    if (!(lastCard.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
-    const style = getComputedStyle(el);
-    return (
-      shown(el) &&
-      style.visibility === "visible" &&
-      style.opacity !== "0" &&
-      style.pointerEvents !== "none"
+    if (!follows(el, lastCard)) return false;
+    if (el.closest("a[href], form, label, [type=submit]")) return false;
+    const control = el as HTMLButtonElement;
+    if (control.form) return false;
+    if (!visible(el) || getComputedStyle(el).pointerEvents === "none") return false;
+    return !blocks.some(
+      (block) => el.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_PRECEDING,
     );
   });
-  if (matches.length !== 1) return false;
-  matches[0]!.setAttribute(attribute, "");
-  return true;
+  return matches.length === 1 ? matches[0]! : null;
 }
 
 const MORE_FAILS =
@@ -205,22 +221,23 @@ async function loadOlder(
     const deadline = Date.now() + waitMs;
     const before = orders.size;
     // Den Knopf abwarten: Temu zeigt ihn erst nach der Antwort und ersetzt ihn beim Laden durch einen Spinner
-    let found = false;
-    while (!found) {
-      found = await page.evaluate(markLoadMore, {
-        attribute: MORE_MARK,
-        orderNumbers: [...orders.keys()],
-      });
-      if (found || Date.now() >= deadline) break;
+    let button: ElementHandle | null = null;
+    while (!button) {
+      const found = await page.evaluateHandle(markLoadMore, { orderNumbers: [...orders.keys()] });
+      button = found.asElement();
+      if (!button) await found.dispose();
+      if (button || Date.now() >= deadline) break;
       await page.waitForTimeout(500);
     }
-    const marked = page.locator(`[${MORE_MARK}]`);
-    if (!found || (await marked.count()) !== 1) throw incomplete(MORE_FAILS);
+    if (!button) throw incomplete(MORE_FAILS);
     try {
-      // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst spät kam
-      await marked.click({ timeout: Math.max(deadline - Date.now(), 500) });
+      // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst spät kam; danach bleibt der Antwort
+      // entsprechend weniger Zeit (lieber „keine neuen“ melden als etwas anderes anklicken)
+      await button.click({ timeout: Math.max(deadline - Date.now(), 500) });
     } catch {
       throw incomplete(MORE_FAILS);
+    } finally {
+      await button.dispose();
     }
     while (Date.now() < deadline && orders.size === before && hasMore()) {
       await page.waitForTimeout(250);
