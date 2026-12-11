@@ -239,6 +239,16 @@ describe("Rezept temu-de, Knopf „Mehr“: Empfehlungen, Meldungen, Formulare, 
     await page.close();
   });
 
+  it("öffnet nicht das Menü einer Karte gleicher Gestalt, in der nur „Mehr“ steht", async () => {
+    const { page, clicks } = await openSite({
+      lateMs: 1_500,
+      extraCards: '<div class="card"><span id="aktionen-98" role="button">Mehr</span></div>',
+    });
+    await run(page);
+    expect(foreign(clicks)).toEqual([]);
+    await page.close();
+  });
+
   it("eine sichtbare Meldung mit bekannter Bestellnummer im Kopf lenkt den Klick nicht auf die Seitenleiste", async () => {
     const { page, clicks } = await openSite({
       head: '<div class="toast">Deine Bestellung PO-TEST-0001 wurde zugestellt</div>',
