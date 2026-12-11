@@ -94,98 +94,103 @@ const MAX_ROUNDS = 60;
 const ROUND_WAIT_MS = 20_000;
 
 /**
- * Findet den Knopf „Mehr“ unter der Liste. Die Seite ist nicht vertrauenswürdig und hat weitere „Mehr“ (Kopf- und
- * Mobilmenü, Menü je Bestellung, Empfehlungen, Fußzeile, Formulare), die nie geklickt werden dürfen. Der Anker sind
- * die Bestellkarten: Stellen, die eine bekannte Bestellnummer als Text oder im Link zeigen, zählen nur, wenn sie in
- * einer Reihe gleichartiger Geschwister (gleiches Tag und gleiche Klasse) stehen; die Karte ist das oberste Glied
- * dieser Reihe, ihr Behälter deren Elternelement. Eine Meldung mit Bestellnummer im Kopf oder eine einzelne Karte
- * ist keine Reihe. Gleichartige Geschwister gelten auch dann als Karte, wenn das Rezept ihre Bestellung nicht kennt.
- * Dann gilt nur ein Element mit genau dem Text „Mehr“, wenn es
- * - im Behälter der Liste oder dessen Elternelement steht und nach der letzten Karte kommt,
- * - zwischen der letzten Karte und ihm keinen anderen sichtbaren Text hat (anderes „Mehr“ stört nicht, es macht den
- *   Treffer nur uneindeutig),
+ * Findet die letzte Bestellkarte der Liste. Die Seite ist nicht vertrauenswürdig, der Anker sind deshalb die
+ * bekannten Bestellnummern: Als Karten gelten die Kinder eines Elements, von denen mindestens zwei sichtbar je genau
+ * eine bekannte Nummer zeigen (als Text oder im Link), jede eine andere. Eine Meldung mit Nummer im Kopf, eine
+ * einzelne Karte oder die Artikelbilder einer Karte bilden so keine Reihe. Gibt es mehrere Reihen, zählt die mit den meisten Karten, bei Gleichstand die erste. Läuft im Browser, daher ohne Verweise
+ * nach außen.
+ */
+function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | null {
+  const visible = (element: Element) =>
+    element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  // Steckt eine Nummer in einer anderen (PO-1 in PO-10), zählt die längste
+  const numberIn = (text: string) =>
+    orderNumbers.filter((n) => text.includes(n)).sort((x, y) => y.length - x.length)[0];
+  const shown = new Map<Element, string>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const number = numberIn(node.nodeValue ?? "");
+    const parent = node.parentElement;
+    if (number && parent && visible(parent)) shown.set(parent, number);
+  }
+  for (const link of document.querySelectorAll("a[href]")) {
+    const number = numberIn(link.getAttribute("href") ?? "");
+    if (number && visible(link)) shown.set(link, number);
+  }
+  const containers = new Set<Element>();
+  for (const element of shown.keys())
+    for (let up = element.parentElement; up; up = up.parentElement) containers.add(up);
+  let best: Element[] = [];
+  for (const container of containers) {
+    const cards: Element[] = [];
+    const numbers: string[][] = [];
+    for (const child of container.children) {
+      const inside = [...shown].filter(([element]) => child.contains(element)).map(([, n]) => n);
+      if (inside.length === 0) continue;
+      cards.push(child);
+      numbers.push([...new Set(inside)]);
+    }
+    const distinct = new Set(numbers.flat());
+    const row =
+      cards.length >= 2 && numbers.every((n) => n.length === 1) && distinct.size === cards.length;
+    if (row && cards.length > best.length) best = cards;
+  }
+  return best.at(-1) ?? null;
+}
+
+/**
+ * Findet den Knopf „Mehr“ nach der letzten Karte. Die Seite hat weitere „Mehr“ (Kopf- und Mobilmenü, Menü je
+ * Bestellung, Empfehlungen, Fußzeile, Formulare), die nie geklickt werden dürfen. Es gilt nur ein Element mit genau
+ * dem Text „Mehr“, wenn es
+ * - im Elternelement der Liste steht, nach der letzten Karte kommt und in keinem gleich gebauten Geschwister der Karte
+ *   (etwa einer Karte zu einer unbekannten Bestellung) liegt,
+ * - zwischen der letzten Karte und ihm keinen anderen sichtbaren Text und kein sichtbares Bild hat (anderes „Mehr“
+ *   stört nicht, es macht den Treffer nur uneindeutig),
  * - sichtbar ist (auch kein Vorfahr durchsichtig oder versteckt) und Mausereignisse annimmt,
- * - weder in einem Link noch in einem Formular noch ein Submit-Knopf oder `label` ist und auch nicht über `form=` zu
- *   einem Formular gehört
+ * - weder in einem Link noch in einem Formular noch ein Submit-Knopf oder `label` ist und nicht in einem Knopf, der
+ *   über `form=` zu einem Formular gehört
  * und es genau eines gibt. Sonst gibt es kein Ergebnis und keinen Klick. Läuft im Browser, daher ohne Verweise nach
  * außen.
  */
-function markLoadMore({ orderNumbers }: { orderNumbers: string[] }): Element | null {
-  if (orderNumbers.length === 0) return null;
-  const known = new RegExp(
-    orderNumbers.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
-  );
+function findMoreAfter(lastCard: Element): Element | null {
   const visible = (element: Element) =>
     element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  const anchors: Element[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    if (
-      parent &&
-      !parent.closest("script, style, template, noscript") &&
-      known.test(node.nodeValue ?? "") &&
-      visible(parent)
-    )
-      anchors.push(parent);
-  }
-  for (const link of document.querySelectorAll("a[href]"))
-    if (known.test(link.getAttribute("href") ?? "") && visible(link)) anchors.push(link);
+  const container = lastCard.parentElement;
+  const scope = container?.parentElement;
+  if (!container || !scope || scope === document.body || scope === document.documentElement)
+    return null;
   const shape = (element: Element) => `${element.localName}.${element.getAttribute("class") ?? ""}`;
-  const rowsOf = new Map<Element, Set<Element>>();
-  for (const anchor of anchors) {
-    let card: Element | null = null;
-    for (let el: Element | null = anchor; el && el !== document.body; el = el.parentElement) {
-      const current = el;
-      const inRow = [...(current.parentElement?.children ?? [])].some(
-        (sibling) =>
-          sibling !== current &&
-          shape(sibling) === shape(current) &&
-          anchors.some((other) => sibling.contains(other)),
-      );
-      if (inRow) card = current;
-    }
-    const parent = card?.parentElement;
-    if (card && parent) rowsOf.set(parent, (rowsOf.get(parent) ?? new Set()).add(card));
-  }
-  let container: Element | null = null;
-  for (const [parent, cards] of rowsOf)
-    if (!container || cards.size >= (rowsOf.get(container)?.size ?? 0)) container = parent;
-  if (!container) return null;
-  const shapes = new Set([...(rowsOf.get(container) ?? [])].map(shape));
-  const lastCard = [...container.children].filter((child) => shapes.has(shape(child))).at(-1);
-  if (!lastCard) return null;
-  const outer = container.parentElement;
-  const scope =
-    outer && outer !== document.body && outer !== document.documentElement ? outer : container;
-  const follows = (node: Node, reference: Node) =>
-    Boolean(reference.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-    !reference.contains(node);
-  // Sichtbarer Text im Bereich, der nicht „Mehr“ ist: ein Block zwischen der Liste und einem Treffer
+  const follows = (node: Node) =>
+    Boolean(lastCard.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+    !lastCard.contains(node);
+  const withText = [...scope.querySelectorAll("*")].filter(
+    (el) => (el.textContent ?? "").trim() === "Mehr",
+  );
+  // Nur das innerste Element mit dem Text zählt (nicht der Behälter darum)
+  const candidates = withText.filter(
+    (el) => !withText.some((other) => other !== el && el.contains(other)),
+  );
+  // Was zwischen der letzten Karte und einem Treffer steht: sichtbarer Text, der nicht „Mehr“ ist, und sichtbare Bilder
   const blocks: Node[] = [];
   const texts = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const text = (node.nodeValue ?? "").trim();
     const parent = node.parentElement;
-    if (
-      text !== "" &&
-      text !== "Mehr" &&
-      parent &&
-      !parent.closest("script, style, template, noscript") &&
-      visible(parent) &&
-      follows(node, lastCard)
-    )
+    if (text !== "" && text !== "Mehr" && parent && visible(parent) && follows(node))
       blocks.push(node);
   }
-  const withText = [...scope.querySelectorAll("*")].filter(
-    (el) => (el.textContent ?? "").trim() === "Mehr",
-  );
-  const matches = withText.filter((el) => {
-    if (withText.some((other) => other !== el && el.contains(other))) return false;
-    if (!follows(el, lastCard)) return false;
+  for (const image of scope.querySelectorAll("img, svg, [role=img]")) {
+    // Das Bild in einem „Mehr“ (der Pfeil am Knopf) sperrt nicht
+    if (visible(image) && follows(image) && !candidates.some((el) => el.contains(image)))
+      blocks.push(image);
+  }
+  const matches = candidates.filter((el) => {
+    if (!follows(el)) return false;
+    const sibling = [...container.children].find((child) => child.contains(el));
+    if (sibling && shape(sibling) === shape(lastCard)) return false;
     if (el.closest("a[href], form, label, [type=submit]")) return false;
-    const control = el as HTMLButtonElement;
-    if (control.form) return false;
+    const control = el.closest("button, input, select, textarea") as HTMLButtonElement | null;
+    if (control?.form) return false;
     if (!visible(el) || getComputedStyle(el).pointerEvents === "none") return false;
     return !blocks.some(
       (block) => el.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -223,16 +228,20 @@ async function loadOlder(
     // Den Knopf abwarten: Temu zeigt ihn erst nach der Antwort und ersetzt ihn beim Laden durch einen Spinner
     let button: ElementHandle | null = null;
     while (!button) {
-      const found = await page.evaluateHandle(markLoadMore, { orderNumbers: [...orders.keys()] });
-      button = found.asElement();
-      if (!button) await found.dispose();
+      const card = await page.evaluateHandle(findLastCard, { orderNumbers: [...orders.keys()] });
+      const lastCard = card.asElement();
+      if (lastCard) {
+        const found = await page.evaluateHandle(findMoreAfter, lastCard);
+        button = found.asElement();
+        if (!button) await found.dispose();
+      }
+      await card.dispose();
       if (button || Date.now() >= deadline) break;
       await page.waitForTimeout(500);
     }
     if (!button) throw incomplete(MORE_FAILS);
     try {
-      // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst spät kam; danach bleibt der Antwort
-      // entsprechend weniger Zeit (lieber „keine neuen“ melden als etwas anderes anklicken)
+      // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst kurz vor dem Ende der Runde kam
       await button.click({ timeout: Math.max(deadline - Date.now(), 500) });
     } catch {
       throw incomplete(MORE_FAILS);
