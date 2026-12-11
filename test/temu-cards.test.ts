@@ -245,7 +245,7 @@ describe("Rezept temu-de, Knopf „Mehr“: Anker an der Bestellnummer", () => {
     await page.close();
   });
 
-  it("eine einzelne Karte ohne Link zur Quittung ist keine Reihe: kein Klick auf ihr Aktionsmenü, laute Meldung", async () => {
+  it("eine einzelne Karte ist keine Reihe: kein Klick auf ihr Aktionsmenü, laute Meldung", async () => {
     const page = await openPage({
       responses: {
         "1": list([fakeOrder(1)], true),
