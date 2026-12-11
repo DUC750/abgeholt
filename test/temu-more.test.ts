@@ -84,7 +84,7 @@ describe("Rezept temu-de: Nachladen über den Knopf „Mehr“", () => {
     await page.close();
   });
 
-  it("ein durchsichtiges „Mehr“ über „Erneut kaufen“ zählt nicht", async () => {
+  it("ein „Mehr“ ohne Mausereignisse über „Erneut kaufen“ zählt nicht", async () => {
     const page = await openFakeOrders(browser, {
       responses: threePages,
       onLoad: ["1"],
@@ -122,7 +122,7 @@ describe("Rezept temu-de: fehlender oder nicht klickbarer Knopf „Mehr“ ist e
     await page.close();
   });
 
-  it("sagt bei verdecktem Knopf nicht, es gebe keinen, sondern, er lasse sich nicht klicken", async () => {
+  it("meldet bei verdecktem Knopf den Fehler und klickt nichts", async () => {
     const page = await openFakeOrders(browser, {
       responses: threePages,
       onLoad: ["1"],
@@ -147,7 +147,7 @@ describe("Rezept temu-de: fehlender oder nicht klickbarer Knopf „Mehr“ ist e
     await page.close();
   });
 
-  it("wartet je Runde höchstens waitMs auf Knopf und Antwort zusammen", async () => {
+  it("wartet je Runde auf Knopf und Antwort zusammen, nicht auf jeden einzeln (der Klick bekommt mindestens 500 ms)", async () => {
     const page = await openFakeOrders(browser, {
       responses: { "1": list([fakeOrder(1), fakeOrder(2)], true) },
       onLoad: ["1"],

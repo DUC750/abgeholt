@@ -37,7 +37,10 @@ interface FakeOrders {
   onLoad: string[];
   /** Je Klick auf „Mehr“ die nächste Gruppe von Antworten; danach lädt ein Klick nichts mehr */
   onMore?: string[][];
-  /** Als was die Seite „Mehr“ unter der Liste baut (Standard: button mit Pfeil); false: gar nicht, andere „Mehr“ bleiben */
+  /**
+   * Als was die Seite „Mehr“ unter der Liste baut (Standard: button mit Pfeil); false: gar nicht, andere „Mehr“
+   * bleiben
+   */
   moreAs?: "button" | "div" | false;
   /** Der Knopf erscheint erst so viele ms nach den ersten Antworten (Temu rendert langsam) */
   moreDelayMs?: number;
@@ -88,7 +91,7 @@ export async function openFakeOrders(browser: Browser, fake: FakeOrders): Promis
       ? '<form action="https://www.temu.com/api/order/cancel" method="post"><button type="button" class="other">Mehr</button></form><button type="submit" form="cancel" class="other">Mehr</button>'
       : "",
     fake.ghost
-      ? '<button class="other" style="position:absolute;top:900px;left:0">Erneut kaufen</button><div class="other" style="position:absolute;top:900px;left:0;pointer-events:none">Mehr</div>'
+      ? '<div class="other" style="position:absolute;top:900px;left:0;z-index:1;pointer-events:none">Mehr</div><button class="other" style="position:absolute;top:900px;left:0">Erneut kaufen</button>'
       : "",
   ].join("");
   const overlay = fake.overlay
