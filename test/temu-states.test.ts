@@ -349,6 +349,36 @@ ${shell}`,
     await page.close();
   });
 
+  it("versteckte Bilder zwischen Liste und Knopf sperren nicht", async () => {
+    const page = await openPage({
+      responses: threePages,
+      onLoad: ["1"],
+      onMore: [["2"], ["3"]],
+      shell: `<main><div id="list"></div><img alt="" style="display:none" width="9" height="9">
+<svg width="9" height="9" style="visibility:hidden"><path d="M0 0h9v9z"/></svg><div id="slot"></div></main>`,
+      card: realCard,
+    });
+    const orders = await loadOrders(page, "2020-01-01", { waitMs: 3_000 }).catch((e) => String(e));
+    expect(await clicks(page)).toEqual({ more: 2, other: 0 });
+    expect(orders).toHaveLength(6);
+    await page.close();
+  });
+
+  it("ein „Mehr“ in einem Formular, das kein Bedienelement ist, wird nicht geklickt", async () => {
+    const page = await openPage({
+      responses: threePages,
+      onLoad: ["1"],
+      onMore: [["2"], ["3"]],
+      shell: `<main><div id="list"></div><div id="slot"></div>
+<form action="https://www.temu.com/api/order/cancel" method="post"><div class="other" role="button">Mehr</div></form></main>`,
+      card: realCard,
+    });
+    const orders = await loadOrders(page, "2020-01-01", { waitMs: 3_000 }).catch((e) => String(e));
+    expect(await clicks(page)).toEqual({ more: 2, other: 0 });
+    expect(orders).toHaveLength(6);
+    await page.close();
+  });
+
   it("Liste direkt unter body: kein Klick auf ein „Mehr“ im Rest der Seite, laute Meldung", async () => {
     const page = await openPage({
       responses: threePages,
