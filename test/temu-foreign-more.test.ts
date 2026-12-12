@@ -100,6 +100,23 @@ const inList = (foreign: string) =>
   `<main><h1>Deine Bestellungen</h1><div id="list"><div id="slot"></div>${foreign}</div></main>`;
 
 describe("Rezept temu-de, Knopf „Mehr“: kein fremdes „Mehr“", () => {
+  it.each([
+    [
+      "Bild, „Mehr“ und danach Text",
+      `<svg width="80" height="80"><rect width="80" height="80" fill="#ccc"/></svg>
+<span>Mehr</span><div>Erfundener Artikel 4,99 €</div>`,
+    ],
+    ["„Mehr“ und Text im Nachbar-span", "<span>Mehr</span> <span>Erfundene Angebote</span>"],
+  ])("eine Kachel (role=button) mit %s wird nicht geklickt", async (_name, inner) => {
+    const result = await run({
+      lateMs: 2_000,
+      html: inList(`<div role="button" id="kachel" onclick="location.href='https://www.temu.com/goods.html?id=1'">
+${inner}</div>`),
+    });
+    expect(result.foreign).toEqual([]);
+    expect(result.visits).toEqual([]);
+  });
+
   it("eine gesperrte Kachel nur mit Bild und „Mehr“ gibt ihr Bild nicht für ein „Mehr“ danach frei", async () => {
     const result = await run({
       lateMs: 2_000,
