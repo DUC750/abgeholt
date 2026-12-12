@@ -363,4 +363,14 @@ describe("Rezept temu-de, Knopf „Mehr“: Bestellnummern mit Sonderzeichen", (
     expect(String(result.error)).not.toMatch(/TypeError|is not a function/);
     await page.close();
   });
+
+  it("eine Liste mit einer Zahl als Bestellnummer wird nicht als Bestellliste erkannt", async () => {
+    const { page } = await openSite({
+      pages: { "1": [fakeOrder(1), { ...fakeOrder(2), parent_order_sn: 4711 }] },
+    });
+    const result = await run(page);
+    expect(result.orders).toBeUndefined();
+    expect(result.error).toMatch(/erkennt die Bestellliste nicht/);
+    await page.close();
+  });
 });

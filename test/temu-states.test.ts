@@ -274,6 +274,11 @@ describe("Rezept temu-de, Knopf „Mehr“: was als Bestellnummer der Karte zäh
       "Link",
       `'<a style="display:none" href="/bgt_order_receipt.html?parent_order_sn=${fakeOrder(1).parent_order_sn}">Quittung</a>'`,
     ],
+    ["durchsichtiger Text", `'<span style="opacity:0">${fakeOrder(1).parent_order_sn}</span>'`],
+    [
+      "unsichtbarer Text",
+      `'<span style="visibility:hidden">${fakeOrder(1).parent_order_sn}</span>'`,
+    ],
   ])("ein versteckter %s mit fremder Nummer in jeder Karte zählt nicht", async (_name, inner) => {
     const page = await openPage({
       responses: threePages,
@@ -339,6 +344,39 @@ ${shell}`,
     expect(orders).toHaveLength(6);
     await page.close();
   });
+
+  it("ein „Mehr“ im Behälter vor den Karten (Filter) wird nicht geklickt", async () => {
+    const page = await openPage({
+      responses: threePages,
+      onLoad: ["1"],
+      onMore: [["2"], ["3"]],
+      shell: `<main><div id="list"><div class="other" role="button">Mehr</div><div id="slot"></div></div></main>`,
+      card: realCard,
+    });
+    const orders = await loadOrders(page, "2020-01-01", { waitMs: 3_000 }).catch((e) => String(e));
+    expect(await clicks(page)).toEqual({ more: 2, other: 0 });
+    expect(orders).toHaveLength(6);
+    await page.close();
+  });
+
+  it.each(["opacity:0", "visibility:hidden"])(
+    "ein zweites „Mehr“ mit %s am Elternelement zählt nicht",
+    async (style) => {
+      const page = await openPage({
+        responses: threePages,
+        onLoad: ["1"],
+        onMore: [["2"], ["3"]],
+        shell: `<main><div id="list"><div id="slot"></div><div style="${style}"><div class="other" role="button">Mehr</div></div></div></main>`,
+        card: realCard,
+      });
+      const orders = await loadOrders(page, "2020-01-01", { waitMs: 3_000 }).catch((e) =>
+        String(e),
+      );
+      expect(await clicks(page)).toEqual({ more: 2, other: 0 });
+      expect(orders).toHaveLength(6);
+      await page.close();
+    },
+  );
 
   it("versteckter Text zwischen Liste und Knopf sperrt nicht", async () => {
     const page = await openPage({

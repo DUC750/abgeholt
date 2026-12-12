@@ -102,11 +102,12 @@ const inList = (foreign: string) =>
 describe("Rezept temu-de, Knopf „Mehr“: kein fremdes „Mehr“", () => {
   it("Benachrichtigungen mit denselben Bestellnummern vor der Liste (Gleichstand der Reihen): kein Klick auf ihr „Mehr“", async () => {
     const result = await run({
-      html: `<aside><ul id="hinweise"></ul>
+      // Das „Mehr“ steht im selben Behälter wie die Hinweise: Gewänne die erste Reihe, würde es geklickt
+      html: `<aside><div id="hinweise">
 <div role="button" id="hinweise-mehr" onclick="location.href='https://www.temu.com/bgt_notifications.html'">Mehr</div>
-</aside>${main}</main>`,
-      perOrder: `document.getElementById("hinweise").insertAdjacentHTML("beforeend",
-        '<li>' + o.parent_order_sn + '</li>');`,
+</div></aside>${main}</main>`,
+      perOrder: `document.getElementById("hinweise-mehr").insertAdjacentHTML("beforebegin",
+        '<div class="hint">' + o.parent_order_sn + '</div>');`,
     });
     expect(result.foreign).toEqual([]);
     expect(result.visits).toEqual([]);
