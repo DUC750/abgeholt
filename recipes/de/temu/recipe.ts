@@ -109,9 +109,9 @@ function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | n
     orderNumbers.filter((n) => text.includes(n)).sort((x, y) => y.length - x.length)[0];
   const shown = new Map<Element, string>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const number = numberIn(node.nodeValue ?? "");
-    const parent = node.parentElement;
+  while (walker.nextNode()) {
+    const number = numberIn(walker.currentNode.nodeValue ?? "");
+    const parent = walker.currentNode.parentElement;
     if (number && parent && visible(parent)) shown.set(parent, number);
   }
   for (const link of document.querySelectorAll("a[href]")) {
@@ -119,8 +119,12 @@ function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | n
     if (number && visible(link)) shown.set(link, number);
   }
   const containers = new Set<Element>();
-  for (const element of shown.keys())
-    for (let up = element.parentElement; up; up = up.parentElement) containers.add(up);
+  const addWithAncestors = (element: Element | null) => {
+    if (!element) return;
+    containers.add(element);
+    addWithAncestors(element.parentElement);
+  };
+  for (const element of shown.keys()) addWithAncestors(element.parentElement);
   const rows: Element[][] = [];
   for (const container of containers) {
     const cards: Element[] = [];
@@ -179,7 +183,8 @@ function findMoreAfter(lastCard: Element): Element | null {
   // Was zwischen der letzten Karte und einem Treffer stehen kann: sichtbarer Text und Bilder
   const blocks: Node[] = [];
   const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+  while (texts.nextNode()) {
+    const node = texts.currentNode;
     const text = (node.nodeValue ?? "").trim();
     const parent = node.parentElement;
     if (text !== "" && parent && visible(parent) && follows(node)) blocks.push(node);
@@ -190,10 +195,12 @@ function findMoreAfter(lastCard: Element): Element | null {
   // Der sichtbare Text eines Elements, Leerraum zusammengefasst
   const shownText = (element: Element) => {
     const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    let text = "";
-    for (let node = nodes.nextNode(); node; node = nodes.nextNode())
-      if (node.parentElement && visible(node.parentElement)) text += node.nodeValue;
-    return text.replace(/\s+/g, " ").trim();
+    const parts: (string | null)[] = [];
+    while (nodes.nextNode()) {
+      const { parentElement, nodeValue } = nodes.currentNode;
+      if (parentElement && visible(parentElement)) parts.push(nodeValue);
+    }
+    return parts.join("").replace(/\s+/g, " ").trim();
   };
   const eligible = candidates.filter((el) => {
     const holder = [...container.children].find((child) => child.contains(el));
@@ -220,6 +227,27 @@ const MORE_FAILS =
   "Temu meldet ältere Bestellungen, aber der Knopf „Mehr“ zum Nachladen fehlt oder lässt sich nicht klicken";
 
 /**
+ * Wartet bis `deadline` auf den Knopf: Temu zeigt ihn erst nach der Antwort und ersetzt ihn beim Laden durch einen
+ * Spinner. Kommt keiner, ist das Ergebnis null.
+ */
+async function waitForMore(
+  page: Page,
+  orders: Map<string, Order>,
+  deadline: number,
+): Promise<ElementHandle | null> {
+  for (;;) {
+    const card = await page.evaluateHandle(findLastCard, { orderNumbers: [...orders.keys()] });
+    const lastCard = card.asElement();
+    const found = lastCard ? await page.evaluateHandle(findMoreAfter, lastCard) : null;
+    const button = found?.asElement() ?? null;
+    if (!button) await found?.dispose();
+    await card.dispose();
+    if (button || Date.now() >= deadline) return button;
+    await page.waitForTimeout(500);
+  }
+}
+
+/**
  * Klickt auf „Mehr“, bis die älteste Bestellung vor `since` liegt oder Temu keine weiteren meldet. Kommen gemeldete
  * nicht an (Knopf fehlt oder nicht klickbar, nichts Neues nach dem Klick, `maxRounds` erreicht), ist das ein
  * Fehler. Je Runde warten Knopf und Antwort zusammen `waitMs`; der Klick bekommt mindestens 500 ms.
@@ -242,20 +270,7 @@ async function loadOlder(
     }
     const deadline = Date.now() + waitMs;
     const before = orders.size;
-    // Den Knopf abwarten: Temu zeigt ihn erst nach der Antwort und ersetzt ihn beim Laden durch einen Spinner
-    let button: ElementHandle | null = null;
-    while (!button) {
-      const card = await page.evaluateHandle(findLastCard, { orderNumbers: [...orders.keys()] });
-      const lastCard = card.asElement();
-      if (lastCard) {
-        const found = await page.evaluateHandle(findMoreAfter, lastCard);
-        button = found.asElement();
-        if (!button) await found.dispose();
-      }
-      await card.dispose();
-      if (button || Date.now() >= deadline) break;
-      await page.waitForTimeout(500);
-    }
+    const button = await waitForMore(page, orders, deadline);
     if (!button) throw incomplete(MORE_FAILS);
     try {
       // Mindestens eine halbe Sekunde zum Klicken, auch wenn der Knopf erst kurz vor dem Ende der Runde kam
@@ -286,14 +301,14 @@ export async function loadOrders(
 ): Promise<Order[]> {
   const orders = new Map<string, Order>();
   let hasMore = false;
-  // false: Bestelllisten kamen, aber nur mit Einträgen, die das Rezept nicht versteht
-  let recognized: boolean | undefined;
+  // Ob Bestelllisten kamen, die das Rezept versteht (true), oder mit Einträgen, die es nicht versteht (false)
+  const recognized = new Set<boolean>();
   const collect = async (r: Response) => {
     try {
       if (!isOrderListUrl(r.url())) return;
       const list = await readOrderList(r);
       if (!list) return;
-      recognized ||= list !== "unrecognized";
+      recognized.add(list !== "unrecognized");
       if (list === "unrecognized") return;
       const before = orders.size;
       for (const order of list.orders) orders.set(order.parent_order_sn, order);
@@ -310,7 +325,7 @@ export async function loadOrders(
     for (let i = 0; i < 40 && orders.size === 0; i++) await page.waitForTimeout(500);
     if (orders.size === 0) {
       throw new Error(
-        recognized === false
+        recognized.has(false) && !recognized.has(true)
           ? "Temu antwortet, aber das Rezept erkennt die Bestellliste nicht"
           : "Temu zeigt keine Bestellungen (Anmeldung abgelaufen oder Prüfung durch Temu)",
       );
