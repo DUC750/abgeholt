@@ -42,7 +42,7 @@ export const CreateRecipe = (props: { portal: string; onClose: () => void }) => 
             label={m.create_portal()}
             hint={m.create_portal_hint()}
             value={portal()}
-            spellcheck={false}
+            spellcheck="false"
             autocapitalize="off"
             onInput={(e) => {
               setPortal(e.currentTarget.value);

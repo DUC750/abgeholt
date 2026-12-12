@@ -105,7 +105,7 @@ const TemplateInput = (props: { field: TemplateField; onInput: (value: string) =
     type={{ url: "url", secret: "password", text: "text" }[props.field.type]}
     required
     autocomplete="off"
-    spellcheck={false}
+    spellcheck="false"
     autocapitalize="off"
     placeholder={props.field.example}
     hint={props.field.hint ? local(props.field.hint) : undefined}

@@ -29,6 +29,12 @@ export interface OpenBrowser {
   close(): Promise<void>;
 }
 
+/**
+ * Kein Browser zu finden (Issue #131). Die Anmeldung macht daraus den Code `login_browser_missing`, der Abruf zeigt
+ * den Text in der Sprache des Rezepts (run-texts.ts).
+ */
+export class BrowserMissingError extends Error {}
+
 export async function openBrowser(
   settings: BrowserSettings,
   options: {
@@ -56,9 +62,9 @@ export async function openBrowser(
     })
     .catch((error: unknown) => {
       // Ohne installierten Browser und ohne Chromium von Playwright: sagen, was zu tun ist
-      if (/Executable doesn't exist|ENOENT/.test(String(error))) {
-        throw new Error(
-          "Kein Browser gefunden: Google Chrome, Microsoft Edge, Brave oder Chromium installieren (nicht als Flatpak oder Snap), oder den Pfad in ABGEHOLT_BROWSER angeben",
+      if (/executable doesn't exist|ENOENT/i.test(String(error))) {
+        throw new BrowserMissingError(
+          "Kein Browser gefunden: Google Chrome, Microsoft Edge, Brave oder Chromium installieren (nicht als Flatpak oder Snap), oder den Pfad in ABGEHOLT_BROWSER angeben bzw. prüfen",
         );
       }
       throw error;

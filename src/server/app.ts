@@ -88,9 +88,11 @@ export async function createApp(config: AppConfig) {
 
   const interval = config.deliveryIntervalMs ?? 15_000;
   const timer =
-    interval > 0 ? setInterval(() => void service.processDueDeliveries(), interval) : null;
+    interval > 0
+      ? setInterval(() => void service.processDueDeliveries().catch(console.error), interval)
+      : null;
   // Was vor einem Neustart noch fällig war, gleich nachholen
-  if (timer) void service.processDueDeliveries();
+  if (timer) void service.processDueDeliveries().catch(console.error);
 
   // Zeitplan „Automatisch abrufen“: jede Minute schauen, ob er fällig ist (auch gleich nach dem Start)
   const scheduleTimer =

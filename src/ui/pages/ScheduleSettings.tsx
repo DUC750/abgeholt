@@ -30,8 +30,6 @@ const ScheduleForm = (props: { plan: Schedule; onSaved: () => void }) => {
   };
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
-      <ErrorMessage text={save.error()} />
-      <StatusMessage text={notice()} />
       <label class="flex min-h-9 items-center gap-3">
         <input
           type="checkbox"
@@ -57,6 +55,8 @@ const ScheduleForm = (props: { plan: Schedule; onSaved: () => void }) => {
           </p>
         )}
       </Show>
+      <ErrorMessage text={save.error()} />
+      <StatusMessage text={notice()} />
       <div>
         <Button type="submit" disabled={save.running()}>
           {m.save()}

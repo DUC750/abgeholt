@@ -6,6 +6,7 @@ import { interactiveLogin, type LoginResult } from "../../recipe/login-window.ts
 import { parseTotpSecret } from "../../recipe/totp.ts";
 import { accounts, runs } from "../db/schema.ts";
 import { type Ctx, LOGIN_KEYS, type LoginState, runView, ServiceError } from "./context.ts";
+import { heldInvoices } from "./held-invoices.ts";
 import { discardForDeletedAccount } from "./target-accounts.ts";
 
 function allowedSecretNames(recipe: Recipe): Set<string> {
@@ -48,6 +49,8 @@ async function accountView(c: Ctx, row: typeof accounts.$inferSelect) {
       : null,
     createdAt: row.createdAt,
     lastRun: lastRun ? runView(c, lastRun) : null,
+    /** Offene Frage „N Rechnungen abgeholt. An <Ziele> senden?“ eines neuen Kontos (#84); sonst null */
+    heldInvoices: heldInvoices(db, row),
   };
 }
 

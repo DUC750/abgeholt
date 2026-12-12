@@ -12,7 +12,7 @@ import { webhooks } from "../src/server/db/schema.ts";
 import { handleMcpRequest } from "../src/server/mcp/server.ts";
 import { type Cipher, loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const SECRET = "Bearer geheim-pruef4";
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
@@ -83,12 +83,12 @@ afterEach(async () => {
 
 /** Ziel nur für A und B; die Rechnung von B wartet nach einem 500 auf die Wiederholung */
 async function pendingDelivery() {
-  const a = await service.createAccount({
+  const a = await releasedAccount(service, {
     recipeId: "beispiel",
     name: "A",
     secrets: { token: "a" },
   });
-  const b = await service.createAccount({
+  const b = await releasedAccount(service, {
     recipeId: "beispiel",
     name: "B",
     secrets: { token: "b" },

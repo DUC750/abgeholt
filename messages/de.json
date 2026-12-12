@@ -142,6 +142,35 @@
   "fetch_all": "Alle abrufen",
   "fetch_all_running": "Ruft alle ab …",
   "fetch_all_queued": "{count} Konten werden nacheinander abgerufen.",
+  "held_question": [
+    {
+      "declarations": [
+        "input count",
+        "input name",
+        "input targets",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 Rechnung von {name} abgeholt. An {targets} senden?",
+        "countPlural=other": "{count} Rechnungen von {name} abgeholt. An {targets} senden?"
+      }
+    }
+  ],
+  "held_send": "Senden",
+  "held_keep": "Nicht senden, nur künftige",
+  "held_sent": [
+    {
+      "declarations": ["input count", "input name", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{name}: an 1 Ziel gesendet.",
+        "countPlural=other": "{name}: an {count} Ziele gesendet."
+      }
+    }
+  ],
+  "held_kept": "{name} ist freigegeben: Künftige Rechnungen gehen raus.",
+  "quoted": "„{name}“",
   "enter_code": "Code eingeben",
   "fetch_again": "Erneut abrufen",
   "sign_in_again": "Neu anmelden",
@@ -352,9 +381,12 @@
   "provider_hint_gmx": "Bei GMX erlaubst du zuerst in den E-Mail-Einstellungen den Zugriff per POP3/IMAP; mit Zwei-Faktor-Anmeldung brauchst du ein App-Passwort.",
   "provider_hint_webde": "Bei web.de erlaubst du zuerst in den E-Mail-Einstellungen den Zugriff per POP3/IMAP; mit Zwei-Faktor-Anmeldung brauchst du ein App-Passwort.",
   "provider_hint_guide_link": "So legst du ein App-Passwort an",
+  "error_account_already_released": "Die Frage zu diesem Konto ist schon beantwortet",
   "error_account_not_found": "Konto nicht gefunden",
+  "error_release_no_target": "Kein Ziel mehr eingeschaltet, nichts gesendet. Die Frage erscheint wieder, sobald ein Ziel dieses Konto bekommt.",
   "error_delivery_already_sent": "Schon zugestellt",
   "error_delivery_not_found": "Zustellung nicht gefunden",
+  "error_delivery_preparation_failed": "Zustellung ließ sich nicht vorbereiten",
   "error_fetch_all_running": "„Alle abrufen“ läuft schon",
   "error_invoice_not_found": "Rechnung nicht gefunden",
   "error_login_browser_only": "Nur Browser-Rezepte brauchen eine Anmeldung",
@@ -380,6 +412,7 @@
   "error_run_already_running": "Für dieses Konto läuft schon ein Abruf",
   "error_run_in_progress": "Für dieses Konto läuft gerade ein Abruf",
   "error_run_not_found": "Abruf nicht gefunden",
+  "error_server_unreachable": "Abgeholt ist nicht erreichbar. Läuft das Programm noch?",
   "error_session_browser_only": "Nur Browser-Rezepte haben eine Sitzung",
   "error_submission_findings_unconfirmed": "Erst die Funde prüfen und bestätigen, dass es keine persönlichen Daten sind",
   "error_submission_github_no_code": "GitHub hat keinen Code geliefert (HTTP {status})",
@@ -392,7 +425,9 @@
   "error_totp_secret_invalid": "TOTP-Geheimnis ist ungültig (Base32 oder otpauth://-Link erwartet)",
   "error_webhook_unknown_placeholders": "Unbekannte Platzhalter: {placeholders}",
   "error_webhook_url_invalid": "URL ist ungültig",
+  "error_webhook_url_placeholder_host": "Im Host der URL darf kein Platzhalter stehen, sonst könnte ein Portal die Rechnung an eine fremde Adresse umlenken. Platzhalter nur im Pfad oder in der Query verwenden.",
   "error_webhook_url_protocol": "URL muss mit http:// oder https:// beginnen",
+  "error_webhook_url_userinfo": "URL darf keine Zugangsdaten mit @ enthalten. Ein Token gehört in einen Header.",
   "error_email_from_invalid": "Absender ist keine E-Mail-Adresse",
   "error_email_subject_missing": "Betreff fehlt",
   "error_email_to_invalid": "Empfänger ist keine E-Mail-Adresse",
@@ -413,6 +448,7 @@
   "error_smtp_rejected": "Der Mailserver hat die Mail abgelehnt",
   "error_smtp_starttls_missing": "Der Server bietet keine verschlüsselte Verbindung an. Prüf Server und Port: 465 verschlüsselt von Anfang an, andere Ports (meist 587) brauchen STARTTLS",
   "error_smtp_unreachable": "Mailserver nicht erreichbar",
+  "error_login_browser_missing": "Kein Browser gefunden: Google Chrome, Microsoft Edge, Brave oder Chromium installieren (nicht als Flatpak oder Snap), oder den Pfad in ABGEHOLT_BROWSER angeben bzw. prüfen",
   "error_login_cancelled": "Abgebrochen",
   "error_login_failed": "Anmeldung fehlgeschlagen",
   "error_login_timeout": "Keine Anmeldung in 10 Minuten",

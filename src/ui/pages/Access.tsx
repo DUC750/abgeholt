@@ -223,7 +223,7 @@ const TokenForm = (props: { error: string | null; onSubmit: (e: SubmitEvent) => 
       name="name"
       required
       placeholder={m.token_name_placeholder()}
-      spellcheck={false}
+      spellcheck="false"
       autocapitalize="off"
     />
     <fieldset class="flex flex-col gap-2">

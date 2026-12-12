@@ -49,6 +49,29 @@ const deleteAccountsId = createRoute({
   responses: { 204: { description: "Gelöscht" }, ...errors },
 });
 
+const postAccountsIdRelease = createRoute({
+  method: "post",
+  path: "/accounts/{id}/release",
+  tags: ["Accounts"],
+  summary:
+    "Frage eines neuen Kontos beantworten: send true schickt die zurückgehaltenen Rechnungen an die eingeschalteten Ziele des Kontos, false nichts; beides gibt das Konto endgültig frei (409, wenn schon geschehen)",
+  request: {
+    params: idParam,
+    ...body(z.object({ send: z.boolean() }).openapi("AccountRelease")),
+  },
+  responses: {
+    200: json(
+      z.object({
+        queued: z.number().int().describe("Eingereihte Zustellungen"),
+        targets: z
+          .array(z.object({ id: z.string(), name: z.string() }))
+          .describe("Ziele, an die gesendet wurde (bei send false leer); nur Kennung und Name"),
+      }),
+    ),
+    ...errors,
+  },
+});
+
 const postAccountsIdLogin = createRoute({
   method: "post",
   path: "/accounts/{id}/login",
@@ -101,6 +124,9 @@ export function registerAccounts(api: OpenAPIHono, service: Service) {
     service.deleteAccount(c.req.valid("param").id);
     return c.body(null, 204);
   });
+  api.openapi(postAccountsIdRelease, (c) =>
+    c.json(service.releaseAccount(c.req.valid("param").id, c.req.valid("json")), 200),
+  );
   api.openapi(postAccountsIdLogin, async (c) =>
     c.json(await service.startLogin(c.req.valid("param").id), 202),
   );

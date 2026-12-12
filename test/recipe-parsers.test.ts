@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RECEIPT } from "../recipes/de/check24/recipe.ts";
 import { parseAmount as ddAmount, parseDate as ddDate } from "../recipes/de/ddownload/recipe.ts";
 import { NO_RECEIPT, parseAmount as temuAmount } from "../recipes/de/temu/recipe.ts";
+import { toInvoice as githubInvoice } from "../recipes/global/github/recipe.ts";
 import { isoDay, toInvoiceRef } from "../recipes/global/skool/recipe.ts";
 
 describe("Rezept temu-de", () => {
@@ -73,5 +74,34 @@ describe("Rezept skool", () => {
   it("verwirft Einträge ohne Stripe-Kennung oder Community", () => {
     expect(toInvoiceRef({ ...invoice, invoice_id: "../settings" })).toBeNull();
     expect(toInvoiceRef({ ...invoice, group: {} })).toBeNull();
+  });
+});
+
+describe("Rezept github", () => {
+  // Erfundene Zeile im Aufbau der Zahlungshistorie einer Organisation
+  const row = {
+    date: "2026-11-01",
+    amount: "$4.00",
+    refund: false,
+    receiptPath: "/organizations/beispiel-org/billing/receipt/ch_Test123",
+    invoicePath: "/organizations/beispiel-org/billing/invoice/ch_Test123",
+  };
+
+  it("liest Kennung, Betrag und Organisation", () => {
+    expect(githubInvoice(row, "beispiel-org")).toMatchObject({
+      id: "ch_Test123",
+      date: "2026-11-01",
+      total: 400,
+      title: "GitHub payment (beispiel-org)",
+    });
+  });
+
+  it("macht Erstattungen immer negativ", () => {
+    expect(githubInvoice({ ...row, refund: true }, null)?.total).toBe(-400);
+    expect(githubInvoice({ ...row, refund: true, amount: "-$4.00" }, null)?.total).toBe(-400);
+  });
+
+  it("bricht ab, wenn der Link zur Quittung nicht mehr passt", () => {
+    expect(() => githubInvoice({ ...row, receiptPath: "" }, null)).toThrow();
   });
 });

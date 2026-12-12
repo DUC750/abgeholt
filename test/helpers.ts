@@ -1,5 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Service } from "../src/server/service.ts";
 
 /** Arbeitsordner unter .test-data/ (nicht /tmp: dort ist auf manchen Rechnern RAM). */
 export async function testDir(name: string) {
@@ -25,4 +26,17 @@ export async function until<T>(
     if (Date.now() > end) throw new Error(`Zeitüberschreitung, zuletzt: ${JSON.stringify(value)}`);
     await new Promise((r) => setTimeout(r, 100));
   }
+}
+
+/**
+ * Ein Konto, das wie vor #84 jede neue Rechnung sofort an die Ziele gibt: angelegt und gleich freigegeben („Nicht
+ * senden“ ohne zurückgehaltene Rechnungen). Für Tests der Zustellung, nicht des ersten Abrufs.
+ */
+export async function releasedAccount(
+  service: Pick<Service, "createAccount" | "releaseAccount">,
+  input: Parameters<Service["createAccount"]>[0],
+) {
+  const account = await service.createAccount(input);
+  service.releaseAccount(account.id, { send: false });
+  return account;
 }

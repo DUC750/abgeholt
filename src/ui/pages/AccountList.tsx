@@ -18,12 +18,16 @@ import {
   TargetHeads,
   type TargetSelection,
 } from "./AccountTargets.tsx";
+import { HeldInvoices } from "./HeldInvoices.tsx";
 import { Panel, RunBadge } from "./Shared.tsx";
 /** Läuft für das Konto gerade etwas, das ein zweites Abrufen stören würde? */
 export const isBusy = (a: Account) =>
   a.lastRun?.status === "running" || a.lastRun?.status === "waiting" || a.login?.status === "open";
 
 export type Step = "code" | "login" | "retry" | "fetch";
+
+/** Kennung der Zeile eines Kontos; sie bekommt den Fokus, wenn eine Antwort ihre Fläche entfernt (#84) */
+export const accountRowId = (id: string) => `account-${id}`;
 
 /**
  * Der nächste sinnvolle Schritt für ein Konto. Nach „Anmeldung nötig“ ist das „Anmelden“, außer die Sitzung ist
@@ -48,6 +52,26 @@ const STEP_TEXT: Record<Step, () => string> = {
 
 const STEP_ICON = { code: KeyRound, login: LogIn, retry: RefreshCw, fetch: RefreshCw };
 
+/**
+ * Fokusrahmen der Zeile (nach einer Antwort auf die Frage, #84), am sichtbaren Ausschnitt gezeichnet: Die Hülle liegt
+ * über der ganzen Zeile samt Frage, darin steht der Rahmen sticky am linken Rand der Liste und ist höchstens so breit
+ * wie ihr sichtbarer Teil (die Liste ist Container, 100cqw). So bleibt er beim seitlichen Scrollen auf allen vier
+ * Seiten geschlossen, über der stehenden Spalte und unabhängig von Innenabständen. Die Hülle füllt den Kasten der
+ * Zeile samt ihrer Trennlinie unten: divide-y an der Liste gibt jeder Zeile außer der letzten eine 1-px-Linie
+ * (border-bottom), die außerhalb des Innenkastens liegt.
+ */
+const FocusRing = () => (
+  <span
+    aria-hidden="true"
+    class="pointer-events-none absolute inset-0 z-[2] hidden group-focus-visible:block [li:not(:last-child)>&]:-bottom-px"
+  >
+    <span
+      data-focus-ring
+      class="sticky start-0 block h-full w-[min(100%,100cqw)] border-2 border-foreground"
+    />
+  </span>
+);
+
 const AccountRow = (props: {
   account: Accessor<Account>;
   recipe: Recipe | undefined;
@@ -56,6 +80,7 @@ const AccountRow = (props: {
   onLogin: () => void;
   onShowLog: () => void;
   onEdit: () => void;
+  onRelease: (send: boolean) => void;
   /** Haken je Ziel: Zellen am Computer, „Geht an“ am Handy */
   targets?: JSX.Element;
   mobileTargets?: JSX.Element;
@@ -64,7 +89,11 @@ const AccountRow = (props: {
   const browser = () => props.recipe?.kind === "browser";
   const step = () => nextStep(a(), browser());
   return (
-    <li class="grid gap-x-6 gap-y-2 px-4 py-3 md:col-span-full md:grid-cols-subgrid md:items-center">
+    <li
+      id={accountRowId(a().id)}
+      tabindex={-1}
+      class="group relative grid gap-x-6 gap-y-2 px-4 py-3 outline-none md:col-span-full md:grid-cols-subgrid md:items-center"
+    >
       <div class="flex min-w-0 flex-col md:sticky md:start-0 md:z-[1] md:-ms-4 md:self-stretch md:justify-center md:bg-background md:ps-4">
         <span class="truncate font-medium">{a().name}</span>
         <span class="truncate text-meta text-muted-foreground">
@@ -150,7 +179,18 @@ const AccountRow = (props: {
           <Icon icon={Pencil} />
         </Button>
       </div>
+      <Show when={a().heldInvoices}>
+        {(question) => (
+          <HeldInvoices
+            account={a()}
+            question={question()}
+            disabled={props.locked}
+            onAnswer={props.onRelease}
+          />
+        )}
+      </Show>
       {props.mobileTargets}
+      <FocusRing />
     </li>
   );
 };
@@ -170,12 +210,13 @@ export const AccountList = (props: {
   onStep: (a: Account, s: Step) => void;
   onShowLog: (a: Account) => void;
   onEdit: (a: Account) => void;
+  onRelease: (a: Account, send: boolean) => void;
 }) => (
   <Panel
     class={
       props.targets.length > 0
-        ? "md:grid md:overflow-x-auto"
-        : "md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]"
+        ? "@container md:grid md:overflow-x-auto"
+        : "@container md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]"
     }
     style={{ "grid-template-columns": columns(props.targets.length) }}
   >
@@ -207,6 +248,7 @@ export const AccountList = (props: {
             onLogin={() => props.onStep(account(), "login")}
             onShowLog={() => props.onShowLog(account())}
             onEdit={() => props.onEdit(account())}
+            onRelease={(send) => props.onRelease(account(), send)}
             targets={
               <TargetCells
                 account={account()}

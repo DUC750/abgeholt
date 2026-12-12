@@ -7,6 +7,7 @@ import type { Db } from "../db/index.ts";
 import { accounts, deliveries, invoices, webhooks } from "../db/schema.ts";
 import { isAddress } from "../smtp.ts";
 import { unknownPlaceholders } from "../webhook/template.ts";
+import { type WebhookUrlProblem, webhookUrlProblem } from "../webhook/url.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { processDueDeliveries } from "./deliveries.ts";
 import {
@@ -18,6 +19,7 @@ import {
   targetsFor,
   toggled,
 } from "./target-accounts.ts";
+import { changedOnly } from "./target-changes.ts";
 
 type WebhookFields = {
   url: string;
@@ -75,6 +77,13 @@ function rejectForeign(kind: "webhook" | "email", input: object) {
   }
 }
 
+const urlMessages: Record<WebhookUrlProblem, string> = {
+  webhook_url_invalid: "URL ist ungültig",
+  webhook_url_protocol: "URL muss mit http:// oder https:// beginnen",
+  webhook_url_userinfo: "URL darf keine Zugangsdaten (@) enthalten",
+  webhook_url_placeholder_host: "Host der URL darf keinen Platzhalter enthalten",
+};
+
 function validateWebhook(input: Partial<WebhookFields>) {
   rejectPlaceholders([
     input.url ?? "",
@@ -82,19 +91,8 @@ function validateWebhook(input: Partial<WebhookFields>) {
     ...Object.values(input.params ?? {}),
   ]);
   if (input.url !== undefined) {
-    let parsed: URL;
-    try {
-      parsed = new URL(input.url.replace(/\{\{[^}]*\}\}/g, "x"));
-    } catch {
-      throw new ServiceError(400, "webhook_url_invalid", "URL ist ungültig");
-    }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new ServiceError(
-        400,
-        "webhook_url_protocol",
-        "URL muss mit http:// oder https:// beginnen",
-      );
-    }
+    const problem = webhookUrlProblem(input.url);
+    if (problem) throw new ServiceError(400, problem, urlMessages[problem]);
   }
 }
 
@@ -258,7 +256,10 @@ async function patchFor(c: Ctx, row: typeof webhooks.$inferSelect, input: Target
 export async function updateWebhook(c: Ctx, id: string, input: TargetUpdate) {
   const row = rowOrThrow(c, id);
   const { accounts: selection, discardOpen, ...fields } = input;
-  validate(row.kind, fields);
+  // Felder der anderen Art zählen alle, der Inhalt nur, soweit er sich ändert
+  rejectForeign(row.kind, fields);
+  const headers = fields.headers ? await c.cipher.decrypt(row.headersCiphertext) : {};
+  validate(row.kind, changedOnly(row, headers, fields));
   const patch = await patchFor(c, row, fields);
   // Eine Transaktion: lehnt saveSelection ab (409), bleiben auch die übrigen Felder, wie sie waren
   c.db.transaction((tx) => {
@@ -362,6 +363,6 @@ export function sendExisting(c: Ctx, webhookId: string) {
       .all();
     queued += result.length;
   }
-  void processDueDeliveries(c);
+  void processDueDeliveries(c).catch(console.error);
   return { queued };
 }

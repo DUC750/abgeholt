@@ -25,6 +25,14 @@ export const accounts = sqliteTable("accounts", {
    * beginnt hier, spätere nie davor. null bei Konten von vor dieser Spalte.
    */
   startDate: text("start_date"),
+  /**
+   * Freigegeben für die Weitergabe (#84). Ein neues Konto hält seine Rechnungen bis einschließlich des ersten
+   * erfolgreichen Abrufs zurück, bis jemand die Frage „An die Ziele senden?“ beantwortet; die erste Antwort setzt
+   * das Merkmal endgültig. Konten von vor dieser Spalte sind freigegeben.
+   */
+  released: integer("released", { mode: "boolean" }).notNull().default(false),
+  /** Wann die Desktop-Meldung zur Frage kam (#84); je Konto höchstens einmal, null: noch nicht gemeldet */
+  questionNotifiedAt: text("question_notified_at"),
   createdAt: text("created_at").notNull().default(now),
 });
 

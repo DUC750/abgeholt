@@ -4,7 +4,7 @@
  * `isLoggedIn` des Rezepts, ob es geklappt hat. Dann liefert es die neue Sitzung und schließt.
  */
 import type { BrowserContext } from "playwright";
-import { type BrowserSettings, openBrowser, type Session } from "./browser.ts";
+import { BrowserMissingError, type BrowserSettings, openBrowser, type Session } from "./browser.ts";
 import type { BrowserRecipe } from "./contract.ts";
 import { baseContext, browserContext } from "./execute.ts";
 
@@ -16,7 +16,12 @@ export type LoginResult =
   | { status: "ok"; session: Session }
   | {
       status: "cancelled" | "timeout" | "failed";
-      messageCode: "login_cancelled" | "login_window_closed" | "login_timeout" | "login_failed";
+      messageCode:
+        | "login_browser_missing"
+        | "login_cancelled"
+        | "login_window_closed"
+        | "login_timeout"
+        | "login_failed";
       message: string;
       detail?: string;
     };
@@ -35,10 +40,15 @@ export async function interactiveLogin(options: {
 }): Promise<LoginResult> {
   const { recipe } = options;
   const log = options.log ?? (() => {});
-  const opened = await openBrowser(options.browser ?? {}, {
-    headless: false,
-    recipeId: recipe.id,
-  });
+  let opened: Awaited<ReturnType<typeof openBrowser>>;
+  try {
+    opened = await openBrowser(options.browser ?? {}, { headless: false, recipeId: recipe.id });
+  } catch (error) {
+    // Kein Browser: eigener Code, die Oberfläche übersetzt den Text; ohne den Grund dahinter
+    if (error instanceof BrowserMissingError)
+      return { status: "failed", messageCode: "login_browser_missing", message: error.message };
+    throw error;
+  }
   let context: BrowserContext | undefined;
   try {
     context = await opened.newContext(options.session);

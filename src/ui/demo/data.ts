@@ -97,7 +97,14 @@ const SAMPLES: Sample[] = [
 ];
 
 export type DemoState = {
-  accounts: (Omit<Account, "lastRun"> & { lastRunId: string | null })[];
+  /**
+   * `released` wie am Server (#84). Abrufe der Demo holen nichts Neues, also hält kein Konto etwas zurück und die
+   * Frage „An die Ziele senden?“ erscheint in der Demo nie
+   */
+  accounts: (Omit<Account, "lastRun" | "heldInvoices"> & {
+    lastRunId: string | null;
+    released: boolean;
+  })[];
   runs: Run[];
   invoices: Omit<Invoice, "deliveries">[];
   webhooks: (Omit<WebhookTarget, "deliveries"> | Omit<EmailTarget, "deliveries">)[];
@@ -213,6 +220,7 @@ export function initialState(): DemoState {
       login: null,
       createdAt: daysAgo(60),
       lastRunId: runId,
+      released: true,
     });
     for (const [invoiceNumber, age, total, currency, title] of sample.invoices) {
       const id = `rechnung-${invoiceNumber}`;

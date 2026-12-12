@@ -1,6 +1,6 @@
 # Haben
 
-Bookkeeping app of the Speicherstadt. Every invoice lands in Haben under **Belege** as “Zu prüfen” (to review).
+Bookkeeping app of the Speicherstadt. Every invoice of the selected accounts lands in Haben under **Belege** as “Zu prüfen” (to review).
 
 - **Address:** as you open Haben in the browser; Abgeholt appends `/api/v1/belege`.
 - **Token:** in Haben under **Einstellungen › KI-Assistenten und API › API-Tokens**, with only the permission

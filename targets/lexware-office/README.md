@@ -1,6 +1,6 @@
 # Lexware Office
 
-Every invoice is uploaded with `POST https://api.lexware.io/v1/files` and `type=voucher`; it appears in Lexware Office
+Every invoice of the selected accounts is uploaded with `POST https://api.lexware.io/v1/files` and `type=voucher`; it appears in Lexware Office
 under **Belege** as “Zu prüfen” (to review) (see the [files endpoint](https://developers.lexware.io/docs/#files-endpoint)).
 
 - **API key:** created at [app.lexware.de/addons/public-api](https://app.lexware.de/addons/public-api). Choose a key

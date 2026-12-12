@@ -1,5 +1,5 @@
 /** Formular „Konto anlegen“ und „Konto bearbeiten“, mit Geheimnissen und Zugangsdaten. */
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { type Account, api, type Recipe } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
@@ -10,7 +10,7 @@ import { Markdown } from "./Markdown.tsx";
 import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
 
 /** Felder ohne Rechtschreibprüfung und Großschreibung: Namen, Tokens, Codes */
-const RAW_INPUT = { spellcheck: false, autocapitalize: "off" } as const;
+const RAW_INPUT = { spellcheck: "false", autocapitalize: "off" } as const;
 
 const AutoLogin = (props: { savedHint: (name: string) => string | undefined }) => (
   <fieldset class="flex flex-col gap-3 rounded-lg border border-border p-4">
@@ -102,8 +102,10 @@ export const AccountForm = (props: {
   recipeId?: string;
   onDone: () => void;
 }) => {
+  /** Nach Namen sortiert, wie die Seite „Rezepte“; ihr erstes Rezept ist die Vorauswahl */
+  const byName = createMemo(() => [...props.recipes].sort((a, b) => a.name.localeCompare(b.name)));
   const [recipeId, setRecipeId] = createSignal(
-    props.account?.recipeId ?? props.recipeId ?? props.recipes[0]?.id ?? "",
+    props.account?.recipeId ?? props.recipeId ?? byName()[0]?.id ?? "",
   );
   const recipe = () => props.recipes.find((r) => r.id === recipeId());
   const [confirmDelete, setConfirmDelete] = createSignal(false);
@@ -166,7 +168,7 @@ export const AccountForm = (props: {
           disabled={Boolean(props.account)}
           onChange={(e) => setRecipeId(e.currentTarget.value)}
         >
-          <For each={props.recipes}>
+          <For each={byName()}>
             {(r) => (
               <option value={r.id} selected={r.id === recipeId()}>
                 {r.name} ({r.kind === "api" ? m.kind_api() : m.kind_browser()})

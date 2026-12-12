@@ -17,7 +17,7 @@ import { overview, refreshOverview } from "../overview.ts";
 import { m } from "../paraglide/messages.js";
 import { CodeDialog, RunLog } from "./AccountDialogs.tsx";
 import { AccountForm } from "./AccountForm.tsx";
-import { AccountList, isBusy, type Step } from "./AccountList.tsx";
+import { AccountList, accountRowId, isBusy, type Step } from "./AccountList.tsx";
 import { createTargetSelection, MobileAllTargets, SelectionError } from "./AccountTargets.tsx";
 import {
   createAction,
@@ -33,7 +33,12 @@ export const Accounts = () => {
   const recipes = createMemo(() => api.recipes());
   const accounts = createMemo(() => api.accounts());
   const targets = createMemo(() => api.webhooks().then((r) => r.data));
-  const selection = createTargetSelection(() => refresh(targets));
+  // Ein Haken an einem Ziel kann die Frage nach dem ersten Abruf (#84) erscheinen oder verschwinden lassen
+  const selection = createTargetSelection(() => {
+    refresh(targets);
+    refresh(accounts);
+    void refreshOverview();
+  });
   const pending = takePendingRecipe();
   const [form, setForm] = createSignal<{
     account: Account | null;
@@ -63,6 +68,11 @@ export const Accounts = () => {
       .run(() => (step === "login" ? api.startLogin(a.id) : api.startRun(a.id)))
       .then(afterAction);
   };
+
+  const release = answerQuestion(stepAction, setNotice, () => {
+    afterAction();
+    refresh(targets);
+  });
 
   const fetchAll = () =>
     allAction.run(async () => {
@@ -112,6 +122,7 @@ export const Accounts = () => {
             onStep={runStep}
             onShowLog={setDetails}
             onEdit={(account) => setForm({ account })}
+            onRelease={release}
           />
         </Show>
         <selection.Confirm />
@@ -144,6 +155,34 @@ export const Accounts = () => {
     </>
   );
 };
+
+/**
+ * Antwort auf die Frage eines neuen Kontos (#84). Die Fläche verschwindet samt dem gedrückten Knopf: Der Fokus geht
+ * auf die Zeile des Kontos, die Rückmeldung in die Live-Region (ein Fehler in die Fehlermeldung darüber).
+ */
+function answerQuestion(
+  action: ReturnType<typeof createAction>,
+  setNotice: (text: string | null) => void,
+  done: () => void,
+) {
+  return (a: Account, send: boolean) => {
+    setNotice(null);
+    // Die Zahl der Ziele kommt aus der Antwort, nicht aus der angezeigten (vielleicht veralteten) Frage
+    let count = 0;
+    void action
+      .run(async () => {
+        count = (await api.releaseAccount(a.id, send)).targets.length;
+      })
+      .then((ok) => {
+        // Auch nach einem Fehler neu laden: Bei 409 wurde die Frage anderswo beantwortet und verschwindet; die
+        // Meldung bleibt stehen
+        if (ok)
+          setNotice(send ? m.held_sent({ name: a.name, count }) : m.held_kept({ name: a.name }));
+        document.getElementById(accountRowId(a.id))?.focus();
+        done();
+      });
+  };
+}
 
 /**
  * Solange ein Abruf läuft, auf dich wartet, das Login-Fenster offen ist oder „Alle abrufen“ läuft: jede Sekunde

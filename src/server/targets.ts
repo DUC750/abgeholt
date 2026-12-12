@@ -7,7 +7,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { placeholders } from "./webhook/template.ts";
+import { PLACEHOLDER, placeholders } from "./webhook/template.ts";
+import { type WebhookUrlProblem, webhookUrlProblem } from "./webhook/url.ts";
 
 const text = z.object({ de: z.string().min(1), en: z.string().min(1) }).strict();
 const stringMap = z.record(z.string().min(1), z.string());
@@ -51,50 +52,22 @@ export interface TargetTemplateError {
   message: string;
 }
 
-const PLACEHOLDER = /\{\{\s*([a-z0-9_]+)\s*\}\}/g;
 const names = (value: string) => [...value.matchAll(PLACEHOLDER)].map((m) => m[1] ?? "");
 
-/** Entfernt wie der WHATWG-URL-Parser führende/nachgestellte C0-/Leerzeichen sowie Tab, CR und LF. */
-function stripUrlNoise(value: string) {
-  let start = 0;
-  let end = value.length;
-  while (start < end && value.charCodeAt(start) <= 0x20) start++;
-  while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
-  return value.slice(start, end).replace(/[\t\n\r]/g, "");
-}
+const urlMessages: Record<WebhookUrlProblem, string> = {
+  webhook_url_invalid: "Adresse des Webhooks ist ungültig",
+  webhook_url_protocol: "Adresse des Webhooks muss mit http:// oder https:// beginnen",
+  webhook_url_userinfo: "Adresse des Webhooks darf keine Zugangsdaten (@) enthalten",
+  webhook_url_placeholder_host:
+    "Host der Webhook-Adresse darf keinen Platzhalter der Rechnung enthalten",
+};
 
-/**
- * Prüft die Webhook-Adresse einer Vorlage: http(s), keine Zugangsdaten (@) zum Vortäuschen des Hosts und kein
- * Platzhalter der Rechnung im Host (sonst könnte ein Portal Token und Rechnung umlenken).
- */
+/** Prüft die Webhook-Adresse einer Vorlage; ein Feld vom Typ Adresse zählt als https://example.org. */
 function checkUrl(url: string, fields: Map<string, z.infer<typeof fieldSchema>>) {
-  const sample = (invoiceValue: string) =>
-    url.replace(PLACEHOLDER, (_, name: string) => {
-      if (fields.get(name)?.type === "url") return "https://example.org";
-      return Object.hasOwn(placeholders, name) ? invoiceValue : "x";
-    });
-  const sampleA = sample("a");
-  const sampleB = sample("b");
-  let parsedA: URL;
-  let parsedB: URL;
-  try {
-    parsedA = new URL(sampleA);
-    parsedB = new URL(sampleB);
-  } catch {
-    throw new Error("Adresse des Webhooks ist ungültig");
-  }
-  if (parsedA.protocol !== "https:" && parsedA.protocol !== "http:")
-    throw new Error("Adresse des Webhooks muss mit http:// oder https:// beginnen");
-  const normalized = stripUrlNoise(sampleA);
-  const authority =
-    normalized
-      .slice(parsedA.protocol.length)
-      .replace(/^[/\\]+/, "")
-      .split(/[/?#\\]/)[0] ?? "";
-  if (parsedA.username || parsedA.password || authority.includes("@"))
-    throw new Error("Adresse des Webhooks darf keine Zugangsdaten (@) enthalten");
-  if (parsedA.origin !== parsedB.origin)
-    throw new Error("Host der Webhook-Adresse darf keinen Platzhalter der Rechnung enthalten");
+  const problem = webhookUrlProblem(url, (name) =>
+    fields.get(name)?.type === "url" ? "https://example.org" : undefined,
+  );
+  if (problem) throw new Error(urlMessages[problem]);
 }
 
 /**

@@ -11,7 +11,7 @@ import { type Db, openDb } from "../src/server/db/index.ts";
 import { handleMcpRequest } from "../src/server/mcp/server.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -63,7 +63,7 @@ afterEach(async () => {
 
 /** Eine wartende Zustellung nach einem 500; danach würde das Ziel annehmen */
 async function pendingDelivery() {
-  const a = await service.createAccount({
+  const a = await releasedAccount(service, {
     recipeId: "beispiel",
     name: "A",
     secrets: { token: "a" },

@@ -1,24 +1,122 @@
 /**
  * GitHub: Rechnungen (und bei Erstattungen die Quittung) aus der Zahlungshistorie des persönlichen
- * Kontos, Settings › Billing › Payment history. Eine API für Rechnungen gibt es nicht; die
+ * Kontos (Settings › Billing › Payment history) und der Organisationen, die der Nutzer besitzt
+ * (Organization settings › Billing › Payment history). Eine API für Rechnungen gibt es nicht; die
  * Billing-API liefert nur Verbrauchsdaten.
  */
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import type { Page } from "playwright";
+import { defineBrowserRecipe, type InvoiceRef } from "../../../src/recipe/contract.ts";
 
 const HISTORY = "https://github.com/account/billing/history";
+const ORGANIZATIONS = "https://github.com/settings/organizations";
 
 interface GithubInvoiceData {
-  /** Quittung, z. B. /account/receipt/ch_… */
+  /** Quittung, z. B. /account/receipt/ch_… oder /organizations/<org>/billing/receipt/… */
   receiptPath: string;
   /** Rechnung als PDF; bei Erstattungen gibt es keine (404) */
   invoicePath: string | null;
 }
 
+interface HistoryRow {
+  date: string;
+  amount: string;
+  refund: boolean;
+  receiptPath: string;
+  invoicePath: string | null;
+}
+
+type Step = <T>(name: string, fn: () => Promise<T> | T) => Promise<T>;
+
+function readRows(page: Page): Promise<HistoryRow[]> {
+  return page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Download receipt" }) })
+    .evaluateAll((items) =>
+      items.map((li) => ({
+        date: li.querySelector("time")?.textContent?.trim() ?? "",
+        amount: li.querySelector(".amount")?.textContent?.trim() ?? li.textContent ?? "",
+        refund: /refund/i.test(li.querySelector(".status")?.textContent ?? li.textContent ?? ""),
+        receiptPath:
+          [...li.querySelectorAll("a")]
+            .map((a) => a.getAttribute("href") ?? "")
+            .find((href) =>
+              /^\/(account|organizations\/[^/]+\/billing)\/receipt\/[^/.]+$/.test(href),
+            ) ?? "",
+        invoicePath: li.querySelector("invoice-download")?.getAttribute("data-url") ?? null,
+      })),
+    );
+}
+
+function toCents(text: string): number | undefined {
+  const amount = text.match(/(-?)\$(-?)([\d,]+)\.(\d{2})/);
+  if (!amount) return undefined;
+  const sign = amount[1] || amount[2] ? -1 : 1;
+  return sign * (Number((amount[3] ?? "0").replace(/,/g, "")) * 100 + Number(amount[4] ?? "0"));
+}
+
+/** Eine Zeile der Zahlungshistorie als Rechnung; `owner` ist die Organisation, null beim persönlichen Konto. */
+export function toInvoice(row: HistoryRow, owner: string | null): InvoiceRef {
+  // Die Zeile hat „Download receipt“; passt der Link nicht, hat GitHub den Aufbau geändert
+  if (!row.receiptPath) throw new Error("Payment without a known receipt link");
+  const kind = row.refund ? "refund" : "payment";
+  const cents = toCents(row.amount);
+  return {
+    id: row.receiptPath.split("/").pop() ?? "",
+    date: row.date,
+    // Erstattungen immer negativ, egal wie GitHub das Vorzeichen zeigt
+    total: row.refund && cents !== undefined ? -Math.abs(cents) : cents,
+    currency: "USD",
+    title: owner ? `GitHub ${kind} (${owner})` : `GitHub ${kind}`,
+    data: {
+      receiptPath: row.receiptPath,
+      invoicePath: row.refund ? null : row.invoicePath,
+    } satisfies GithubInvoiceData,
+  };
+}
+
+/** Liest eine Zahlungshistorie (alle Seiten) ab der angegebenen Adresse. */
+async function readHistory(page: Page, step: Step, url: string, owner: string | null) {
+  // Der Name der Organisation steht im Titel der Rechnung, nicht im Protokoll
+  await step(owner ? "Open payment history of an organization" : "Open payment history", () =>
+    page.goto(url),
+  );
+  const invoices: InvoiceRef[] = [];
+  for (let pageNo = 1; pageNo <= 50; pageNo++) {
+    const found = await step("Read payments", async () => {
+      await page.getByRole("heading", { name: "Payment history" }).waitFor({ timeout: 15_000 });
+      return (await readRows(page)).map((row) => toInvoice(row, owner));
+    });
+    invoices.push(...found);
+    const next = page.getByRole("link", { name: /^Next/ });
+    if (!(await next.isVisible().catch(() => false))) break;
+    await step("Next page", async () => {
+      await next.click();
+      await page.waitForLoadState("load");
+    });
+  }
+  return invoices;
+}
+
+/** Organisationen, deren Abrechnung der Nutzer sehen darf (Owner: Link auf die Tarife). */
+async function billingOrganizations(page: Page, step: Step): Promise<string[]> {
+  await step("Open organizations", () => page.goto(ORGANIZATIONS));
+  const hrefs = await step("Read organizations", () =>
+    page
+      .locator('a[href^="/organizations/"][href$="/billing/plans"]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? "")),
+  );
+  const names = hrefs
+    .map((href) => href.match(/^\/organizations\/([^/]+)\/billing\/plans$/)?.[1] ?? null)
+    .filter((name): name is string => name !== null);
+  return [...new Set(names)];
+}
+
 export default defineBrowserRecipe({
   id: "github",
   name: "GitHub",
-  version: "1.1.1",
+  version: "1.2.0",
   loginUrl: "https://github.com/login",
+  hosts: ["github.com"],
 
   async isLoggedIn({ page }) {
     await page.goto(HISTORY);
@@ -85,52 +183,11 @@ export default defineBrowserRecipe({
   },
 
   async listInvoices({ page, step }) {
-    await step("Open payment history", () => page.goto(HISTORY));
-    const invoices = [];
-    for (let pageNo = 1; pageNo <= 50; pageNo++) {
-      const rows = await step("Read payments", async () => {
-        await page.getByRole("heading", { name: "Payment history" }).waitFor({ timeout: 15_000 });
-        return page
-          .getByRole("listitem")
-          .filter({ has: page.getByRole("link", { name: "Download receipt" }) })
-          .evaluateAll((items) =>
-            items.map((li) => ({
-              date: li.querySelector("time")?.textContent?.trim() ?? "",
-              amount: li.querySelector(".amount")?.textContent?.trim() ?? "",
-              refund: /refund/i.test(li.querySelector(".status")?.textContent ?? ""),
-              receiptPath:
-                [...li.querySelectorAll("a")]
-                  .map((a) => a.getAttribute("href") ?? "")
-                  .find((href) => /^\/account\/receipt\/[^/.]+$/.test(href)) ?? "",
-              invoicePath: li.querySelector("invoice-download")?.getAttribute("data-url") ?? null,
-            })),
-          );
-      });
-      for (const row of rows) {
-        const id = row.receiptPath.split("/").pop() ?? "";
-        const amount = row.amount.match(/(-?)\$?(-?)([\d,]+)\.(\d{2})/);
-        const cents = amount
-          ? (amount[1] || amount[2] ? -1 : 1) *
-            (Number(amount[3]!.replace(/,/g, "")) * 100 + Number(amount[4]))
-          : undefined;
-        invoices.push({
-          id,
-          date: row.date,
-          total: cents,
-          currency: "USD",
-          title: row.refund ? "GitHub refund" : "GitHub payment",
-          data: {
-            receiptPath: row.receiptPath,
-            invoicePath: row.refund ? null : row.invoicePath,
-          } satisfies GithubInvoiceData,
-        });
-      }
-      const next = page.getByRole("link", { name: /^Next/ });
-      if (!(await next.isVisible().catch(() => false))) break;
-      await step("Next page", async () => {
-        await next.click();
-        await page.waitForLoadState("load");
-      });
+    const invoices = await readHistory(page, step, HISTORY, null);
+    // Nur Organisationen mit Abrechnungszugriff: Scheitert dort das Lesen, scheitert der Abruf
+    for (const org of await billingOrganizations(page, step)) {
+      const url = `https://github.com/organizations/${org}/billing/history`;
+      invoices.push(...(await readHistory(page, step, url, org)));
     }
     return invoices;
   },

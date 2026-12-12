@@ -24,7 +24,7 @@ Modulgrenzen (`scripts/modulgrenzen.ts`): Rezepte importieren nur `src/recipe/co
 `scripts/solid2.ts` (aus Soll) meldet Formen aus Solid 1.x mit dem Ersatz aus `docs/solid-2.0/MIGRATION.md`.
 
 Die gemeinsamen Checks aus `firsttris/workflows` (`checks.json`: Dateien über 400 Zeilen, Importringe, jeder Text
-übersetzt und benutzt) installiert die CI ohne Speichern:
+übersetzt und benutzt, kein neues `let`) installiert die CI ohne Speichern:
 
 ```sh
 bun add --dev --no-save "github:firsttris/workflows#v1" && bunx checks
@@ -32,7 +32,8 @@ bun add --dev --no-save "github:firsttris/workflows#v1" && bunx checks
 
 Wird das abgelehnt, `firsttris/workflows` flach ins Scratchpad klonen und `bun <klon>/checks/cli.ts` aus der Wurzel
 des Repositorys starten. Alte große Dateien stehen in `.checks/large-files.txt`; sie werden in einem eigenen Pull
-Request geteilt. Ein Produktname im Code bekommt `i18n-ignore` auf seiner Zeile oder der davor.
+Request geteilt. Alte `let` stehen in `.checks/let.txt`; `bunx checks let --clean` streicht die behobenen. Ein
+Produktname im Code bekommt `i18n-ignore` auf seiner Zeile oder der davor.
 
 Wenn sich `docs/` oder `mkdocs.yml` geändert haben (`pip install -r requirements-docs.txt`):
 

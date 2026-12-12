@@ -1,9 +1,15 @@
-/** Migrationen auf bestehenden Daten: alte Kennungen deutscher Rezepte werden zu -de, Konten ohne Startdatum. */
+/**
+ * Migrationen auf bestehenden Daten: alte Kennungen deutscher Rezepte werden zu -de, Konten ohne Startdatum,
+ * bestehende Konten freigegeben (#84).
+ */
 import { Database } from "bun:sqlite";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { defineApiRecipe } from "../src/recipe/contract.ts";
 import { openDb } from "../src/server/db/index.ts";
+import { loadCipher } from "../src/server/secrets.ts";
+import { createService } from "../src/server/service.ts";
 import { testDir } from "./helpers.ts";
 
 const migrationsDir = join(import.meta.dirname, "../drizzle");
@@ -253,6 +259,86 @@ describe("Migration target_accounts: Konten je Ziel (#64)", () => {
         { id: "d1", status: "pending", attempts: 2 },
       ]);
       reopened.close();
+    } finally {
+      await cleanup();
+    }
+  });
+});
+
+describe("Migration account_released: bestehende Konten sind freigegeben (#84)", () => {
+  it("bestehende Konten, auch ohne erfolgreichen Abruf, bekommen keine Frage und stellen neue Rechnungen wie vorher zu, damit das Update niemanden mit einer Frage überrascht", async () => {
+    const { dir, cleanup } = await testDir("migration-account-released");
+    try {
+      const file = join(dir, "abgeholt.db");
+      const journal = JSON.parse(
+        await readFile(join(migrationsDir, "meta/_journal.json"), "utf8"),
+      ) as { entries: { idx: number; tag: string }[] };
+      // Über den Namen gesucht: die Nummer kann sich vor dem Merge noch ändern
+      const own = journal.entries.find((e) => e.tag.endsWith("_account_released"));
+      expect(own, "Migration *_account_released fehlt").toBeDefined();
+      await migrationsUpTo(join(dir, "alt"), own!.idx - 1);
+      openDb(file, join(dir, "alt"));
+      const old = new Database(file, { strict: true });
+      // ok: erfolgreich abgeholt; failed: nur ein gescheiterter Abruf mit einer Rechnung; never: nie abgeholt
+      for (const id of ["ok", "failed", "never"])
+        old.run("INSERT INTO accounts (id, recipe_id, name) VALUES (?, 'beispiel', ?)", [id, id]);
+      old.run(
+        "INSERT INTO runs (id, account_id, recipe_id, recipe_version, status, since) VALUES ('r-ok', 'ok', 'beispiel', '1.0.0', 'ok', '2026-01-01'), ('r-failed', 'failed', 'beispiel', '1.0.0', 'failed', '2026-01-01')",
+      );
+      old.run(
+        "INSERT INTO invoices (id, recipe_id, account_id, run_id, invoice_id, date, kind, path, sha256, size) VALUES ('i-alt', 'beispiel', 'failed', 'r-failed', 'ALT', '2026-01-01', 'pdf', 'x.pdf', 'h', 1)",
+      );
+      old.run(
+        "INSERT INTO webhooks (id, name, url) VALUES ('w1', 'Steuerberatung', 'https://stb.example/upload')",
+      );
+      old.close();
+
+      const db = openDb(file);
+      const service = createService({
+        db,
+        dataDir: dir,
+        recipes: new Map([
+          [
+            "beispiel",
+            {
+              recipe: defineApiRecipe({
+                id: "beispiel",
+                name: "Beispiel",
+                version: "1.0.0",
+                async listInvoices() {
+                  return [{ id: "NEU", date: "2026-11-02" }];
+                },
+                async download() {
+                  return { bytes: new TextEncoder().encode("%PDF-1.4\n%%EOF\n") };
+                },
+              }),
+              readme: null,
+            },
+          ],
+        ]),
+        cipher: await loadCipher(dir),
+        fetch: (async () => new Response("{}", { status: 201 })) as unknown as typeof fetch,
+      });
+      try {
+        for (const a of await service.listAccounts()) expect(a.heldInvoices, a.id).toBeNull();
+        expect(service.overview().accountsNeedingAttention).toBe(1); // nur der gescheiterte Abruf
+        await service.startRun("failed");
+        await service.idle();
+        expect(service.listRuns({ accountId: "failed", limit: 1 })[0]?.status).toBe("ok");
+        expect(
+          service.listDeliveries({}),
+          "die neue Rechnung geht wie vorher sofort an das Ziel",
+        ).toHaveLength(1);
+        expect((await service.getAccount("failed")).heldInvoices).toBeNull();
+        // Ein nach dem Update angelegtes Konto ist nicht freigegeben
+        const fresh = await service.createAccount({ recipeId: "beispiel", name: "Neu" });
+        expect(
+          db.$client.query("SELECT released FROM accounts WHERE id = ?").get(fresh.id),
+        ).toEqual({ released: 0 });
+      } finally {
+        await service.idle();
+        db.$client.close();
+      }
     } finally {
       await cleanup();
     }

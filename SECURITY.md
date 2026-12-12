@@ -2,7 +2,7 @@
 
 ## Unterstützte Versionen
 
-Abgeholt ist in Entwicklung; Sicherheitsfixes gibt es auf `main` und im jeweils neuesten Release. Bitte vor einer
+Abgeholt ist in der Beta; Sicherheitsfixes gibt es auf `main` und im jeweils neuesten Release. Bitte vor einer
 Meldung auf den neuesten Stand aktualisieren.
 
 ## Eine Lücke melden

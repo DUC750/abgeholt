@@ -33,18 +33,54 @@ export interface AttemptError {
 export type AttemptResult =
   | { outcome: "sent"; status: number }
   | ({ outcome: "retry"; status: number | null } & AttemptError)
-  | ({ outcome: "failed"; status: number } & AttemptError);
+  | ({ outcome: "failed"; status: number | null } & AttemptError);
 
-export async function attemptDelivery(
-  target: WebhookTarget,
-  file: DeliveryFile,
-  values: PlaceholderValues,
-  options: { fetch?: typeof fetch; timeoutMs?: number } = {},
-): Promise<AttemptResult> {
+/**
+ * Scheitert die Vorbereitung eines Versuchs (Datei lesen, Header entschlüsseln, Adresse oder Anfrage aufbauen), würde
+ * jede Wiederholung am selben Fehler scheitern: endgültig gescheitert, die übrigen Zustellungen laufen weiter (#120)
+ */
+export function preparationFailed(error: unknown): AttemptResult {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    outcome: "failed",
+    status: null,
+    error: `Zustellung ließ sich nicht vorbereiten: ${message}`,
+    messageCode: "delivery_preparation_failed",
+    detail: message,
+  };
+}
+
+/** C0-Steuerzeichen außer Tab sowie DEL: Ein Header kann sie nicht tragen (RFC 9110, Abschnitt 5.5) */
+const uncarriable = (code: number) => (code < 0x20 && code !== 0x09) || code === 0x7f;
+
+/**
+ * Ein Header-Wert nach dem Einsetzen der Platzhalter: Steuerzeichen werden zum Leerzeichen. Enthält der Wert Zeichen
+ * außerhalb von Latin-1 (etwa „€“), geht er ganz als UTF-8 mit, ein Zeichen je Byte, wie Headers es verlangt
+ * (Header-Werte sind ein ByteString: WHATWG Fetch, „Headers class“; WebIDL, „ByteString“); ein
+ * Empfänger, der UTF-8 liest, sieht so den ursprünglichen Text. Ein Wert ganz in Latin-1 geht Byte für Byte als
+ * Latin-1. Ein einzelnes Surrogat wird dabei zu U+FFFD (TextEncoder).
+ */
+function headerValue(value: string): string {
+  let carriable = "";
+  let latin1 = true;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    carriable += uncarriable(code) ? " " : value[i];
+    if (code > 0xff) latin1 = false;
+  }
+  if (latin1) return carriable;
+  // Ohne Spread: String.fromCharCode(...bytes) wirft bei sehr langen Werten (zu viele Argumente)
+  let utf8 = "";
+  for (const byte of new TextEncoder().encode(carriable)) utf8 += String.fromCharCode(byte);
+  return utf8;
+}
+
+/** Adresse, Header und Formular einer Zustellung; wirft, wenn sich daraus keine Anfrage bauen lässt */
+function buildRequest(target: WebhookTarget, file: DeliveryFile, values: PlaceholderValues) {
   const url = render(target.url, values, encodeURIComponent);
   const headers = new Headers();
   for (const [name, value] of Object.entries(target.headers)) {
-    headers.set(name, render(value, values));
+    headers.set(name, headerValue(render(value, values)));
   }
   const form = new FormData();
   for (const [name, value] of Object.entries(target.params)) {
@@ -55,6 +91,22 @@ export async function attemptDelivery(
     new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: contentTypes[file.kind] }),
     file.filename,
   );
+  return { url, headers, form };
+}
+
+export async function attemptDelivery(
+  target: WebhookTarget,
+  file: DeliveryFile,
+  values: PlaceholderValues,
+  options: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): Promise<AttemptResult> {
+  let request: ReturnType<typeof buildRequest>;
+  try {
+    request = buildRequest(target, file, values);
+  } catch (error) {
+    return preparationFailed(error);
+  }
+  const { url, headers, form } = request;
 
   let response: Response;
   try {

@@ -39,7 +39,7 @@ const EmailFields = (props: { target: EmailTarget | null }) => (
       name="to"
       type="email"
       required
-      spellcheck={false}
+      spellcheck="false"
       autocapitalize="off"
       value={props.target?.to ?? ""}
     />
@@ -56,6 +56,7 @@ const EmailFields = (props: { target: EmailTarget | null }) => (
       label={m.email_text()}
       name="text"
       rows={4}
+      spellcheck="true"
       value={
         props.target?.text ??
         m.email_text_default({
@@ -70,7 +71,7 @@ const EmailFields = (props: { target: EmailTarget | null }) => (
       label={m.email_from()}
       name="from"
       type="email"
-      spellcheck={false}
+      spellcheck="false"
       autocapitalize="off"
       value={props.target?.from ?? ""}
       hint={m.email_from_hint()}

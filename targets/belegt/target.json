@@ -2,8 +2,8 @@
   "name": "Belegt",
   "kind": "webhook",
   "description": {
-    "de": "Dokumentenarchiv: legt jede Rechnung revisionssicher ab, mit Texterkennung und Aufbewahrungsfrist.",
-    "en": "Document archive: files every invoice audit-proof, with text recognition and retention period."
+    "de": "Dokumentenarchiv: legt die Rechnungen der ausgewählten Konten revisionssicher ab, mit Texterkennung und Aufbewahrungsfrist.",
+    "en": "Document archive: files the invoices of the selected accounts audit-proof, with text recognition and retention period."
   },
   "fields": [
     {

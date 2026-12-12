@@ -40,7 +40,8 @@ Fenster des Profils schließen, neu starten.
   nur, der Browser läuft weiter.
 
 - **Sitzung in ein Konto übernehmen**, um ein Rezept in der App zu testen, ohne sich dort neu
-  anzumelden: `bun scripts/session-from-profile.ts <Konto-ID> <Domain>` (nur Cookies dieser Domain).
+  anzumelden: `bun scripts/session-from-profile.ts <Konto-ID> <Domain>` (nur Cookies und localStorage
+  dieser Domain; das Portal dafür im Browser geöffnet lassen).
 - **Abgeholt ganz am Profil laufen lassen** (Fehlersuche): `ABGEHOLT_CDP=http://127.0.0.1:9223 bun run start`;
   jeder Abruf bekommt trotzdem einen eigenen, leeren Kontext mit der Sitzung des Kontos.
 

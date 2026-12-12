@@ -68,7 +68,7 @@ const OwnApp = (props: { saved: MailSettings | null; builtIn: boolean }) => (
         label={m.microsoft_client_id()}
         name="clientId"
         required={!props.builtIn}
-        spellcheck={false}
+        spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
         pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -77,7 +77,7 @@ const OwnApp = (props: { saved: MailSettings | null; builtIn: boolean }) => (
       <Input
         label={m.microsoft_tenant()}
         name="tenant"
-        spellcheck={false}
+        spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
         placeholder={DEFAULT_TENANT}
@@ -274,7 +274,7 @@ const AccountFields = (props: { saved: MailSettings | null }) => (
       type="email"
       required
       autocomplete="email"
-      spellcheck={false}
+      spellcheck="false"
       autocapitalize="off"
       hint={m.microsoft_address_hint()}
       value={props.saved?.user ?? ""}
@@ -282,7 +282,7 @@ const AccountFields = (props: { saved: MailSettings | null }) => (
     <Input
       label={m.mailbox_folder()}
       name="folder"
-      spellcheck={false}
+      spellcheck="false"
       autocapitalize="off"
       value={props.saved?.folder ?? "INBOX"}
     />

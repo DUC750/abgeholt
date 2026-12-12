@@ -2,8 +2,8 @@
   "name": "Haben",
   "kind": "webhook",
   "description": {
-    "de": "Buchhaltung: legt jede Rechnung als Beleg an. Doppelte erkennt Haben selbst.",
-    "en": "Bookkeeping: files every invoice as a receipt. It recognises duplicates by itself."
+    "de": "Buchhaltung: legt die Rechnungen der ausgewählten Konten als Belege an. Doppelte erkennt Haben selbst.",
+    "en": "Bookkeeping: files the invoices of the selected accounts as receipts. It recognises duplicates by itself."
   },
   "fields": [
     {

@@ -31,7 +31,8 @@ Markdowns), `design-pruefen` (Oberfläche gegen `DESIGN.md`, Screenshots und Bar
 (Push auf den Fork einer anderen Person), `prs-abarbeiten` (alle offenen Pull Requests, vom einfachsten Merge an),
 `issue-schreiben`, `board-pflegen` (das Board auf GitHub), `release`, `fehler-eingrenzen` (Ursache eines Fehlers über
 eine rote Prüfung finden) und `vorhaben-klaeren` (einen Plan vor dem Bauen mit der Person durchfragen),
-`sicherheit-pruefen` (Lücken mit Angriffstest belegen, parallel zu `tdd-review` oder als Audit).
+`sicherheit-pruefen` (Lücken mit Angriffstest belegen, parallel zu `tdd-review` oder als Audit),
+`funde-sichten` (ob aus einem Nebenfund ein Issue wird).
 Aus diesem Projekt: `checks` (alle Prüfungen), `recipe-author` (Rezept schreiben oder reparieren) und
 `browser-profile` (Entwickler-Browserprofil für den Agenten).
 
@@ -68,6 +69,9 @@ Aus diesem Projekt: `checks` (alle Prüfungen), `recipe-author` (Rezept schreibe
 - Bezeichner englisch, Kommentare deutsch; was dazugehört und wann umbenannt wird, steht unter „Language“ in
   docs/mitwirken.md.
 - Funktional, keine Klassen; eine Datei über ~400 Zeilen und eine Funktion über ~80 werden geteilt.
+- Kein `let` im Produktionscode (Tests ausgenommen): zuerst eine Funktion extrahieren, die den Wert zurückgibt,
+  sonst `const` mit Ausdrücken, map/filter/reduce oder Array.from. Mutation über Umwege, etwa ein leeres `{} as …`,
+  das später `Object.assign` oder Zuweisungen füllen, ersetzt `const` nicht.
 - Fremde, nicht committete Änderungen gehören jemand anderem (oft einem anderen Agenten): beim eigenen Umfang bleiben.
 - Quellen nennen, wo sie ein Detail entscheiden; GitHub-Quellen flach in ein temporäres Verzeichnis klonen.
 - Projekt: **Solid 2.0.** Seine API unterscheidet sich stark von 1.x, und das meiste im Gedächtnis ist 1.x. Jede

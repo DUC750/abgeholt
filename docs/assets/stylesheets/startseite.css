@@ -191,7 +191,7 @@
   color: inherit;
 }
 
-/* Der Hinweis „In Entwicklung“ klein unter den Knöpfen, nicht im Untertitel */
+/* Der Hinweis zum Status (Beta) klein unter den Knöpfen, nicht im Untertitel */
 .md-typeset .showcase-hero .showcase-hinweis {
   margin: 0.4rem auto 0;
   font-size: 0.75rem;

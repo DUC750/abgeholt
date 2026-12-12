@@ -168,7 +168,7 @@ export const WebhookForm = (props: {
           name="url"
           type="url"
           required
-          spellcheck={false}
+          spellcheck="false"
           autocapitalize="off"
           value={props.draft.url}
         />
@@ -183,7 +183,7 @@ export const WebhookForm = (props: {
           label={m.field_file_field()}
           name="fileField"
           required
-          spellcheck={false}
+          spellcheck="false"
           autocapitalize="off"
           value={props.draft.fileField}
         />

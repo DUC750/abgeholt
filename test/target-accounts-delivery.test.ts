@@ -8,7 +8,7 @@ import { defineApiRecipe } from "../src/recipe/contract.ts";
 import { type Db, openDb } from "../src/server/db/index.ts";
 import { type Cipher, loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { releasedAccount, testDir, until } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -68,7 +68,7 @@ afterEach(async () => {
 });
 
 const account = (name: string, token: string) =>
-  service.createAccount({ recipeId: "beispiel", name, secrets: { token } });
+  releasedAccount(service, { recipeId: "beispiel", name, secrets: { token } });
 
 describe("Zustellung nach dem Abwählen", () => {
   it("ein bestätigt abgewähltes Konto schickt keine weitere Rechnung an das Ziel, auch wenn der Zustell-Durchlauf schon läuft, damit Verworfenes nicht doch rausgeht", async () => {

@@ -11,7 +11,7 @@ import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, retryDelaysMs, type Service } from "../src/server/service.ts";
 import { sendMail } from "../src/server/smtp.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 import { type SmtpTestServer, startSmtpServer } from "./smtp-server.ts";
 
 const PASSWORD = "Pw-smtp-9f3k";
@@ -83,7 +83,7 @@ describe("Ziel E-Mail", () => {
     });
 
   async function fetchInvoices() {
-    const account = await service.createAccount({ recipeId: "beispiel", name: "Privat" });
+    const account = await releasedAccount(service, { recipeId: "beispiel", name: "Privat" });
     await service.startRun(account.id, { since: "2026-01-01" });
     await service.idle();
     await service.processDueDeliveries();
@@ -155,7 +155,7 @@ describe("Ziel E-Mail", () => {
     await saveOwnSmtp();
     await service.createWebhook({ kind: "email", name: "M", to: "a@b.example", subject: "x" });
     smtp.replies.rcpt = "451 4.3.0 Try again later";
-    const account = await service.createAccount({ recipeId: "beispiel", name: "Privat" });
+    const account = await releasedAccount(service, { recipeId: "beispiel", name: "Privat" });
     await service.startRun(account.id, { since: "2026-11-01" });
     await service.idle();
     await service.processDueDeliveries();

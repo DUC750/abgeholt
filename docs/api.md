@@ -22,12 +22,15 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
   inserted into the message, and, where another system answered (such as the mail server in the mailbox test), its raw
   answer as `detail`. The interface translates `messageCode` and shows `detail` unchanged after it; without a code it
   shows `message`. Other errors have no `messageCode`: the input check (`validation_failed` from the schema), unknown
-  paths (`not_found`), `invalid_json`, `internal_error`, `unauthorized` and `forbidden`. The codes are listed in
-  `src/server/service/error-codes.ts`.
+  paths (`not_found`), `invalid_json` (`400`: broken JSON, or an empty body sent as JSON), `unsupported_media_type`
+  (`415`: on an endpoint that takes a body, a `Content-Type` other than JSON, or none while a body is sent),
+  `internal_error`, `unauthorized` and `forbidden`.
+  The `messageCode` values are listed in `src/server/service/error-codes.ts`.
 - **Stored errors** carry the same parts. A delivery has its German `lastError` and next to it `lastErrorCode`,
-  `lastErrorParams` (such as the HTTP `status`) and `lastErrorDetail`, the raw answer of the destination; deliveries
-  that failed before these fields existed have `null` there. The state of the login window at an account (`login`)
-  has `message`, `messageCode`, `params` and `detail`, the raw message of an unexpected error.
+  `lastErrorParams` (such as the HTTP `status`) and `lastErrorDetail`, which can hold details of the error such as the
+  raw answer of the destination, otherwise `null`; deliveries that failed before these fields existed have `null`
+  there. The state of the login window at an account (`login`) has `message`, `messageCode`, `params` and `detail`,
+  the raw message of an unexpected error.
 
 | Endpoint | |
 |---|---|
@@ -42,12 +45,13 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 | `GET /accounts/{id}` | Read an account, with `startDate` and the state of the login window (`login`) |
 | `PATCH /accounts/{id}` | Change an account (empty secrets stay unchanged; not the start date) |
 | `DELETE /accounts/{id}` | Delete an account (fetched invoices stay; its waiting and failed deliveries to destinations without `"all"` are [discarded](#konten-je-ziel)) |
+| `POST /accounts/{id}/release` | Answer the [question after the first fetch](#erster-abruf): `{ "send": true }` or `false` |
 | `POST /accounts/{id}/login` | Open the login window; the user signs in there themselves |
 | `PUT /accounts/{id}/session` | Take over a session (Playwright `storageState`: `cookies`, `origins`) |
 | `DELETE /accounts/{id}/session` | Forget the stored session |
 | `POST /accounts/{id}/runs` | Start a fetch, optionally `{ "since": "YYYY-MM-DD" }`; runs in the background |
 | `POST /runs/all` | Fetch all accounts one after another |
-| `GET /overview` | What needs action: accounts needing sign-in, a code or with errors, failed deliveries |
+| `GET /overview` | What needs action: accounts needing sign-in, a code, an [answer](#erster-abruf) or with errors, failed deliveries |
 | `GET /runs` | List fetches, newest first |
 | `GET /runs/{id}` | Read a fetch, with error report (recipe, version, step) |
 | `POST /runs/{id}/answer` | Answer an open question of a fetch (code by SMS or e-mail) |
@@ -109,6 +113,37 @@ you pass it with `POST /accounts` and read it on the account. It can't be change
 ```sh
 curl -s -X POST localhost:4317/api/v1/accounts -H 'Content-Type: application/json' \
   -d '{"recipeId":"cloudflare","name":"Cloudflare","secrets":{"token":"…"},"startDate":"2026-12-01"}'
+```
+
+## First fetch of a new account { #erster-abruf }
+
+A new account holds its invoices back up to and including its first successful fetch and asks before they go to the
+destinations; the rules are under [Forwarding](weitergabe.md#erster-abruf). The account shows the open question as
+`heldInvoices`:
+
+```json
+"heldInvoices": { "count": 3, "targets": [{ "id": "…", "name": "Tax advisor" }] }
+```
+
+`count` is the number of held invoices, `targets` the enabled destinations that get the account right now. Without
+a held invoice, without such a destination, or once answered, `heldInvoices` is `null`. Such an account counts in
+`accountsNeedingAttention` of `GET /overview`.
+
+- `POST /accounts/{id}/release` answers it: `{ "send": true }` is **Send**, `{ "send": false }` is **Don't send,
+  only future ones**. The response is `{ "queued": n, "targets": [{ "id": "…", "name": "…" }] }`: the number of new
+  deliveries and the enabled destinations of the account at the moment of the request, to which the held invoices
+  were handed over, with ID and name only; for `false`, `0` and an empty list. When the account is released and what
+  happens after that is described under [Forwarding](weitergabe.md#erster-abruf).
+- An unknown account gives `404` (`not_found`, `messageCode` `account_not_found`), an account already released
+  `409` (`conflict`, `messageCode` `account_already_released`); neither sends anything.
+- `{ "send": true }` when no enabled destination gets the account any more gives `409` (`conflict`, `messageCode`
+  `release_no_target`): nothing is sent and the account is not released, so the question appears again once a
+  destination gets it. `{ "send": false }` releases the account even then.
+- With a token the answer is `403`, as for everything that changes accounts (see above).
+
+```sh
+curl -s -X POST localhost:4317/api/v1/accounts/<id>/release \
+  -H 'Content-Type: application/json' -d '{"send":false}'
 ```
 
 ## Accounts per destination { #konten-je-ziel }

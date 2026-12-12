@@ -7,7 +7,7 @@ import { defineApiRecipe } from "../src/recipe/contract.ts";
 import { type Db, openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -55,7 +55,7 @@ afterEach(async () => {
 });
 
 const account = (name: string, token: string) =>
-  service.createAccount({ recipeId: "beispiel", name, secrets: { token } });
+  releasedAccount(service, { recipeId: "beispiel", name, secrets: { token } });
 
 describe("Rückfrage nennt Rechnungen ohne Konto", () => {
   it("die Zahl der Rechnungen ohne Konto in der Rückfrage zählt nur die wegfallenden Zustellungen dieses Ziels, damit sie nicht mehr nennt, als verworfen wird", async () => {

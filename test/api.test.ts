@@ -2,7 +2,9 @@
  * REST unter /api/v1: jeder Bereich einmal durch, mit Fehlerform und Host-Schutz. Die Abläufe dahinter prüft
  * service.test.ts; hier geht es um Routen, Schemas und Statuscodes.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { HTTPException } from "hono/http-exception";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createApi } from "../src/server/api.ts";
 import { createApp } from "../src/server/app.ts";
 import { testDir } from "./helpers.ts";
 
@@ -42,6 +44,7 @@ describe("REST", () => {
     const spec = await call("GET", "/openapi.json");
     expect(spec.json.openapi).toBe("3.1.0");
     expect(Object.keys(spec.json.paths)).toContain("/accounts/{id}/runs");
+    expect(Object.keys(spec.json.paths["/accounts"].post.responses)).toContain("415");
   });
 
   it("Konten anlegen, lesen, ändern, löschen; Geheimnisse nur als Namen", async () => {
@@ -299,5 +302,61 @@ describe("REST", () => {
 
   it("nur von localhost", async () => {
     expect((await call("GET", "/recipes", undefined, "evil.example")).status).toBe(403);
+  });
+});
+
+describe("fehlerhafte Anfragen", () => {
+  async function raw(headers: Record<string, string>, body?: string) {
+    const response = await app.app.request("http://localhost/api/v1/accounts", {
+      method: "POST",
+      headers: { host: "localhost", ...headers },
+      body,
+    });
+    return { status: response.status, json: await response.json() };
+  }
+
+  it("falscher Content-Type gibt 415 unsupported_media_type, nicht 500", async () => {
+    const r = await raw({ "content-type": "text/plain" }, '{"recipeId":"cloudflare","name":"x"}');
+    expect(r.status).toBe(415);
+    expect(r.json.error.code).toBe("unsupported_media_type");
+    expect(r.json.error.message).not.toBe("Interner Fehler");
+  });
+
+  it("fehlender Content-Type gibt 415, nicht 500", async () => {
+    const r = await raw({}, '{"recipeId":"cloudflare","name":"x"}');
+    expect(r.status).toBe(415);
+    expect(r.json.error.code).toBe("unsupported_media_type");
+  });
+
+  it("kaputtes JSON gibt 400 invalid_json, nicht 500", async () => {
+    const r = await raw({ "content-type": "application/json" }, "{kaputt");
+    expect(r.status).toBe(400);
+    expect(r.json.error.code).toBe("invalid_json");
+  });
+
+  it("leerer Body gibt 400 invalid_json, nicht 500", async () => {
+    const r = await raw({ "content-type": "application/json" }, "");
+    expect(r.status).toBe(400);
+    expect(r.json.error.code).toBe("invalid_json");
+  });
+
+  it("andere Fehler bleiben 500 internal_error, ohne Text der Exception", async () => {
+    const api = createApi(app.service);
+    api.get("/zu-gross", () => {
+      throw new HTTPException(413, { message: "intern-413" });
+    });
+    api.get("/kaputt", () => {
+      throw new Error("intern-error");
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const path of ["/zu-gross", "/kaputt"]) {
+      const response = await api.request(`http://localhost${path}`);
+      const text = await response.text();
+      expect(response.status, path).toBe(500);
+      expect(JSON.parse(text).error.code).toBe("internal_error");
+      expect(text).not.toContain("intern-");
+    }
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
   });
 });

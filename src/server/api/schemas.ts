@@ -98,6 +98,17 @@ export const Account = z
       .describe("Stand des Login-Fensters seit dem Start der App"),
     createdAt: z.string(),
     lastRun: Run.nullable(),
+    heldInvoices: z
+      .object({
+        count: z.number().int().describe("Zurückgehaltene Rechnungen"),
+        targets: z
+          .array(z.object({ id: z.string(), name: z.string() }))
+          .describe("Eingeschaltete Ziele, die das Konto jetzt bekommen; an sie geht „send: true“"),
+      })
+      .nullable()
+      .describe(
+        "Offene Frage eines neuen Kontos „N Rechnungen abgeholt. An <Ziele> senden?“; beantworten mit POST /accounts/{id}/release. null: keine Frage",
+      ),
   })
   .openapi("Account");
 
@@ -144,7 +155,12 @@ const Delivery = z.object({
       "Code der Meldung (service/error-codes.ts), den die Oberfläche übersetzt; null bei Einträgen von vor dem Code",
     ),
   lastErrorParams: messageParams.nullable().describe("Die in die Meldung eingesetzten Werte"),
-  lastErrorDetail: z.string().nullable().describe("Rohe Antwort des Ziels"),
+  lastErrorDetail: z
+    .string()
+    .nullable()
+    .describe(
+      "Kann Einzelheiten zum Fehler enthalten, etwa die rohe Antwort des Ziels; sonst null",
+    ),
 });
 
 export const Invoice = z
@@ -329,6 +345,7 @@ export const errors = {
   400: json(ErrorBody, "Eingabe ungültig"),
   404: json(ErrorBody, "Nicht gefunden"),
   409: json(ErrorBody, "Konflikt"),
+  415: json(ErrorBody, "Content-Type nicht application/json"),
 };
 export const body = <T extends z.ZodType>(schema: T) => ({
   body: { content: { "application/json": { schema } }, required: true },

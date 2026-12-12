@@ -4,7 +4,7 @@
  * wie der Nutzer gefragt wird, sagt der Aufrufer.
  */
 import type { BrowserContext, Page } from "playwright";
-import { type BrowserSettings, openBrowser, type Session } from "./browser.ts";
+import { BrowserMissingError, type BrowserSettings, openBrowser, type Session } from "./browser.ts";
 import type { MailCodeOptions } from "./contract.ts";
 import {
   type ApiContext,
@@ -182,7 +182,9 @@ async function runInBrowser(
       recipeId: recipe.id,
     });
   } catch (error) {
-    return failed(0, 0, 0, [{ step: t.startBrowser, message: errorMessage(error) }]);
+    // Kein Browser: der Rat in der Sprache des Rezepts, nicht der deutsche Text aus browser.ts (Issue #131)
+    const message = error instanceof BrowserMissingError ? t.browserMissing : errorMessage(error);
+    return failed(0, 0, 0, [{ step: t.startBrowser, message }]);
   }
   let context: BrowserContext | undefined;
   let loggedIn = false;

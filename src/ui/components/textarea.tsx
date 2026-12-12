@@ -24,7 +24,7 @@ export const Textarea = (props: TextareaProps) => {
       <textarea
         id={id}
         aria-describedby={props.hint ? `${id}-hint` : undefined}
-        spellcheck={false}
+        spellcheck="false"
         autocapitalize="off"
         class="min-w-0 rounded-md border border-control-border bg-background px-3 py-2 font-mono text-meta outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-foreground"
         {...rest}

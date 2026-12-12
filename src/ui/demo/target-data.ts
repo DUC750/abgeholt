@@ -1,6 +1,17 @@
 /** Felder eines Ziels der Demo aus einem Aufruf, mit den Prüfungen des Servers in kurz (aus api.ts gezogen). */
 import { type Body, DemoError } from "./route.ts";
 
+/** Die Platzhalter, die GET /webhooks mitliefert */
+export const placeholders: Record<string, string> = {
+  recipe: "Rezept-ID",
+  recipe_name: "Name des Rezepts",
+  account: "Name des Kontos",
+  invoice_id: "Rechnungs-ID im Portal",
+  date: "Rechnungsdatum",
+  title: "Titel der Rechnung",
+  filename: "Dateiname",
+};
+
 /** Ein Ziel anlegen oder ändern; die Art bleibt beim Ändern */
 export function targetData(kind: "webhook" | "email", b: Body) {
   const common = { name: String(b.name), enabled: b.enabled !== false };

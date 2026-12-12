@@ -2,10 +2,15 @@
  * Zustellungen an die Ziele der Weitergabe (Webhook oder E-Mail) mit Wiederholung: ein Ablauf, eine Tabelle,
  * je Art ein Zustellversuch. Teil von createService (../service.ts).
  */
-import { and, asc, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, lte } from "drizzle-orm";
 import { accounts, deliveries, invoices, webhooks } from "../db/schema.ts";
 import { type SmtpSettings, sendMail } from "../smtp.ts";
-import { type AttemptResult, attemptDelivery, type DeliveryFile } from "../webhook/deliver.ts";
+import {
+  type AttemptResult,
+  attemptDelivery,
+  type DeliveryFile,
+  preparationFailed,
+} from "../webhook/deliver.ts";
 import { attemptEmailDelivery } from "../webhook/email.ts";
 import type { PlaceholderValues } from "../webhook/template.ts";
 import { type Ctx, retryDelaysMs, ServiceError } from "./context.ts";
@@ -207,43 +212,92 @@ function stillDue(c: Ctx, id: string) {
     .get();
 }
 
-/** Arbeitet fällige Zustellungen ab; läuft höchstens einmal gleichzeitig. */
+/** Das Ziel, wie es gerade gespeichert ist; undefined, wenn es gelöscht wurde */
+function currentTarget(c: Ctx, id: string) {
+  return c.db.select().from(webhooks).where(eq(webhooks.id, id)).get();
+}
+
+/** Wie oft ein Versuch höchstens vorbereitet wird (die erste Vorbereitung mitgezählt), wenn sich das Ziel währenddessen
+ * ändert; danach im nächsten Durchlauf */
+const PREPARE_TRIES = 3;
+
+/** Bereitet einen Versuch vor; was dabei scheitert, ist sein Ergebnis (#120) */
+async function prepare(
+  c: Ctx,
+  listed: typeof deliveries.$inferSelect,
+  target: Target,
+  smtp: () => Promise<SmtpSettings>,
+): Promise<() => Promise<AttemptResult>> {
+  try {
+    const { file, values } = await placeholderValues(c, listed.invoiceId);
+    const attempt = await prepareAttempt(c, target, smtp);
+    return () => attempt(file, values);
+  } catch (error) {
+    // Datei fehlt, Header lassen sich nicht entschlüsseln …: nur diese Zustellung scheitert
+    const result = preparationFailed(error);
+    return async () => result;
+  }
+}
+
+/**
+ * Ein Versuch für eine fällige Zustellung. Das Ziel wird unmittelbar davor gelesen (#120): Ausschalten wirkt nach dem
+ * laufenden Versuch, geänderte Adresse, Header, Parameter oder E-Mail-Angaben ab dem nächsten. Ändert es sich
+ * während der Vorbereitung (await), wird neu vorbereitet.
+ */
+async function deliverOne(
+  c: Ctx,
+  listed: typeof deliveries.$inferSelect,
+  smtp: () => Promise<SmtpSettings>,
+) {
+  for (let tries = 0; tries < PREPARE_TRIES; tries++) {
+    const target = currentTarget(c, listed.webhookId);
+    if (!target?.enabled) return;
+    const send = await prepare(c, listed, target, smtp);
+    // Ab hier kein await bis zum Senden: Wurde die Zustellung inzwischen verworfen (Konto abgewählt oder gelöscht),
+    // geht sie nicht raus
+    const delivery = stillDue(c, listed.id);
+    if (!delivery) return;
+    // Während der Vorbereitung geändert, ausgeschaltet oder gelöscht: neu vorbereiten bzw. nichts senden
+    if (JSON.stringify(currentTarget(c, listed.webhookId)) !== JSON.stringify(target)) continue;
+    record(c, delivery, await send());
+    return;
+  }
+}
+
+/**
+ * Arbeitet fällige Zustellungen ab; läuft höchstens einmal gleichzeitig. Ein Auslöser während eines Durchlaufs hängt
+ * einen weiteren an. `state.delivering` ist immer der letzte angehängte; wer darauf wartet, bis er wieder leer ist,
+ * wartet so auf alle (idle(), #120).
+ */
 export function processDueDeliveries(c: Ctx): Promise<void> {
+  const previous = c.state.delivering;
+  const run: Promise<void> = (async () => {
+    // Scheitert der vorige, läuft dieser trotzdem; den Fehler bekommt, wer den vorigen ausgelöst hat
+    if (previous) await previous.catch(() => {});
+    await deliverDue(c);
+  })();
+  c.state.delivering = run;
+  const clear = () => {
+    if (c.state.delivering === run) c.state.delivering = null;
+  };
+  run.then(clear, clear);
+  return run;
+}
+
+/** Ein Durchlauf: bis zu 50 fällige Zustellungen, nacheinander; der SMTP-Zugang wird einmal je Durchlauf gelesen */
+async function deliverDue(c: Ctx) {
   const { db, iso } = c;
-  if (c.state.delivering) return c.state.delivering.then(() => processDueDeliveries(c));
-  c.state.delivering = (async () => {
-    const due = db
-      .select()
-      .from(deliveries)
-      .where(and(eq(deliveries.status, "pending"), lte(deliveries.nextAttemptAt, iso())))
-      .orderBy(asc(deliveries.nextAttemptAt))
-      .limit(50)
-      .all();
-    if (due.length === 0) return;
-    const targetRows = db
-      .select()
-      .from(webhooks)
-      .where(inArray(webhooks.id, [...new Set(due.map((d) => d.webhookId))]))
-      .all();
-    const targets = new Map<string, Target>(targetRows.map((t) => [t.id, t]));
-    let smtp: Promise<SmtpSettings> | null = null;
-    const loadSmtp = () => {
-      smtp ??= resolveSmtp(c);
-      return smtp;
-    };
-    for (const listed of due) {
-      const target = targets.get(listed.webhookId);
-      if (!target?.enabled) continue;
-      const { file, values } = await placeholderValues(c, listed.invoiceId);
-      const send = await prepareAttempt(c, target, loadSmtp);
-      // Ab hier kein await bis zum Senden: Wurde die Zustellung inzwischen verworfen (Konto abgewählt oder gelöscht),
-      // geht sie nicht raus
-      const delivery = stillDue(c, listed.id);
-      if (!delivery) continue;
-      record(c, delivery, await send(file, values));
-    }
-  })().finally(() => {
-    c.state.delivering = null;
-  });
-  return c.state.delivering;
+  const due = db
+    .select()
+    .from(deliveries)
+    .where(and(eq(deliveries.status, "pending"), lte(deliveries.nextAttemptAt, iso())))
+    .orderBy(asc(deliveries.nextAttemptAt))
+    .limit(50)
+    .all();
+  let smtp: Promise<SmtpSettings> | null = null;
+  const loadSmtp = () => {
+    smtp ??= resolveSmtp(c);
+    return smtp;
+  };
+  for (const listed of due) await deliverOne(c, listed, loadSmtp);
 }

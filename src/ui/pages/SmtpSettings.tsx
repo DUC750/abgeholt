@@ -93,7 +93,7 @@ const OwnLogin = (props: { saved: SmtpSettings | null }) => {
         name="user"
         required
         autocomplete="off"
-        spellcheck={false}
+        spellcheck="false"
         autocapitalize="off"
         value={own()?.user ?? ""}
       />
@@ -233,8 +233,6 @@ export const SmtpForm = (props: {
 
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
-      <ErrorMessage text={save.error() ?? test.error()} />
-      <StatusMessage text={notice()} />
       <Show when={!props.saved}>
         <p class="text-muted-foreground">{m.smtp_none()}</p>
       </Show>
@@ -262,6 +260,8 @@ export const SmtpForm = (props: {
         onPort={(port) => setServer({ port })}
       />
       <p class="text-meta text-muted-foreground">{m.smtp_sender_hint()}</p>
+      <ErrorMessage text={save.error() ?? test.error()} />
+      <StatusMessage text={notice()} />
       <SettingsActions
         saved={Boolean(props.saved)}
         saving={save.running()}

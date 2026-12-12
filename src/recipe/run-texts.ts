@@ -8,6 +8,8 @@ import { browserRegion } from "./recipe-path.ts";
 const de = {
   checkAccount: "Konto prüfen",
   startBrowser: "Browser starten",
+  browserMissing:
+    "Kein Browser gefunden: Google Chrome, Microsoft Edge, Brave oder Chromium installieren (nicht als Flatpak oder Snap), oder den Pfad in ABGEHOLT_BROWSER angeben bzw. prüfen",
   checkLogin: "Anmeldung prüfen",
   logIn: "Anmelden",
   listInvoices: "Rechnungen auflisten",
@@ -35,6 +37,8 @@ export type RunTexts = typeof de;
 const en: RunTexts = {
   checkAccount: "Check account",
   startBrowser: "Start browser",
+  browserMissing:
+    "No browser found: install Google Chrome, Microsoft Edge, Brave or Chromium (not as a Flatpak or Snap), or set or check the path in ABGEHOLT_BROWSER",
   checkLogin: "Check login",
   logIn: "Log in",
   listInvoices: "List invoices",

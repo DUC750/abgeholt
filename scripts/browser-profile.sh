@@ -1,6 +1,7 @@
 #!/bin/sh
-# Eigenes Browserprofil für Abgeholt: startet einen Chromium-Browser (Brave, Chrome, Chromium, Edge;
-# nativ oder als Flatpak) mit einem getrennten Profil und Remote-Debugging nur auf 127.0.0.1.
+# Eigenes Browserprofil für Abgeholt: startet einen Chromium-Browser (Brave, Chrome, Chromium, Edge,
+# Vivaldi; nativ, als Flatpak oder unter macOS) mit einem getrennten Profil und Remote-Debugging
+# nur auf 127.0.0.1.
 # Der Nutzer meldet sich in diesem Profil selbst bei den Portalen an; Abgeholt und der Playwright
 # MCP verbinden sich über CDP (http://127.0.0.1:<Port>).
 #
@@ -90,38 +91,88 @@ pick() {
 }
 
 alive() { curl -sf "http://127.0.0.1:$port/json/version" >/dev/null 2>&1; }
+# Ohne curl sähe jeder Port geschlossen aus; $1 sagt, was deshalb unterbleibt
+need_curl() {
+  command -v curl >/dev/null 2>&1 ||
+    { echo "$1: curl fehlt (damit wird der Port geprüft)" >&2; exit 1; }
+}
+
+# Fremde Ausgabe (Browser, Antwort am Port) geht ohne Steuerzeichen ins Terminal. Erst die
+# einzelnen Bytes, dann C1 in UTF-8 (C2 80 bis C2 9F), wiederholt, weil beim Entfernen neue Paare
+# entstehen
+printable() {
+  c1=$(printf '\302[\200-\237]')
+  LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed -e :again -e "s/$c1//g" -e 't again'
+}
+
+# Ersetzt die Shell durch $@ in einer eigenen Sitzung: so läuft der Browser weiter, wenn Skript und
+# Terminal enden. macOS hat den Befehl setsid nicht, aber perl, das denselben Aufruf setsid(2)
+# macht. nohup reicht nicht: Chromium behandelt SIGHUP selbst und beendet sich (SIGHUPHandler in
+# https://chromium.googlesource.com/chromium/src/+/158.0.8127.108/chrome/browser/shutdown_signal_handlers_posix.cc).
+detached() {
+  if command -v setsid >/dev/null 2>&1; then exec setsid "$@"; fi
+  exec perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n"' -- "$@"
+}
 
 case $cmd in
   detect) detect ;;
   status)
+    need_curl "Port nicht geprüft"
     if alive; then
-      curl -s "http://127.0.0.1:$port/json/version" | grep -E '"Browser"' || true
+      curl -s "http://127.0.0.1:$port/json/version" | grep -E '"Browser"' | printable || true
       echo "CDP: http://127.0.0.1:$port"
     else
       echo "Kein Browser auf Port $port"; exit 1
     fi
     ;;
   start)
+    need_curl "Browser nicht gestartet"
     if alive; then echo "Läuft schon: http://127.0.0.1:$port"; exit 0; fi
     pick
     mkdir -p "$profile"
     set -- --remote-debugging-address=127.0.0.1 --remote-debugging-port="$port" \
       --user-data-dir="$profile" --no-first-run --no-default-browser-check \
       --class="abgeholt-$name"
+    # Die Ausgabe des Browsers nennt den Grund, wenn er nicht startet; je Start eine neue Datei.
+    # Nicht im Profil und nicht in /tmp: dorthin dürfen Flatpak-Sandboxen schreiben (Brave hat
+    # --filesystem=/tmp) und könnten das Log durch einen Verweis auf eine Datei des Nutzers
+    # ersetzen.
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/abgeholt"
+    mkdir -p "$state"
+    chmod 700 "$state"
+    log=$(mktemp "$state/browser.XXXXXX")
     case $kind in
-      flatpak) setsid flatpak run --branch=stable "$exe" "$@" </dev/null >/dev/null 2>&1 & ;;
-      *) setsid "$exe" "$@" </dev/null >/dev/null 2>&1 & ;;
+      flatpak) detached flatpak run --branch=stable "$exe" "$@" </dev/null >"$log" 2>&1 & ;;
+      *) detached "$exe" "$@" </dev/null >"$log" 2>&1 & ;;
     esac
+    pid=$!
+    status=0
     i=0
     while [ $i -lt 40 ]; do
       if alive; then
         echo "$browser mit Profil $profile"
         echo "CDP: http://127.0.0.1:$port"
+        # Bis er endet, schreibt der Browser in die gelöschte Datei; mit ihm verschwindet sie
+        rm -f "$log"
         exit 0
+      fi
+      # Nach einem Fehler hilft Warten nicht; ohne Fehler kann ein Starter weitergereicht haben
+      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid" || status=$?
+        pid=""
+        [ "$status" -eq 0 ] || break
       fi
       sleep 0.5; i=$((i + 1))
     done
-    echo "Browser hat Port $port nicht geöffnet (läuft dasselbe Profil schon ohne Debug-Port?)" >&2
+    if [ "$status" -ne 0 ]; then
+      echo "Browser ließ sich nicht starten (Exit-Code $status)" >&2
+    else
+      echo "Browser hat Port $port nicht geöffnet (läuft dasselbe Profil schon ohne Debug-Port?)" >&2
+    fi
+    if [ -s "$log" ]; then
+      echo "Ausgabe des Browsers (ganz in $log):" >&2
+      tail -n 20 "$log" | printable >&2
+    fi
     exit 1
     ;;
   desktop)

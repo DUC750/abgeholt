@@ -95,6 +95,14 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
 
   const connect = (page: Page) => page.getByRole("button", { name: en.microsoft_connect }).click();
 
+  it('Adresse und Client-ID tragen spellcheck="false": mit {false} entfernt Solid 2 das Attribut, und die Felder zeigen rote Wellen', async () => {
+    const { page } = await open([]);
+    expect(await page.getByLabel("Email address").getAttribute("spellcheck")).toBe("false");
+    expect(await page.getByLabel("Client ID (application ID)").getAttribute("spellcheck")).toBe(
+      "false",
+    );
+  });
+
   it("nach „Verbinden“: ohne Fokus auf dem Code landet die Tastatur im Nichts", async () => {
     const { page } = await open([]);
     await connect(page);

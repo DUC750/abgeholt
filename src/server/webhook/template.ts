@@ -14,13 +14,17 @@ export const placeholders = {
 
 export type PlaceholderValues = Record<keyof typeof placeholders, string>;
 
-const pattern = /\{\{\s*([a-z_]+)\s*\}\}/g;
+/**
+ * Was als Platzhalter gilt, für Ziele und Ziel-Vorlagen: auch Großbuchstaben, Ziffern und -, damit ein Tippfehler wie
+ * {{Recipe}} oder {{invoice-id}} beim Speichern auffällt. Anderes in Klammern ({{ $json.id }}) bleibt fremde Syntax.
+ */
+export const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g;
 
 /** Unbekannte Platzhalter im Text, für die Prüfung beim Speichern. */
 export function unknownPlaceholders(text: string): string[] {
-  return [...text.matchAll(pattern)]
+  return [...text.matchAll(PLACEHOLDER)]
     .map((m) => m[1] ?? "")
-    .filter((name) => !(name in placeholders));
+    .filter((name) => !Object.hasOwn(placeholders, name));
 }
 
 export function render(
@@ -28,7 +32,7 @@ export function render(
   values: PlaceholderValues,
   encode: (value: string) => string = (v) => v,
 ): string {
-  return text.replace(pattern, (whole, name: string) =>
-    name in values ? encode(values[name as keyof PlaceholderValues]) : whole,
+  return text.replace(PLACEHOLDER, (whole, name: string) =>
+    Object.hasOwn(values, name) ? encode(values[name as keyof PlaceholderValues]) : whole,
   );
 }

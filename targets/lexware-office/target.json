@@ -2,8 +2,8 @@
   "name": "Lexware Office",
   "kind": "webhook",
   "description": {
-    "de": "Buchhaltung: legt jede Rechnung als ungeprüften Beleg an.",
-    "en": "Bookkeeping: files every invoice as an unchecked receipt."
+    "de": "Buchhaltung: legt die Rechnungen der ausgewählten Konten als ungeprüfte Belege an.",
+    "en": "Bookkeeping: files the invoices of the selected accounts as unchecked receipts."
   },
   "fields": [
     {

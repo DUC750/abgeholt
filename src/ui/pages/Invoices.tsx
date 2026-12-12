@@ -91,7 +91,7 @@ export const Invoices = () => {
                   label={m.search()}
                   type="search"
                   placeholder={m.search_placeholder()}
-                  spellcheck={false}
+                  spellcheck="false"
                   autocapitalize="off"
                   class="[&_input]:ps-9"
                   value={query()}

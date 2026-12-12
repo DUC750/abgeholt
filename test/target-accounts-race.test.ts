@@ -10,7 +10,7 @@ import { type Db, openDb } from "../src/server/db/index.ts";
 import { webhooks } from "../src/server/db/schema.ts";
 import { type Cipher, loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -73,7 +73,7 @@ async function makeService(cipher?: Cipher) {
 }
 
 const account = (service: Service, name: string, token: string) =>
-  service.createAccount({ recipeId: "beispiel", name, secrets: { token } });
+  releasedAccount(service, { recipeId: "beispiel", name, secrets: { token } });
 
 describe("Verwerfen während des Zustellversuchs", () => {
   it("eine Zustellung, die verworfen wird, während die Header des Ziels entschlüsselt werden, geht nicht raus, damit Verworfenes nicht doch zugestellt wird", async () => {

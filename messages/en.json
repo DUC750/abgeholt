@@ -141,6 +141,35 @@
   "accounts_intro": "Each account fetches the invoices of one portal, with your sign-in or an API token.",
   "fetch_all": "Fetch all",
   "fetch_all_running": "Fetching all …",
+  "held_question": [
+    {
+      "declarations": [
+        "input count",
+        "input name",
+        "input targets",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Fetched 1 invoice from {name}. Send it to {targets}?",
+        "countPlural=other": "Fetched {count} invoices from {name}. Send them to {targets}?"
+      }
+    }
+  ],
+  "held_send": "Send",
+  "held_keep": "Don’t send, only future ones",
+  "held_sent": [
+    {
+      "declarations": ["input count", "input name", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{name}: sent to 1 destination.",
+        "countPlural=other": "{name}: sent to {count} destinations."
+      }
+    }
+  ],
+  "held_kept": "{name} is released: future invoices go out.",
+  "quoted": "“{name}”",
   "fetch_all_queued": "{count} accounts will be fetched one after another.",
   "enter_code": "Enter code",
   "fetch_again": "Fetch again",
@@ -352,9 +381,12 @@
   "provider_hint_gmx": "At GMX, first allow POP3/IMAP access in the e-mail settings; with two-factor sign-in you need an app password.",
   "provider_hint_webde": "At web.de, first allow POP3/IMAP access in the e-mail settings; with two-factor sign-in you need an app password.",
   "provider_hint_guide_link": "How to create an app password",
+  "error_account_already_released": "The question for this account has already been answered",
   "error_account_not_found": "Account not found",
+  "error_release_no_target": "No destination is enabled any more, nothing was sent. The question appears again as soon as a destination gets this account.",
   "error_delivery_already_sent": "Already delivered",
   "error_delivery_not_found": "Delivery not found",
+  "error_delivery_preparation_failed": "The delivery could not be prepared",
   "error_fetch_all_running": "“Fetch all” is already running",
   "error_invoice_not_found": "Invoice not found",
   "error_login_browser_only": "Only browser recipes need a sign-in",
@@ -380,6 +412,7 @@
   "error_run_already_running": "A fetch is already running for this account",
   "error_run_in_progress": "A fetch is already running for this account",
   "error_run_not_found": "Fetch not found",
+  "error_server_unreachable": "Abgeholt cannot be reached. Is it still running?",
   "error_session_browser_only": "Only browser recipes have a session",
   "error_submission_findings_unconfirmed": "First review the findings and confirm that they are not personal data",
   "error_submission_github_no_code": "GitHub did not return a code (HTTP {status})",
@@ -392,7 +425,9 @@
   "error_totp_secret_invalid": "The TOTP secret is invalid (Base32 or an otpauth:// link expected)",
   "error_webhook_unknown_placeholders": "Unknown placeholders: {placeholders}",
   "error_webhook_url_invalid": "The URL is invalid",
+  "error_webhook_url_placeholder_host": "The host of the URL must not contain a placeholder, otherwise a portal could redirect the invoice to a different address. Use placeholders only in the path or query.",
   "error_webhook_url_protocol": "The URL must start with http:// or https://",
+  "error_webhook_url_userinfo": "The URL must not contain credentials with @. Put a token in a header instead.",
   "error_email_from_invalid": "The sender is not an e-mail address",
   "error_email_subject_missing": "Subject missing",
   "error_email_to_invalid": "The recipient is not an e-mail address",
@@ -413,6 +448,7 @@
   "error_smtp_rejected": "The mail server rejected the e-mail",
   "error_smtp_starttls_missing": "The server offers no encrypted connection. Check server and port: 465 is encrypted from the start, other ports (usually 587) need STARTTLS",
   "error_smtp_unreachable": "The mail server cannot be reached",
+  "error_login_browser_missing": "No browser found: install Google Chrome, Microsoft Edge, Brave or Chromium (not as a Flatpak or Snap), or set or check the path in ABGEHOLT_BROWSER",
   "error_login_cancelled": "Cancelled",
   "error_login_failed": "Sign-in failed",
   "error_login_timeout": "No sign-in within 10 minutes",

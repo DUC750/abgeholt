@@ -43,7 +43,7 @@ jobs:
       # Unbenutzte Dateien, Exporte und Pakete (knip.json)
       - run: bun run knip
       # Gemeinsame Checks aus firsttris/workflows (checks.json): Dateien über 400 Zeilen, Importringe,
-      # jeder Text übersetzt und benutzt
+      # jeder Text übersetzt und benutzt, kein neues let
       - run: bun add --dev --no-save "github:firsttris/workflows#v1" && bunx checks
       - run: bun run build
       - run: sh -n scripts/browser-profile.sh

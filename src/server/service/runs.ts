@@ -9,6 +9,7 @@ import { storeInvoiceFile } from "../storage.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, LOGIN_KEYS, runView, ServiceError } from "./context.ts";
 import { processDueDeliveries } from "./deliveries.ts";
+import { accountsWithQuestion, holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
 import { mailboxForUse } from "./mail.ts";
 import { enqueueDeliveries } from "./webhooks.ts";
 
@@ -213,7 +214,7 @@ function logFor(c: Ctx, scope: Scope): ExecuteOptions["log"] {
   };
 }
 
-/** Neue Rechnung: Datei ablegen, Zeile anlegen, Zustellungen einreihen */
+/** Neue Rechnung: Datei ablegen, Zeile anlegen, Zustellungen einreihen (außer das neue Konto hält sie zurück, #84) */
 function storeInvoiceFor(c: Ctx, scope: Scope, known: Set<string>): ExecuteOptions["onInvoice"] {
   const { db, dataDir, iso } = c;
   const { recipe, accountId } = scope;
@@ -240,7 +241,7 @@ function storeInvoiceFor(c: Ctx, scope: Scope, known: Set<string>): ExecuteOptio
           fetchedAt: iso(),
         })
         .run();
-      enqueueDeliveries(c, tx, invoiceRowId);
+      if (!holdsInvoices(tx, accountId)) enqueueDeliveries(c, tx, invoiceRowId);
     });
     known.add(ref.id);
   };
@@ -273,7 +274,10 @@ function finishRun(c: Ctx, scope: Scope, result: ExecuteResult) {
     })
     .where(eq(runs.id, scope.id))
     .run();
-  if (result.downloaded > 0) void processDueDeliveries(c);
+  if (result.downloaded > 0) void processDueDeliveries(c).catch(console.error);
+  // Steht die Frage „An die Ziele senden?“ (#84) und wurde noch nicht gemeldet: einmal je Konto melden
+  const notice = questionNoticeOnce(c, scope.accountId);
+  if (notice) notifyAccount(c, scope.id, notice);
   if (result.status === "login_required")
     notifyAccount(c, scope.id, "Anmeldung nötig: in Abgeholt auf „Anmelden“ klicken");
   if (result.status === "failed") {
@@ -315,7 +319,6 @@ export function listRuns(c: Ctx, filter: { accountId?: string; limit?: number } 
     .map((row) => runView(c, row));
 }
 
-/** Wartet, bis alle laufenden Abrufe und Login-Fenster fertig sind (Tests, Herunterfahren). */
 /**
  * Ruft alle Konten nacheinander ab, eins nach dem anderen (nicht fünf Browser zugleich). Übersprungen wird, was
  * gerade läuft oder ein offenes Login-Fenster hat. Gibt sofort zurück, wie viele Konten eingereiht sind.
@@ -353,12 +356,13 @@ export function overview(c: Ctx) {
     .orderBy(desc(runs.startedAt))
     .all();
   const seen = new Set<string>();
-  let attention = 0;
+  // Ein Konto mit offener Frage „An die Ziele senden?“ (#84) braucht Handeln wie eines mit Fehler, zählt aber einmal
+  const attention = new Set(accountsWithQuestion(c));
   for (const run of latest) {
     if (seen.has(run.accountId)) continue;
     seen.add(run.accountId);
     if (run.status === "failed" || run.status === "login_required" || run.status === "waiting")
-      attention++;
+      attention.add(run.accountId);
   }
   const failedDeliveries = c.db
     .select({ id: deliveries.id })
@@ -366,16 +370,18 @@ export function overview(c: Ctx) {
     .where(eq(deliveries.status, "failed"))
     .all().length;
   return {
-    accountsNeedingAttention: attention,
+    accountsNeedingAttention: attention.size,
     failedDeliveries,
     fetchingAll: c.state.batch !== null,
   };
 }
 
+/** Wartet, bis alle laufenden Abrufe und Login-Fenster fertig sind (Tests, Herunterfahren). */
 export async function idle(c: Ctx) {
   await c.state.batch;
   const { running, logins } = c.state;
   await Promise.all(running.values());
   await Promise.all([...logins.values()].map((l) => l.done));
-  await c.state.delivering;
+  // Auch auf Durchläufe, die während des Wartens angehängt werden (#120)
+  while (c.state.delivering) await c.state.delivering.catch(() => {});
 }

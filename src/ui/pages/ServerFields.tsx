@@ -1,5 +1,5 @@
 /** Anbieter-Vorlage mit Server und Port, für das Postfach (IMAP) und den Versand (SMTP) in den Einstellungen. */
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Input } from "../components/input.tsx";
 import { Select } from "../components/select.tsx";
 import { m } from "../paraglide/messages.js";
@@ -74,14 +74,20 @@ const ProviderChoice = (props: {
   onHost: (host: string) => void;
   onPort: (port: string) => void;
 }) => {
+  // „Anderer Server“ bleibt stehen, auch wenn der eingetragene Server zu einer Vorlage passt (#131)
+  const [custom, setCustom] = createSignal(false);
   const provider = () =>
-    Object.entries(props.presets).find(([, p]) => p.host === props.host)?.[0] ?? "";
+    // Bei Microsoft (fixed) verschwinden die Felder mit dem Host; dort gilt die erkannte Vorlage
+    custom() && !props.fixed
+      ? ""
+      : (Object.entries(props.presets).find(([, p]) => p.host === props.host)?.[0] ?? "");
   return (
     <>
       <Select
         label={m.mailbox_provider()}
         onChange={(e) => {
           const preset = props.presets[e.currentTarget.value];
+          setCustom(!preset);
           if (preset) {
             props.onHost(preset.host);
             props.onPort(String(preset.port));
@@ -136,7 +142,7 @@ export const ServerFields = (props: {
           <Input
             label={props.label}
             required
-            spellcheck={false}
+            spellcheck="false"
             autocapitalize="off"
             value={props.host}
             onInput={(e) => props.onHost(e.currentTarget.value)}

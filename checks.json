@@ -9,6 +9,20 @@
   "cycles": {
     "modules": ["src/recipe", "src/server", "src/ui"]
   },
+  "let": {
+    "exclude": [
+      "**/*.test.*",
+      "**/*.spec.*",
+      "**/e2e/**",
+      "**/tests/**",
+      "**/test/**",
+      "**/*.gen.ts",
+      "**/*.d.ts",
+      "**/paraglide/**",
+      "**/node_modules/**",
+      "**/*.harness.ts"
+    ]
+  },
   "i18n": {
     "project": "project.inlang",
     "include": ["src/ui/**/*.{ts,tsx}"],

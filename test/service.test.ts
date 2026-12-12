@@ -9,7 +9,7 @@ import { openDb } from "../src/server/db/index.ts";
 import { mailboxAuthRefused } from "../src/server/mail.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, retryDelaysMs, type Service, ServiceError } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { releasedAccount, testDir, until } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -180,7 +180,7 @@ describe("Abruf und Weitergabe", () => {
     expect(hook).toMatchObject({ kind: "webhook", headerNames: ["Authorization"] });
     expect(JSON.stringify(hook)).not.toContain("hb_test");
 
-    const account = await service.createAccount({
+    const account = await releasedAccount(service, {
       recipeId: "beispiel",
       name: "Privat",
       secrets: { token: "t" },
@@ -210,7 +210,7 @@ describe("Abruf und Weitergabe", () => {
       params: { externalSource: "abgeholt", externalId: "{{recipe}}:{{invoice_id}}" },
     });
     answer = () => 503;
-    const account = await service.createAccount({
+    const account = await releasedAccount(service, {
       recipeId: "beispiel",
       name: "Privat",
       secrets: { token: "t" },

@@ -161,7 +161,7 @@ export const CodeDialog = (props: {
           required
           autocomplete="one-time-code"
           inputmode="numeric"
-          spellcheck={false}
+          spellcheck="false"
           autocapitalize="off"
         />
         <p class="text-muted-foreground">{m.input_waiting()}</p>

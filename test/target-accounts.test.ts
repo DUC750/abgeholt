@@ -11,7 +11,7 @@ import { loadCipher } from "../src/server/secrets.ts";
 import { createContext } from "../src/server/service/context.ts";
 import { enqueueDeliveries } from "../src/server/service/webhooks.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { releasedAccount, testDir, until } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -61,7 +61,7 @@ afterEach(async () => {
 });
 
 async function account(name: string, token: string) {
-  return service.createAccount({ recipeId: "beispiel", name, secrets: { token } });
+  return releasedAccount(service, { recipeId: "beispiel", name, secrets: { token } });
 }
 
 async function fetchInvoices(accountId: string) {

@@ -34,8 +34,8 @@ still German. Step names and error messages from a recipe stay in the recipe's l
 
 | Tool | Permission | What it does |
 |---|---|---|
-| `overview` | Read | Accounts with last fetch and what needs action, invoice total and the newest ones, failed deliveries |
-| `accounts` | Read | All accounts with sign-in and last fetch, errors with the recipe's step |
+| `overview` | Read | Accounts with last fetch and what needs action (also an open [question after the first fetch](weitergabe.md#erster-abruf), which only you can answer, under **Accounts**; named only when nothing else is due, since code, sign-in and errors come first), invoice total and the newest ones, failed deliveries |
+| `accounts` | Read | All accounts with sign-in and last fetch, errors with the recipe's step; `heldInvoices` is the open [question after the first fetch](weitergabe.md#erster-abruf) with the number of invoices and the destinations |
 | `invoices` | Read | Invoices filtered by account, period and search text, sum in euros, link to the file |
 | `deliveries` | Read | Forwarding to the destinations, failed and waiting ones first |
 | `fetch` | Fetch | Fetch all accounts or one account, in the background |

@@ -12,3 +12,5 @@ site/
 .cache/
 # App als eine Datei: erzeugter Einstieg (bun run app)
 .app/
+# Mitschnitte des Playwright MCP beim Erkunden (Konsole, Seiten, Netzwerk, Downloads)
+.playwright-mcp/

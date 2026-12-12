@@ -5,9 +5,11 @@
  * die gespeicherten Fehler einer Zustellung (`lastErrorCode`) und der Stand des Login-Fensters am Konto.
  */
 export const serviceErrorCodes = [
+  "account_already_released",
   "account_not_found",
   "delivery_already_sent",
   "delivery_not_found",
+  "delivery_preparation_failed",
   "delivery_webhook_status",
   "delivery_webhook_unreachable",
   "email_from_invalid",
@@ -15,6 +17,7 @@ export const serviceErrorCodes = [
   "email_to_invalid",
   "fetch_all_running",
   "invoice_not_found",
+  "login_browser_missing",
   "login_browser_only",
   "login_cancelled",
   "login_failed",
@@ -51,6 +54,7 @@ export const serviceErrorCodes = [
   "recipe_not_saved",
   "recipe_source_too_large",
   "recipe_unknown",
+  "release_no_target",
   "run_already_running",
   "run_in_progress",
   "run_not_found",
@@ -87,7 +91,9 @@ export const serviceErrorCodes = [
   "totp_secret_invalid",
   "webhook_unknown_placeholders",
   "webhook_url_invalid",
+  "webhook_url_placeholder_host",
   "webhook_url_protocol",
+  "webhook_url_userinfo",
 ] as const;
 
 export type ServiceErrorCode = (typeof serviceErrorCodes)[number];

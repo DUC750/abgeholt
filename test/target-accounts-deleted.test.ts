@@ -9,7 +9,7 @@ import { defineApiRecipe } from "../src/recipe/contract.ts";
 import { type Db, openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -64,7 +64,7 @@ afterEach(async () => {
 });
 
 const account = (name: string, token: string) =>
-  service.createAccount({ recipeId: "beispiel", name, secrets: { token } });
+  releasedAccount(service, { recipeId: "beispiel", name, secrets: { token } });
 
 async function fetchInvoices(accountId: string) {
   await service.startRun(accountId, { since: "2026-01-01" });

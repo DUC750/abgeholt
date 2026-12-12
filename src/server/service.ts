@@ -33,6 +33,7 @@ import {
   readPortalResponse,
   testRecipe,
 } from "./service/development.ts";
+import { releaseAccount } from "./service/held-invoices.ts";
 import { getInvoice, getInvoiceFile, listInvoices } from "./service/invoices.ts";
 import {
   deleteMailSettings,
@@ -123,6 +124,7 @@ export function createService(options: ServiceOptions) {
     deleteSmtpSettings: bind(deleteSmtpSettings),
     testSmtp: bind(testSmtp),
     startLogin: bind(startLogin),
+    releaseAccount: bind(releaseAccount),
     startRun: bind(startRun),
     startAllRuns: bind(startAllRuns),
     overview: bind(overview),

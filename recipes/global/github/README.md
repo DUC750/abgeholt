@@ -1,12 +1,15 @@
 # GitHub
 
-Fetches the invoice (“Download invoice(s)”) for every payment from **Settings › Billing › Payment history** of the
-personal account as PDF, the receipt for refunds. Amounts in USD.
+Fetches the invoice (“Download invoice(s)”) for every payment as PDF, the receipt for refunds.
+Amounts in USD.
 
+- **Personal account:** Settings › Billing › Payment history.
+- **Organizations:** only organizations with billing access, i.e. those listed under Settings ›
+  Organizations with “Compare plans”, from Organization settings › Billing › Payment history. If the
+  payment history of one of them cannot be read, the run fails. The title names the organization.
 - **Sign-in:** in the login window, or automatically with username, password and TOTP secret of the
   authenticator app. If a passkey or GitHub Mobile is the first factor, the recipe switches to the
   authenticator app. Without a TOTP secret, Abgeholt asks for the code. It reads the code of a device
   verification by email from the mailbox under Settings, otherwise it asks for it.
-- **Not covered:** billing of organizations (a separate page per organization).
 
-Last checked: 2026-12-01
+Last checked: 2026-12-10

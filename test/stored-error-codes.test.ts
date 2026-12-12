@@ -11,7 +11,7 @@ import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService, type Service } from "../src/server/service.ts";
 import { sendMail } from "../src/server/smtp.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 import { type SmtpTestServer, startSmtpServer } from "./smtp-server.ts";
 
 const PASSWORD = "Pw-smtp-7c2q";
@@ -79,7 +79,7 @@ describe("Zustellungen speichern Code, Werte und rohe Antwort", () => {
   });
 
   async function fetchInvoices() {
-    const account = await service.createAccount({ recipeId: "beispiel", name: "Privat" });
+    const account = await releasedAccount(service, { recipeId: "beispiel", name: "Privat" });
     await service.startRun(account.id, { since: "2026-01-01" });
     await service.idle();
     await service.processDueDeliveries();
@@ -246,7 +246,7 @@ describe("Login-Fenster: Code am Konto", () => {
   });
 
   async function loginState() {
-    const account = await service.createAccount({ recipeId: "portal", name: "Portal" });
+    const account = await releasedAccount(service, { recipeId: "portal", name: "Portal" });
     await service.startLogin(account.id);
     for (let i = 0; i < 50 && (await service.getAccount(account.id)).login?.status === "open"; i++)
       await new Promise((r) => setTimeout(r, 10));

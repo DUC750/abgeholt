@@ -12,7 +12,7 @@ import { type Cipher, loadCipher } from "../src/server/secrets.ts";
 import { createService, retryDelaysMs, type Service } from "../src/server/service.ts";
 import type { SmtpSettings } from "../src/server/smtp.ts";
 import { errorText } from "../src/ui/errors.ts";
-import { testDir } from "./helpers.ts";
+import { releasedAccount, testDir } from "./helpers.ts";
 
 const PASSWORD = "Pw-postfach-7q2m";
 
@@ -115,7 +115,7 @@ describe("Sendeserver gilt nur für den IMAP-Server des Postfachs", () => {
     await setUpOnA();
     await service.saveMailSettings(mailboxOn("imap.beispiel-b.test"));
     await service.createWebhook({ kind: "email", name: "M", to: "a@b.test", subject: "x" });
-    const account = await service.createAccount({ recipeId: "beispiel", name: "Privat" });
+    const account = await releasedAccount(service, { recipeId: "beispiel", name: "Privat" });
     await service.startRun(account.id, { since: "2026-01-01" });
     await service.idle();
     await service.processDueDeliveries();
