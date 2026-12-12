@@ -197,6 +197,15 @@ describe("Rezept temu-de, echter Aufbau: Varianten, die richtig klicken sollen",
     expect(r.clicked).toEqual(["more"]);
   });
 
+  it("Pfeil-Icon vor dem Text und versteckter Zusatztext im Knopf", async () => {
+    const r = await run({
+      more: `<div class="_1TSp4WaP"><div role="button" id="more">${svg}<span>Mehr</span><span style="display:none">Bestellungen</span></div></div>`,
+    });
+    expect(r.error).toBeUndefined();
+    expect(r.numbers).toEqual(ALL);
+    expect(r.clicked).toEqual(["more"]);
+  });
+
   it("Pfeil-Icon als img hinter dem Text im Knopf", async () => {
     const r = await run({
       more: `<div class="_1TSp4WaP"><div role="button" id="more"><span>Mehr</span><img alt="" width="12" height="12" src="${gif}"></div></div>`,
