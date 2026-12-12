@@ -95,11 +95,11 @@ const ROUND_WAIT_MS = 20_000;
 
 /**
  * Findet die letzte Bestellkarte der Liste. Die Seite ist nicht vertrauenswürdig; der Anker sind
- * die bekannten Bestellnummern (als Text oder im Link, sichtbar). Karten sind die Kinder eines
- * Elements, die eine Nummer zeigen, wenn es mindestens zwei sind, jede genau eine und alle
- * verschieden. Eine Meldung mit Nummer im Kopf, eine einzelne Karte und die Artikelbilder einer
- * Karte bilden so keine Reihe. Gibt es zwei Reihen mit gleich vielen Karten oder keine, ist das
- * Ergebnis leer. Läuft im Browser, daher ohne Verweise nach außen.
+ * die bekannten Bestellnummern (als Text oder im Link, sichtbar). Eine Reihe sind die Kinder eines
+ * Elements, die eine Nummer zeigen, jede genau eine und alle verschieden; es gilt die längste.
+ * Gibt es zwei längste Reihen oder keine, ist das Ergebnis leer. Eine einzelne Karte ergibt so
+ * keinen Treffer: Jeder ihrer Vorfahren ist eine gleich lange Reihe. Läuft im Browser, daher ohne
+ * Verweise nach außen.
  */
 function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | null {
   const visible = (element: Element) =>
@@ -132,9 +132,7 @@ function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | n
       numbers.push([...new Set(inside)]);
     }
     const distinct = new Set(numbers.flat());
-    const row =
-      cards.length >= 2 && numbers.every((n) => n.length === 1) && distinct.size === cards.length;
-    if (row) rows.push(cards);
+    if (numbers.every((n) => n.length === 1) && distinct.size === cards.length) rows.push(cards);
   }
   const most = Math.max(0, ...rows.map((cards) => cards.length));
   const best = rows.filter((cards) => cards.length === most);
@@ -149,7 +147,7 @@ function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | n
  * Wrapper darf nicht die Gestalt der Karten haben (eine Karte zu einer unbekannten Bestellung), und
  * weder er noch etwas in ihm darf ein Link, `role=link`, Formular, `label` oder Absendeknopf sein
  * oder zu einem Formular gehören. Zwischen der letzten Karte und dem Treffer darf kein sichtbarer
- * Text und kein sichtbares Bild stehen (anderes „Mehr“ nicht, Bilder im Knopf selbst nie). Der
+ * Text und kein sichtbares Bild stehen (was in einem „Mehr“ selbst steht, sperrt nicht). Der
  * Treffer ist sichtbar (auch kein Vorfahr durchsichtig oder versteckt) und nimmt Mausereignisse an.
  * Gibt es nicht genau einen, ist das Ergebnis leer und es gibt keinen Klick. Läuft im Browser,
  * daher ohne Verweise nach außen.
@@ -178,18 +176,17 @@ function findMoreAfter(lastCard: Element): Element | null {
   );
   // Nur das innerste Element mit dem Text zählt (nicht der Behälter darum)
   const candidates = withText.filter((el) => !withText.some((o) => o !== el && el.contains(o)));
-  // Was zwischen der letzten Karte und einem Treffer steht: sichtbarer Text, der nicht „Mehr“ ist, und Bilder
+  // Was zwischen der letzten Karte und einem Treffer stehen kann: sichtbarer Text und Bilder
   const blocks: Node[] = [];
   const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const text = (node.nodeValue ?? "").trim();
     const parent = node.parentElement;
-    if (text !== "" && text !== "Mehr" && parent && visible(parent) && follows(node))
-      blocks.push(node);
+    if (text !== "" && parent && visible(parent) && follows(node)) blocks.push(node);
   }
   for (const image of container.querySelectorAll("img, svg, [role=img]"))
     if (visible(image) && follows(image)) blocks.push(image);
-  // Das Bild in einem Knopf „Mehr“ selbst (der Pfeil, vor oder nach dem Text) sperrt nie
+  // Was in einem Knopf „Mehr“ selbst steht (sein Text, der Pfeil davor oder danach), sperrt nie
   const buttons = candidates.map((el) => el.closest("button, [role=button]") ?? el);
   const matches = candidates.filter((el) => {
     const holder = [...container.children].find((child) => child.contains(el));
