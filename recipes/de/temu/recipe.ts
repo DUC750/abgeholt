@@ -147,9 +147,9 @@ function findLastCard({ orderNumbers }: { orderNumbers: string[] }): Element | n
  * Wrapper darf nicht die Gestalt der Karten haben (eine Karte zu einer unbekannten Bestellung), und
  * weder er noch etwas in ihm darf ein Link, `role=link`, Formular, `label` oder Absendeknopf sein
  * oder zu einem Formular gehören. Zwischen der letzten Karte und dem Treffer darf kein sichtbarer
- * Text und kein sichtbares Bild stehen (Ausnahmen: Bilder im eigenen Knopf und ein weiterer
- * Knopf, auf dem nur „Mehr“ steht). Der Treffer ist sichtbar (auch kein Vorfahr durchsichtig oder
- * versteckt) und nimmt Mausereignisse an. Gibt es nicht genau einen, ist das Ergebnis leer und es
+ * Text und kein sichtbares Bild stehen (was in einem zulässigen Knopf steht, sperrt nicht). Auf
+ * dem Knopf des Treffers (`button`, `role=button`) steht sichtbar nur „Mehr“, Bilder sind erlaubt.
+ * Der Treffer ist sichtbar (auch kein Vorfahr durchsichtig oder versteckt) und nimmt Mausereignisse an. Gibt es nicht genau einen, ist das Ergebnis leer und es
  * gibt keinen Klick. Läuft im Browser, daher ohne Verweise nach außen.
  */
 function findMoreAfter(lastCard: Element): Element | null {
@@ -187,20 +187,29 @@ function findMoreAfter(lastCard: Element): Element | null {
   for (const image of container.querySelectorAll("img, svg, [role=img]"))
     if (visible(image) && follows(image)) blocks.push(image);
   const ownButton = (el: Element) => el.closest("button, [role=button]") ?? el;
+  // Der sichtbare Text eines Elements, Leerraum zusammengefasst
+  const shownText = (element: Element) => {
+    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node = nodes.nextNode(); node; node = nodes.nextNode())
+      if (node.parentElement && visible(node.parentElement)) text += node.nodeValue;
+    return text.replace(/\s+/g, " ").trim();
+  };
   const eligible = candidates.filter((el) => {
     const holder = [...container.children].find((child) => child.contains(el));
     if (!holder || !follows(holder) || !harmless(holder)) return false;
+    // Auf dem Knopf darf sichtbar nichts als „Mehr“ stehen, auch nicht dahinter
+    if (shownText(ownButton(el)) !== "Mehr") return false;
     return visible(el) && getComputedStyle(el).pointerEvents !== "none";
   });
-  // Ein weiterer Knopf, auf dem nur „Mehr“ steht, sperrt nicht: sonst gälte von zweien der erste
-  const plain = eligible.map(ownButton).filter((b) => (b.textContent ?? "").trim() === "Mehr");
-  // Im eigenen Knopf sperren nur Bilder nicht (der Pfeil davor oder danach), Text schon
+  // Was in einem zulässigen Knopf steht (Bilder und sein „Mehr“), sperrt nicht: im eigenen der
+  // Pfeil, in einem weiteren auch nicht, sonst gälte von zwei gleichen Knöpfen der erste
+  const buttons = eligible.map(ownButton);
   const matches = eligible.filter(
     (el) =>
       !blocks.some(
         (block) =>
-          !(block instanceof Element && ownButton(el).contains(block)) &&
-          !plain.some((button) => button.contains(block)) &&
+          !buttons.some((button) => button.contains(block)) &&
           el.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
   );
