@@ -23,4 +23,4 @@ der Bestellung): Artikel, Händler, Versand, Einfuhrabgaben und enthaltene Umsat
   Ziels an. Dann lösche das alte. Quittungen von vor diesem Datum holt Abgeholt dann nicht.
 - **Rechnung des Händlers:** Die Artikel verkaufen Dritthändler; eine Rechnung des Händlers gibt es nur auf Anfrage.
 
-Zuletzt geprüft: 2026-12-01
+Zuletzt geprüft: 2026-12-13
