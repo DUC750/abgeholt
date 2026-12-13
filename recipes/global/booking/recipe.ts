@@ -3,13 +3,18 @@
  * `finance_invoices.html` bringt alle Jahre schon als JSON im HTML mit (`partnerInvoices`), der Jahresfilter blendet
  * nur aus; deshalb ohne Filter und Seitentexte. Die Dezember-Rechnung ist im Januar datiert, hier zählt nur das Datum.
  *
- * Verlangt Booking mitten im Abruf erneut den zweiten Faktor, scheitert der Abruf mit einer Meldung (nie still).
+ * Leitet Booking mitten im Abruf zur Anmeldung oder verlangt es erneut den zweiten Faktor, endet der Abruf mit
+ * „Anmeldung nötig“ (nie still).
  * Die Sitzungskennung (`ses=`) steht in jeder Adresse und darf weder ins Protokoll noch in Meldungen, Titel oder
  * `data` (`scrubbed`). Nur lesen: Das Rezept öffnet Seiten und lädt PDFs, es klickt nichts an.
  */
 import type { Page } from "playwright";
 import type { BrowserContextForRecipe, InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe, errorMessage } from "../../../src/recipe/contract.ts";
+import {
+  defineBrowserRecipe,
+  errorMessage,
+  LoginRequiredError,
+} from "../../../src/recipe/contract.ts";
 
 const ORIGIN = "https://admin.booking.com";
 const INVOICES_PATH = "/hotel/hoteladmin/extranet_ng/manage/finance_invoices.html";
@@ -27,12 +32,10 @@ const NO_ACCESS =
 
 const SIGN_IN_AGAIN =
   "Booking.com asks you to sign in or confirm again (second factor): click “Sign in again” on the account";
-/** So lange wartet der Abruf auf die Daten der Rechnungsseite; Tests kürzen es */
-export const WAITS = { dataMs: 5_000 };
-/** Was die Rechnungsseite zeigt, wenn keine Rechnungen zu lesen sind (außer „kein Zugriff“) */
+/** So lange wartet der Abruf auf die Daten der Rechnungsseite und auf das Extranet; Tests kürzen es */
+export const WAITS = { dataMs: 5_000, extranetMs: 30_000 };
+/** Was die Rechnungsseite zeigt, wenn keine Rechnungen zu lesen sind (außer „kein Zugriff“ und Anmeldung) */
 const FAILURES = {
-  "signed-out": SIGN_IN_AGAIN,
-  challenge: SIGN_IN_AGAIN,
   blocked: "Booking.com blocked the page; try again later",
   unknown:
     "No invoice data on the Finance page (missing permission, a confirmation request or a changed page)",
@@ -58,13 +61,19 @@ interface BookingInvoice {
 /** Zum Herunterladen: die Unterkunft der Seite und `invoiceName` */
 type BookingData = { property: string; name: string };
 
-/** Führt `fn` aus; die Meldung eines Fehlers ist danach ohne Adressen und Sitzungskennung (Playwright nennt sie) */
+/**
+ * Führt `fn` aus; die Meldung eines Fehlers ist danach ohne Adressen und Sitzungskennung (Playwright nennt sie).
+ * `LoginRequiredError` bleibt einer, sonst hieße die abgelaufene Sitzung „fehlgeschlagen“.
+ */
 async function scrubbed<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
-    const message = errorMessage(error).replace(/https?:\/\/[^\s"']+/gi, "…");
-    throw new Error(message.replace(/\bses=[^&\s"']+/gi, "ses=…"));
+    const url = errorMessage(error).replace(/https?:\/\/[^\s"']+/gi, "…");
+    const message = url.replace(/\bses=[^&\s"']+/gi, "ses=…");
+    throw error instanceof LoginRequiredError
+      ? new LoginRequiredError(message)
+      : new Error(message);
   }
 }
 
@@ -92,24 +101,42 @@ function extranetUrl(path: string, params: Record<string, string>): string {
   return `${ORIGIN}${path}?${new URLSearchParams(params)}`;
 }
 
+type Waits = { waitMs?: number; codeWaitMs?: number };
+
 /**
- * Wartet, bis das Extranet seine Unterkünfte zeigt (angemeldet) oder Booking auf die Anmeldung umleitet. Die Adresse
- * allein reicht nicht: Während der zweiten Bestätigung sieht sie schon wie das Extranet aus. Solange nach einem Code
- * gefragt wird und `codeWaitMs` nicht um ist, wartet es weiter (Login-Fenster: der Nutzer tippt gerade).
+ * Wartet, bis das Extranet seine Unterkünfte zeigt (`signed-in`) oder Booking auf die Anmeldung umleitet
+ * (`signed-out`). Die Adresse allein reicht nicht: Während der zweiten Bestätigung sieht sie schon wie das Extranet
+ * aus. Solange nach einem Code gefragt wird und `codeWaitMs` nicht um ist, wartet es weiter (Login-Fenster: der
+ * Nutzer tippt gerade), danach `challenge`; ohne Code-Feld nach `waitMs` `timeout`.
  */
-export async function waitForExtranet(
+async function readExtranet(
   page: Page,
-  { waitMs = 30_000, codeWaitMs = waitMs }: { waitMs?: number; codeWaitMs?: number } = {},
-): Promise<boolean> {
+  { waitMs = 30_000, codeWaitMs = waitMs }: Waits = {},
+): Promise<"signed-in" | "signed-out" | "challenge" | "timeout"> {
   for (let waited = 0; ; waited += 500) {
     const url = page.url();
-    if (new URL(url).hostname === "account.booking.com") return false;
+    if (new URL(url).hostname === "account.booking.com") return "signed-out";
     const signedIn = isExtranet(url) && new URL(url).searchParams.has("ses");
-    if (signedIn && (await page.locator(PROPERTY_LINKS).count()) > 0) return true;
+    if (signedIn && (await page.locator(PROPERTY_LINKS).count()) > 0) return "signed-in";
     const asksCode = (await page.locator(CHALLENGE_FIELDS).count()) > 0;
-    if (waited >= (asksCode ? codeWaitMs : waitMs)) return false;
+    if (waited >= (asksCode ? codeWaitMs : waitMs)) return asksCode ? "challenge" : "timeout";
     await page.waitForTimeout(500);
   }
+}
+
+/** Angemeldet, wenn das Extranet seine Unterkünfte zeigt (siehe `readExtranet`) */
+export async function waitForExtranet(page: Page, waits: Waits = {}): Promise<boolean> {
+  return (await readExtranet(page, waits)) === "signed-in";
+}
+
+/**
+ * Im Abruf: Leitet Booking zur Anmeldung oder fragt es erneut nach dem zweiten Faktor, ist eine neue Anmeldung nötig;
+ * lädt das Extranet nur nicht, ist es ein gewöhnlicher Fehler.
+ */
+async function requireExtranet(page: Page): Promise<void> {
+  const state = await readExtranet(page, { waitMs: WAITS.extranetMs });
+  if (state === "signed-out" || state === "challenge") throw new LoginRequiredError(SIGN_IN_AGAIN);
+  if (state === "timeout") throw new Error("The Booking.com extranet did not load");
 }
 
 function hrefsOf(page: Page, selector: string): Promise<string[]> {
@@ -136,7 +163,7 @@ async function openGroupPage(page: Page): Promise<boolean> {
   const href = (await hrefsOf(page, `a[href*='${GROUP_PATH}']`)).find(isGroupPage);
   if (!href) return false;
   await page.goto(href);
-  if (!(await waitForExtranet(page))) throw new Error(SIGN_IN_AGAIN);
+  await requireExtranet(page);
   return isGroupPage(page.url());
 }
 
@@ -214,7 +241,9 @@ function readStore({ selector, property }: { selector: string; property: string 
   return matched ? { invoices: [...found.values()], redirected } : null;
 }
 
-type PageState = ({ kind: "data" } & Found) | { kind: "denied" | keyof typeof FAILURES };
+type PageState =
+  | ({ kind: "data" } & Found)
+  | { kind: "denied" | "signed-out" | "challenge" | keyof typeof FAILURES };
 
 /** Was die Rechnungsseite gerade zeigt */
 async function readInvoicesPage(
@@ -255,6 +284,9 @@ async function openInvoices(page: Page, property: string): Promise<BookingInvoic
     state = await readInvoicesPage(page, property, status);
   }
   if (state.kind === "denied") return null;
+  if (state.kind === "signed-out" || state.kind === "challenge") {
+    throw new LoginRequiredError(SIGN_IN_AGAIN);
+  }
   if (state.kind !== "data") throw new Error(FAILURES[state.kind]);
   if (state.invoices.length === 0 && state.redirected) {
     throw new Error("Booking.com keeps the invoices of this property on another page");
@@ -298,7 +330,7 @@ function toInvoiceRef(invoice: BookingInvoice, property: string, several: boolea
  */
 async function listAll(page: Page, log: (line: string) => void, since: string) {
   await page.goto(`${ORIGIN}/`); // von der Startseite aus: Nur sie nennt die Unterkünfte
-  if (!(await waitForExtranet(page))) throw new Error(SIGN_IN_AGAIN);
+  await requireExtranet(page);
   sessionKey(page); // vor dem nächsten Seitenwechsel merken
   const properties = await findProperties(page);
   const several = properties.length > 1;
@@ -326,7 +358,7 @@ async function downloadPdf(
   ctx: Pick<BrowserContextForRecipe, "page" | "fetchFile">,
   { property, name }: BookingData,
 ) {
-  if (expired.has(ctx.page)) throw new Error(SIGN_IN_AGAIN);
+  if (expired.has(ctx.page)) throw new LoginRequiredError(SIGN_IN_AGAIN);
   // `lang` ändert die Sprache der PDF nicht
   const params = { ses: sessionKey(ctx.page), hotel_id: property, lang: "en", invoice_name: name };
   const file = await ctx.fetchFile(extranetUrl(DOCUMENT_PATH, params));
@@ -336,7 +368,7 @@ async function downloadPdf(
   }
   // Warum? Die Rechnungsseite sagt, ob die Anmeldung oder das Recht fehlt
   const entries = await openInvoices(ctx.page, property).catch((error) => {
-    if (errorMessage(error) === SIGN_IN_AGAIN) expired.add(ctx.page);
+    if (error instanceof LoginRequiredError) expired.add(ctx.page);
     throw error;
   });
   if (!entries) throw new Error(noFinance(1, 1));
@@ -346,7 +378,7 @@ async function downloadPdf(
 export default defineBrowserRecipe({
   id: "booking",
   name: "Booking.com",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: `${ORIGIN}/`,
   hosts: ["admin.booking.com", "account.booking.com"],
 
