@@ -302,6 +302,8 @@ describe("Rezept booking: Anmeldung nötig mitten im Abruf", () => {
     const error = await failure(recipe.download(ctx, invoices[1]!));
     expect(error).toBeInstanceOf(LoginRequiredError);
     expect(error.message).not.toContain(SES);
+    // Auch jeder weitere Download, ohne Booking noch einmal zu fragen
+    expect(await failure(recipe.download(ctx, invoices[2]!))).toBeInstanceOf(LoginRequiredError);
     await context.close();
   });
 
