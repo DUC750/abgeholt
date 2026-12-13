@@ -17,9 +17,7 @@ afterAll(async () => {
 });
 
 /** Liest die Bestellungen einer Seite, deren Aufrufe `answer` beantwortet; liefert den Fehler */
-async function failure(
-  answer: (path: string) => { status?: number; body: string; location?: string },
-) {
+async function failure(answer: (path: string) => { body: string }) {
   const page = await browser.newPage();
   await page.route("**/*", (route) => {
     const { body } = answer(new URL(route.request().url()).pathname);

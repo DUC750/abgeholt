@@ -109,7 +109,7 @@ flowchart LR
 2. **Fetch** starts the recipe. Browser recipes run in a separate, invisible browser (Chrome, Edge, Brave or Chromium) with the account's
    session. If it has expired, Abgeholt signs in again with stored credentials or asks you
    to click “Sign in”. If the recipe notices in the middle of the fetch that the session has expired, the fetch ends
-   with “sign-in required” as well ([rule for recipes](https://speicherstadt.org/abgeholt/rezepte-entwickeln.html#von-hand)).
+   with “sign-in required”, without signing in again on its own ([rule for recipes](https://speicherstadt.org/abgeholt/rezepte-entwickeln.html#von-hand)).
 3. Every new invoice lands as PDF or XML in your data folder and goes to every enabled destination that gets its
    account: all accounts, or only the accounts ticked for it. A new account asks before the invoices of its first fetch
    go to the destinations ([first fetch](https://speicherstadt.org/abgeholt/weitergabe.html#erster-abruf)).
