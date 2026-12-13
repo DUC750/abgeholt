@@ -129,7 +129,7 @@ async function open(page: Page, url: string) {
 /** Fehler, den ein zweiter Versuch nicht ändert (das Konto hat keine Steuerdokumente: schon im ersten Monat) */
 const final = (message: string) => Object.assign(new Error(message), { final: true });
 
-/** Airbnb leitet mitten im Abruf zur Anmeldung: Der Abruf endet mit „Anmeldung nötig“ */
+/** Airbnb leitet mitten im Abruf zur Anmeldung */
 const SESSION_EXPIRED = "Session expired: please log in again";
 
 /**

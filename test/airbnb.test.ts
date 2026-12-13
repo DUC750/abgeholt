@@ -128,7 +128,7 @@ async function openPortal(portal: FakePortal) {
     requests.push(`${route.request().method()} ${url.host}${url.pathname}${url.search}`);
     const html = (body: string) => route.fulfill({ contentType: "text/html", body });
     if (url.pathname === "/login") return html("<h1>Log in</h1>");
-    // Die CSV eines schon geöffneten Monats kommt noch: Sie hängt an der Seite, nicht an einem neuen Aufruf
+    // Die CSV (`/export`) ist ausgenommen: Der Monat, dessen Seite vor dem Ablauf offen war, wird noch geladen
     const expired =
       portal.expiresAfterLoads !== undefined &&
       documentLoads >= portal.expiresAfterLoads &&
@@ -514,7 +514,7 @@ describe("Rezept airbnb: Sitzung läuft mitten im Abruf ab", () => {
     const error = await failure(loadInvoices(ctx, "2020-01-01", 900));
     expect(error).toBeInstanceOf(LoginRequiredError);
     expect(error).toMatchObject({ message: "Session expired: please log in again" });
-    // Monat 1 und der eine Versuch für Monat 2: Ein zweiter Versuch fände nur wieder die Anmeldung
+    // Monat 1 und genau ein Versuch für Monat 2
     expect(count(requests, "/tax-documents/")).toBe(2);
   });
 
