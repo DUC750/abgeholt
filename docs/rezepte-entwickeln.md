@@ -154,6 +154,12 @@ A recipe's context (`ctx`) offers:
 | `mail.code({ from, subject?, pattern?, label })` | Code from an e-mail: reads it from the mailbox under Settings; without a mailbox or without a mail it asks like `ask.code`. Only call it once the portal has triggered the mail |
 | `ask.code(label)` | Asks the user in the app for a code, for example by SMS |
 
+If the portal asks for a new login in the middle of a fetch (the session expired), throw
+`new LoginRequiredError("…")` from the contract in `listInvoices` or `download`, directly or in a `step`. A browser
+recipe then ends with “sign-in required” instead of “failed”, with the message and step in the error report.
+Nothing more is loaded; invoices loaded before stay saved. The session of this fetch is not saved; the stored one
+stays as it was. An API recipe has no login window: there it is an ordinary error.
+
 Testing: `bun run start`, add an account, fetch, look at every step in the log. Then `bun run check` and a pull
 request.
 

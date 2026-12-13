@@ -19,7 +19,9 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
   die der Nutzer am Konto hinterlegt hat; nie Passwörter in den Chat, ins Repo oder ins Protokoll.
 - **Anmelden in drei Stufen** (App, nicht Rezept): Sitzung gültig → abrufen; sonst `login` mit
   hinterlegten Zugangsdaten; sonst „Anmeldung nötig“ und der Nutzer meldet sich im Login-Fenster an
-  (`loginUrl`). Captchas löst das Rezept nie: dann einen Fehler werfen.
+  (`loginUrl`). Captchas löst das Rezept nie: dann einen Fehler werfen. Will das Portal mitten im Abruf eine
+  neue Anmeldung (Umleitung auf den Login in `listInvoices` oder `download`), `throw new LoginRequiredError("…")`
+  aus dem Vertrag; was dann geschieht: `docs/rezepte-entwickeln.md`, „By hand“.
 - **Zweiter Faktor:** TOTP mit `ctx.hasTotp` / `ctx.totp()`; einen Code per E-Mail liest
   `ctx.mail.code({ from: "absender.example", label: "…" })` aus dem Postfach des Nutzers (sonst fragt es
   im Dialog) – erst aufrufen, wenn das Portal die Mail ausgelöst hat; einen Code per SMS fragt
@@ -128,7 +130,8 @@ Schritt, Meldung.
    abrufen.
 2. Den Weg bis zum gescheiterten Schritt per MCP nachspielen und sehen, was sich geändert hat (Beschriftung,
    Ablauf, Endpunkt). `login_required` ist kein Rezeptfehler: Nutzer bitten, sich anzumelden – außer
-   `isLoggedIn` erkennt eine Anmeldung nicht mehr.
+   `isLoggedIn` erkennt eine Anmeldung nicht mehr, oder das Rezept wirft `LoginRequiredError` mitten im Abruf,
+   obwohl die Sitzung gilt (Schritt und Meldung im Fehlerbericht).
 3. Rezept korrigieren, **Version erhöhen** (Patch bei angepasstem Selektor, Minor bei neuem Weg), README
    „Last checked“ bzw. „Zuletzt geprüft“ aktualisieren.
 4. Testen wie oben (Schritt 6 und 7), Pull Request „Rezept <Name>: <was sich geändert hat>“ mit dem
