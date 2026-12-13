@@ -71,7 +71,7 @@ The “PR-Regeln” workflow from the Werkbank checks every pull request, drafts
 | Function over the limit new or grown, old large file grows considerably, docs page too long | Notice |
 | Sensitive paths (`heikel`): merge only after an “OK” from the maintainer | Notice |
 | Pull request from outside: bring a self-check and an independent review | Notice |
-| CI: types, Biome (warnings are errors), module boundaries, no Solid 1.x forms, knip, tests, build, shared checks (file size, import cycles, texts translated) | Error |
+| CI: types, Biome (warnings are errors), module boundaries, recipe size (at most 800 lines), no Solid 1.x forms, knip, tests, build, shared checks (file size, import cycles, texts translated) | Error |
 
 Before pushing, `bun <werkbank>/werkzeug/pr-regeln/pruefen.ts --titel "…" --beschreibung <datei>` reports the same in under a second (skill `beitrag`).
 

@@ -1,15 +1,20 @@
 {
   "language": "de",
   "fileSize": {
-    "include": ["src/**/*.{ts,tsx}", "recipes/**/*.ts", "scripts/**/*.ts"]
+    "include": ["src/**/*.{ts,tsx}", "scripts/**/*.ts"]
   },
   "functions": {
     "include": ["src/**/*.{ts,tsx}", "recipes/**/*.ts", "scripts/**/*.ts"]
   },
+  "pr": {
+    "code": ["src/**/*.{ts,tsx}", "recipes/**/*.ts", "scripts/**/*.ts"]
+  },
   "cycles": {
+    "include": ["src/**/*.{ts,tsx}", "recipes/**/*.ts", "scripts/**/*.ts"],
     "modules": ["src/recipe", "src/server", "src/ui"]
   },
   "let": {
+    "include": ["src/**/*.{ts,tsx}", "recipes/**/*.ts", "scripts/**/*.ts"],
     "exclude": [
       "**/*.test.*",
       "**/*.spec.*",

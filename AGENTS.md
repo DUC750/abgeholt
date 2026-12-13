@@ -68,7 +68,8 @@ Aus diesem Projekt: `checks` (alle Prüfungen), `recipe-author` (Rezept schreibe
   `recipes/de/` mit Kennung auf `-de` und deutscher README, Zusammenarbeit deutsch).
 - Bezeichner englisch, Kommentare deutsch; was dazugehört und wann umbenannt wird, steht unter „Language“ in
   docs/mitwirken.md.
-- Funktional, keine Klassen; eine Datei über ~400 Zeilen und eine Funktion über ~80 werden geteilt.
+- Funktional, keine Klassen; eine Datei über ~400 Zeilen und eine Funktion über ~80 werden geteilt. Ein Rezept bleibt
+  eine Datei und darf bis 800 Zeilen haben (`scripts/recipe-size.ts`).
 - Kein `let` im Produktionscode (Tests ausgenommen): zuerst eine Funktion extrahieren, die den Wert zurückgibt,
   sonst `const` mit Ausdrücken, map/filter/reduce oder Array.from. Mutation über Umwege, etwa ein leeres `{} as …`,
   das später `Object.assign` oder Zuweisungen füllen, ersetzt `const` nicht.

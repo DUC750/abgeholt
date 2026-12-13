@@ -272,7 +272,7 @@ for your own recipes, [Developing recipes](https://speicherstadt.org/abgeholt/re
 ```sh
 bun install
 bun run dev                # server with --watch and Vite on http://localhost:5173
-bun run check              # types, Biome, module boundaries, Solid 2, Vitest, build
+bun run check              # types, Biome, module boundaries, recipe size, Solid 2, Vitest, build
 bun run browser            # developer browser profile with debug port 9223 for the agent
 ```
 

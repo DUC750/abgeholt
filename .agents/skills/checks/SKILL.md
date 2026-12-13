@@ -11,7 +11,7 @@ Vor jedem Push grün, danach die CI prüfen. Voraussetzung: Bun 1.4 und der Chro
 bun install --frozen-lockfile
 bunx playwright install chromium   # einmal; für test/browser.test.ts
 bun run typecheck        # Paraglide erzeugen, dann tsc
-bun run lint             # Biome (Warnungen sind Fehler), Modulgrenzen, keine Solid-1.x-Formen
+bun run lint             # Biome (Warnungen sind Fehler), Modulgrenzen, Rezeptgröße, keine Solid-1.x-Formen
 bun run knip             # unbenutzte Dateien, Exporte und Pakete
 bun run test             # Vitest auf Bun, auch mit echtem Chromium (ohne Portal)
 bun run build
@@ -20,7 +20,8 @@ bun run build
 `bun run check` fasst Typen, Lint, Tests und Build zusammen; knip läuft getrennt (lädt beim ersten Mal).
 
 Modulgrenzen (`scripts/modulgrenzen.ts`): Rezepte importieren nur `src/recipe/contract.ts` und Typen aus
-`playwright`; `src/recipe` kennt weder Server noch Oberfläche; die Oberfläche holt vom Server nur Typen.
+`playwright`; `scripts/recipe-size.ts` lässt Rezepte bis 800 Zeilen zu (die gemeinsamen Checks prüfen sie darum
+nicht auf 400); `src/recipe` kennt weder Server noch Oberfläche; die Oberfläche holt vom Server nur Typen.
 `scripts/solid2.ts` (aus Soll) meldet Formen aus Solid 1.x mit dem Ersatz aus `docs/solid-2.0/MIGRATION.md`.
 
 Die gemeinsamen Checks aus `firsttris/workflows` (`checks.json`: Dateien über 400 Zeilen, Importringe, jeder Text

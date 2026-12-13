@@ -160,6 +160,8 @@ request.
 ## Rules { #regeln }
 
 - No AI at runtime.
+- A recipe is one file, `recipe.ts`, that imports only the contract (and types from `playwright`): at most 800
+  lines, a function at most 80.
 - Selectors by role and text (`getByRole`, `getByLabel`) or internal JSON endpoints of the portal, no generated CSS
   classes. Better still without language: roles without a name, links and their `href`, `data-` attributes, the JSON
   calls behind the page; text only in the language of the country folder.

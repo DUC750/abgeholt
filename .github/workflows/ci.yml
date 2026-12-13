@@ -38,11 +38,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bunx biome ci --error-on-warnings .
-      # Rezepte nur mit dem Vertrag, Oberfläche nur mit Typen vom Server; keine Formen aus Solid 1.x
-      - run: bun scripts/modulgrenzen.ts && bun scripts/solid2.ts
+      # Rezepte nur mit dem Vertrag und höchstens 800 Zeilen, Oberfläche nur mit Typen vom Server; keine Formen aus
+      # Solid 1.x
+      - run: bun scripts/modulgrenzen.ts && bun scripts/recipe-size.ts && bun scripts/solid2.ts
       # Unbenutzte Dateien, Exporte und Pakete (knip.json)
       - run: bun run knip
-      # Gemeinsame Checks aus firsttris/workflows (checks.json): Dateien über 400 Zeilen, Importringe,
+      # Gemeinsame Checks aus firsttris/workflows (checks.json): Dateien über 400 Zeilen (Rezepte: oben), Importringe,
       # jeder Text übersetzt und benutzt, kein neues let
       - run: bun add --dev --no-save "github:firsttris/workflows#v1" && bunx checks
       - run: bun run build
