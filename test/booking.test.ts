@@ -297,14 +297,41 @@ describe("Rezept booking: Anmeldung nötig mitten im Abruf", () => {
   });
 
   it("meldet eine abgelaufene Anmeldung beim Herunterladen als Anmeldung nötig, sonst lädt der Abruf mit abgelaufener Sitzung weiter", async () => {
-    const { ctx, invoices, context } = await list({ expireAfter: 1 });
+    const { ctx, invoices, context, requests } = await list({ expireAfter: 1 });
     await recipe.download(ctx, invoices[0]!);
     const error = await failure(recipe.download(ctx, invoices[1]!));
     expect(error).toBeInstanceOf(LoginRequiredError);
     expect(error.message).not.toContain(SES);
     // Auch jeder weitere Download, ohne Booking noch einmal zu fragen
+    const asked = requests.length;
     expect(await failure(recipe.download(ctx, invoices[2]!))).toBeInstanceOf(LoginRequiredError);
+    expect(requests).toHaveLength(asked);
     await context.close();
+  });
+
+  it("meldet die Umleitung der Startseite auf die Anmeldung als Anmeldung nötig, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    await withShortWaits(async () => {
+      // Die Sitzung ist schon vor dem ersten Aufruf weg: Jede Seite leitet auf account.booking.com um
+      const { ctx, context } = await openFake({ expireAfter: 0 });
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      expect(error.message).toContain("sign in or confirm again");
+      await context.close();
+    });
+  });
+
+  it("meldet eine Umleitung der Rechnungsseite auf eine andere Seite ohne Anmeldung als gewöhnlichen Fehler, sonst hieße eine Wartungsseite „Anmeldung nötig“", async () => {
+    await withShortWaits(async () => {
+      const elsewhere = redirect("https://www.booking.com/maintenance.html").body;
+      const { ctx, context } = await openFake({ invoices: { "111": elsewhere } });
+      await context.route("https://www.booking.com/**", (route) =>
+        route.fulfill(html("<!doctype html><h1>We will be back soon</h1>")),
+      );
+      expect(await recipe.isLoggedIn(ctx)).toBe(true);
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).not.toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
   });
 
   it("meldet fehlendes Finanzrecht als gewöhnlichen Fehler, sonst hieße „kein Zugriff“ „Anmeldung nötig“", async () => {

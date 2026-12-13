@@ -185,6 +185,21 @@ describe("Rezept setapp: Sitzung läuft mitten im Abruf ab", () => {
     expect(downloaded).toBeInstanceOf(LoginRequiredError);
   });
 
+  it("meldet eine Sitzung, die mit 200 eine Seite statt JSON liefert, als gewöhnlichen Fehler, sonst hieße eine Wartungsseite „Anmeldung nötig“", async () => {
+    const request = {
+      get: async () => ({
+        ok: () => true,
+        status: () => 200,
+        json: async () => {
+          throw new SyntaxError("Unexpected token \x27<\x27");
+        },
+      }),
+    };
+    const ctx = { ...ctxWithSession(200, {}), context: { request } as unknown as BrowserContext };
+    const error = await failure(recipe.listInvoices(ctx, { since: SINCE }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+  });
+
   it("meldet einen Serverfehler der Sitzung als gewöhnlichen Fehler, sonst hieße ein Ausfall „Anmeldung nötig“", async () => {
     const error = await failure(recipe.listInvoices(ctxWithSession(500, {}), { since: SINCE }));
     expect(error).not.toBeInstanceOf(LoginRequiredError);
