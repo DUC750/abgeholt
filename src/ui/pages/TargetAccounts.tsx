@@ -114,7 +114,7 @@ const AccountsField = (props: {
   return (
     <fieldset class="flex flex-col gap-1">
       <legend class="mb-1 font-medium">{m.target_accounts_field()}</legend>
-      <LoadingArea>
+      <LoadingArea repeat>
         <div class="flex flex-col overflow-hidden rounded-lg border border-border">
           <TriCheckbox
             state={triState(props.selection)}
@@ -156,7 +156,7 @@ export const AccountsSummary = (props: { selection: Selection }) => {
   return (
     <div class="flex flex-col gap-1">
       <span class="font-medium">{m.target_accounts_field()}</span>
-      <LoadingArea>
+      <LoadingArea repeat>
         <p>
           {selectionNames(props.selection, accounts())}{" "}
           <a href="#accounts" class="text-muted-foreground underline underline-offset-4">

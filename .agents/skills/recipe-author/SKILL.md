@@ -40,6 +40,8 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
 - **Stabile IDs:** `id` ist die Rechnungsnummer oder eine andere Kennung, die sich nie ändert; Abgeholt lädt
   jede ID je Rezept nur einmal und gibt sie als `externalId` `<rezept>:<id>` an Haben (höchstens 100 Zeichen).
 - **Datum** als `JJJJ-MM-TT`, **Betrag** in ganzen Cent (`total`), Währung nur, wenn nicht EUR.
+- **Nach dem Erkunden den Ordner `.playwright-mcp/` löschen**, beim Neubau wie beim Reparieren: Der Playwright MCP
+  legt dort Mitschnitte mit echten Daten aus dem Portal ab.
 - **Fehlende Pflichtfelder und Gutschriften:** die Regeln stehen in `docs/rezepte-entwickeln.md`, „Rules“; vor dem
   Schreiben lesen.
 - `download` liefert PDF oder E-Rechnungs-XML; bietet das Portal XRechnung/ZUGFeRD an, die nehmen.
@@ -59,7 +61,6 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
    Woran erkennt man „angemeldet“? Das wird `isLoggedIn` (navigiert zur Rechnungsseite und prüft, ob
    das Portal auf den Login umleitet). Die Login-Seite ohne Sitzung in einem eigenen Headless-Chromium
    ansehen (`chromium.launch()`), nicht im Profil des Nutzers abmelden.
-   Nach dem Erkunden den Ordner `.playwright-mcp/` löschen: Darin liegen echte Daten aus dem Portal.
 4. **Rezept schreiben:** `recipes/de/<name>/recipe.ts` für ein deutsches Rezept (Schritt 5), sonst
    `recipes/global/<name>/recipe.ts`; `<name>` ist der Name des Portals (Kleinbuchstaben, Ziffern, `-`). Die `id`
    kommt aus dem Ordner (`src/recipe/recipe-path.ts`, siehe `recipes/README.md`): `recipes/de/beispiel/` →

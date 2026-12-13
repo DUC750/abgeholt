@@ -52,5 +52,4 @@ Prüfen, ob es geklappt hat, mit einem Blick per MCP auf die Rechnungsseite.
 
 ## Aufräumen
 
-Nach dem Erkunden den Ordner `.playwright-mcp/` löschen: Dort legt der Playwright MCP Mitschnitte mit echten Daten
-aus dem Portal ab.
+Was nach dem Erkunden zu löschen ist, steht im Skill `recipe-author` unter „Regeln“.

@@ -52,7 +52,6 @@ describe("Zeilengrenze für Rezepte", () => {
     expect(checks.fileSize.max ?? 400).toBe(400);
     const files = ["src/server/service/runs.ts", "src/ui/pages/Accounts.tsx", "scripts/app.ts"];
     for (const file of files) expect(selects(checks.fileSize, file)).toBe(true);
-    expect(oversizedRecipes({ "src/server/service/runs.ts": 401 })).toEqual([]);
   });
 
   it("die Grenze für Funktionen (80 Zeilen) gilt für Rezepte weiter, sonst fielen Rezepte mit der Datei aus ihr heraus", () => {

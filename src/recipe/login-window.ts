@@ -114,7 +114,7 @@ export async function interactiveLogin(options: {
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
- * `ctx.signal` für `isLoggedIn`: bricht bei „Abbrechen“ und am Ende der Frist ab. Eine Prüfung, die darauf achtet,
+ * `ctx.signal` für `isLoggedIn` (wann es abbricht: `signal` in contract.ts). Eine Prüfung, die darauf achtet,
  * hält das Fenster dann nicht bis zu ihrer Rückkehr auf. Ungültige Fristen werfen nicht, damit das Fenster wie vorher
  * endet: negativ oder NaN sofort mit „Zeit abgelaufen“ (die Schleife läuft nicht), Infinity gar nicht von selbst.
  */

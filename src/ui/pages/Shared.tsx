@@ -6,7 +6,7 @@ import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
-import { errorText } from "../errors.ts";
+import { errorText, ServerUnreachableError } from "../errors.ts";
 import { m } from "../paraglide/messages.js";
 
 /** Fehler einer Aktion; role=alert, damit Screenreader ihn sofort ansagen */
@@ -78,10 +78,27 @@ export const LoadingText = () => <p class="text-muted-foreground">{m.loading()}<
 
 /**
  * Ladebereich mit Fehlergrenze (#131): Scheitert das Laden, steht statt „Lädt …“ die Meldung des Fehlers, etwa
- * „nicht erreichbar“, und die übrige App läuft weiter
+ * „nicht erreichbar“, und die übrige App läuft weiter. „Nicht erreichbar“ steht je Dialog und Tab nur einmal: ein
+ * Bereich mit `repeat` blendet es aus, wenn ein anderer ohne `repeat` es schon sagt (components/styles.css)
  */
-export const LoadingArea = (props: { fallback?: JSX.Element; children: JSX.Element }) => (
-  <Errored fallback={(error) => <ErrorMessage text={errorText(error())} />}>
+export const LoadingArea = (props: {
+  fallback?: JSX.Element;
+  repeat?: boolean;
+  children: JSX.Element;
+}) => (
+  <Errored
+    fallback={(error) => {
+      const mark = () => {
+        if (!(error() instanceof ServerUnreachableError)) return undefined;
+        return props.repeat ? "repeat" : "first";
+      };
+      return (
+        <div data-unreachable={mark()}>
+          <ErrorMessage text={errorText(error())} />
+        </div>
+      );
+    }}
+  >
     <Loading fallback={props.fallback}>{props.children}</Loading>
   </Errored>
 );

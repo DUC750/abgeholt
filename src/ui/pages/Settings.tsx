@@ -139,7 +139,8 @@ export const Settings = () => {
             <ScheduleSettings />
           </SettingsSection>
           <SettingsSection title={m.mailbox_title()} text={m.mailbox_intro()}>
-            <LoadingArea fallback={<LoadingText />}>
+            {/* Der Zeitplan darüber sagt „nicht erreichbar“ schon */}
+            <LoadingArea repeat fallback={<LoadingText />}>
               <MailboxForm
                 saved={mail().data}
                 presets={mail().presets}

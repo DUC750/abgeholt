@@ -144,7 +144,7 @@ A recipe's context (`ctx`) offers:
 |---|---|
 | `step(name, fn)` | Named step; an error in it names recipe, version and step |
 | `log(text)` | Line in the fetch's log (without personal data) |
-| `signal` | `AbortSignal` when the fetch is canceled; in `isLoggedIn` in the login window when the window's time runs out or the caller of `interactiveLogin` cancels (closing the window does not abort it) |
+| `signal` | `AbortSignal`; when it aborts is described at `signal` in the contract (`src/recipe/contract.ts`) |
 | `secrets` | Secrets of the account (API recipes, for example `token`) |
 | `fetch` | API recipes only |
 | `page`, `context` | Browser recipes only: own tab and context with the account's session |

@@ -3,8 +3,8 @@
  * Meldung „nicht erreichbar“ statt dauerhaft „Lädt …“. Echte Oberfläche (im Test gebaut), echter Server, der mitten
  * im Test gestoppt wird, Chromium von Playwright.
  */
-import { type Browser, chromium } from "playwright";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
 import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
@@ -64,5 +64,40 @@ describe("Ladebereiche bei gestopptem Server (Oberfläche)", () => {
     await page.getByRole("heading", { level: 1, name: target }).waitFor();
     await uiPoll(() => page.locator("body").textContent()).toContain(UNREACHABLE);
     await uiPoll(() => page.getByText("Lädt …").count()).toBe(0);
+  });
+
+  const messages = (page: Page) => page.getByRole("alert").filter({ hasText: UNREACHABLE });
+
+  async function open(hash: string): Promise<Page> {
+    const context = await uiContext(browser, { locale: "de-DE" });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.port}/#${hash}`);
+    await page.waitForLoadState("networkidle");
+    return page;
+  }
+
+  it("Einstellungen › Abrufen: Zeitplan und Postfach sagen es zusammen nur einmal", async () => {
+    const page = await open("accounts");
+    server.stop(true);
+    const nav = page.getByRole("navigation", { name: "Bereiche" });
+    await nav.getByRole("button", { name: "Einstellungen" }).click();
+    await messages(page).first().waitFor();
+    await uiPoll(() => page.getByText("Lädt …").count()).toBe(0);
+    await uiPoll(() => messages(page).count()).toBe(1);
+  });
+
+  it("Dialog E-Mail-Ziel: die Meldung steht einmal, oben im Bild", async () => {
+    const page = await open("forwarding");
+    await page.getByRole("button", { name: "Ziel hinzufügen" }).click();
+    const email = page.getByRole("dialog").getByRole("button", { name: /^E-Mail/ });
+    await email.waitFor();
+    server.stop(true);
+    await email.click();
+    const dialog = page.getByRole("dialog");
+    await messages(page).first().waitFor();
+    await uiPoll(() => dialog.getByText("Lädt …").count()).toBe(0);
+    await uiPoll(() => messages(page).count()).toBe(1);
+    const box = await messages(page).boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(page.viewportSize()?.height ?? 0);
   });
 });

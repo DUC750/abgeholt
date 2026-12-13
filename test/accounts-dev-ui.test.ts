@@ -7,7 +7,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { createServer, loadConfigFromFile, type Plugin, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir, uiContext } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 
 describe("Seite „Konten“ im Entwicklungsmodus (Oberfläche)", () => {
   let app: Awaited<ReturnType<typeof createApp>>;
@@ -74,7 +74,9 @@ describe("Seite „Konten“ im Entwicklungsmodus (Oberfläche)", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Konto anlegen" }).click();
     const dialog = page.getByRole("dialog", { name: "Konto anlegen" });
     await dialog.waitFor();
-    expect(await dialog.textContent()).toContain("Cloudflare");
+    // Der Wert der Auswahl, nicht der Text des Dialogs: der enthält jedes Rezept als Option
+    const select = dialog.getByLabel("Rezept", { exact: true });
+    await uiPoll(() => select.inputValue()).toBe("cloudflare");
     expect(errors).toEqual([]);
   });
 });
