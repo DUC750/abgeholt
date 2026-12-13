@@ -57,7 +57,10 @@ export interface BaseContext {
   log(message: string): void;
   /** Geheimnisse des Kontos (API-Token …), nie im Protokoll. */
   secrets: Readonly<Record<string, string>>;
-  /** Bricht ab, wenn der Abruf abgebrochen wird. */
+  /**
+   * Bricht ab, wenn der Abruf abgebrochen wird. Im Login-Fenster (`isLoggedIn`): wenn die Frist des Fensters abläuft
+   * oder der Aufrufer von `interactiveLogin` abbricht; das Schließen des Fensters bricht es nicht ab.
+   */
   signal: AbortSignal;
   /** Ist am Konto ein TOTP-Geheimnis hinterlegt? */
   hasTotp: boolean;
@@ -134,7 +137,8 @@ export interface BrowserRecipe extends RecipeMeta {
   kind: "browser";
   /**
    * Ist die Sitzung angemeldet? Die App fragt das vor jedem Abruf und, während das Login-Fenster
-   * offen ist, nach jedem Seitenwechsel. Darf navigieren.
+   * offen ist, nach jedem Seitenwechsel. Darf navigieren. Im Login-Fenster bricht `ctx.signal` ab, sobald die Frist
+   * des Fensters abläuft oder der Aufrufer von `interactiveLogin` abbricht, nicht beim Schließen des Fensters.
    */
   isLoggedIn(ctx: BrowserContextForRecipe): Promise<boolean>;
   /** Login-Seite des Portals; das Login-Fenster öffnet sie. */
