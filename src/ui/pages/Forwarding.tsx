@@ -1,5 +1,5 @@
 import { Pencil, Plus, RefreshCw } from "lucide";
-import { createMemo, createSignal, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import {
   type Account,
   api,
@@ -26,6 +26,7 @@ import {
   DeliveryBadge,
   Empty,
   ErrorMessage,
+  LoadingArea,
   LoadingText,
   PageHeader,
   Panel,
@@ -105,7 +106,7 @@ export const Forwarding = () => {
       />
       <ErrorMessage text={action.error()} />
       <StatusMessage text={notice()} />
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <Section title={m.targets_title()}>
           <Show when={webhooks().data.length > 0} fallback={<Empty>{m.webhooks_empty()}</Empty>}>
             <Panel>
@@ -185,7 +186,7 @@ export const Forwarding = () => {
             />
           )}
         </Show>
-      </Loading>
+      </LoadingArea>
     </>
   );
 };

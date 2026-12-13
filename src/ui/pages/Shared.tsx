@@ -1,7 +1,7 @@
 /** Kleine Bausteine, die mehrere Seiten teilen. */
 import type { JSX } from "@solidjs/web";
 import { Copy } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Errored, Loading, Show } from "solid-js";
 import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
@@ -75,6 +75,16 @@ export const Panel = (props: {
 );
 
 export const LoadingText = () => <p class="text-muted-foreground">{m.loading()}</p>;
+
+/**
+ * Ladebereich mit Fehlergrenze (#131): Scheitert das Laden, steht statt „Lädt …“ die Meldung des Fehlers, etwa
+ * „nicht erreichbar“, und die übrige App läuft weiter
+ */
+export const LoadingArea = (props: { fallback?: JSX.Element; children: JSX.Element }) => (
+  <Errored fallback={(error) => <ErrorMessage text={errorText(error())} />}>
+    <Loading fallback={props.fallback}>{props.children}</Loading>
+  </Errored>
+);
 
 const runStatus = {
   running: { tone: "warning", text: m.status_running },

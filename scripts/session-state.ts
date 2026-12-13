@@ -22,7 +22,9 @@ const hostOf = (url: string) => {
  * localStorage eines Tabs nicht lesen (Sandbox, Navigation mitten im Lesen), wird nur dieser Tab übersprungen. Leerer localStorage
  * bleibt weg (wie bei Playwright).
  */
-export async function sessionForDomain(context: BrowserContext, domain: string) {
+export async function sessionForDomain(context: BrowserContext, requested: string) {
+  // Cookie-Domains und Hosts aus Adressen sind klein geschrieben (RFC 4343: Namen ohne Unterschied)
+  const domain = requested.toLowerCase();
   const cookies = (await context.cookies()).filter((c) => inDomain(c.domain, domain));
   const origins = new Map<string, { name: string; value: string }[]>();
   for (const page of context.pages()) {

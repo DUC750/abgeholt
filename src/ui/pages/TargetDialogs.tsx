@@ -4,7 +4,7 @@
  * dem Speichern die fertige Adresse, an die Rechnungen und Token gehen.
  */
 import { Mail, Send, Webhook } from "lucide";
-import { createMemo, createSignal, For, Loading } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
 import { api } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
@@ -19,7 +19,7 @@ import {
   targetFromTemplate,
   templateUrl,
 } from "../target-template.ts";
-import { createAction, ErrorMessage, LoadingText } from "./Shared.tsx";
+import { createAction, ErrorMessage, LoadingArea, LoadingText } from "./Shared.tsx";
 import { createAccountsField } from "./TargetAccounts.tsx";
 
 export type TargetChoice =
@@ -65,7 +65,7 @@ export const AddTargetDialog = (props: {
         </Button>
       }
     >
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <ul
           class="divide-y divide-border overflow-hidden rounded-lg border border-border"
           aria-label={m.target_add()}
@@ -93,7 +93,7 @@ export const AddTargetDialog = (props: {
             onChoose={() => props.onChoose({ kind: "email" })}
           />
         </ul>
-      </Loading>
+      </LoadingArea>
     </Dialog>
   );
 };

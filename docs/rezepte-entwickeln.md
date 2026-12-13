@@ -176,6 +176,12 @@ request.
   zone. A country Abgeholt doesn't know yet gets the defaults of the browser; add it to the table in
   `src/recipe/recipe-path.ts`. Your own recipes follow the same rule by their ID.
 - No personal data in the repo: no customer numbers, invoice numbers, names or recordings.
+- Missing required fields are an error, not “0 invoices”: the step fails if the portal's answer lacks the list, if an
+  entry has no readable date, or if an entry in the fetch period lacks its `id` or an amount the list otherwise shows.
+  Entries dated before `since` may be skipped, and an explicitly empty list may stay empty. Add a test, and check that
+  it fails without the check.
+- Credit notes are always negative (`-Math.abs(total)`, however the portal delivers the sign). The pull request says
+  whether this was checked on a real account or only on made-up data.
 - Read only: never order, cancel or confirm anything.
 - The recipe doesn't solve captchas; that's what the login window is for.
 - Only trust endpoints from an API doc once a real fetch confirms them. At Cloudflare, for example, the documented

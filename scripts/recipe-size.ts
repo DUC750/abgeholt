@@ -19,7 +19,7 @@ export function countLines(code: string): number {
 /** Rezeptdateien über der Grenze; andere Dateien prüft die gemeinsame Prüfung */
 export function oversizedRecipes(lines: Record<string, number>): { file: string; lines: number }[] {
   return Object.entries(lines)
-    .filter(([file, count]) => file.startsWith("recipes/") && count > RECIPE_MAX_LINES)
+    .filter(([, count]) => count > RECIPE_MAX_LINES)
     .map(([file, count]) => ({ file, lines: count }));
 }
 

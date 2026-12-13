@@ -2,14 +2,14 @@
  * Ziel „E-Mail“ der Weitergabe: eine Mail je Rechnung an eine Adresse, die Datei als Anhang. Das Ziel hält nur
  * Empfänger, Betreff, Text und einen abweichenden Absender; der Zugang zum Senden steht in den Einstellungen.
  */
-import { createMemo, createSignal, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { api, type EmailTarget } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { Input } from "../components/input.tsx";
 import { Textarea } from "../components/textarea.tsx";
 import { m } from "../paraglide/messages.js";
-import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
+import { ConfirmDialog, createAction, ErrorMessage, LoadingArea } from "./Shared.tsx";
 import { AccountsSummary, createAccountsField } from "./TargetAccounts.tsx";
 import { EnabledField, PlaceholderList } from "./WebhookDialogs.tsx";
 
@@ -17,7 +17,7 @@ import { EnabledField, PlaceholderList } from "./WebhookDialogs.tsx";
 const SmtpMissing = () => {
   const smtp = createMemo(() => api.smtpSettings());
   return (
-    <Loading>
+    <LoadingArea>
       <Show when={!smtp()}>
         <p class="rounded-md bg-warning-surface px-3 py-2">
           {m.email_smtp_missing()}{" "}
@@ -26,7 +26,7 @@ const SmtpMissing = () => {
           </a>
         </p>
       </Show>
-    </Loading>
+    </LoadingArea>
   );
 };
 

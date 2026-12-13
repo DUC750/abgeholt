@@ -4,7 +4,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  Loading,
   onSettled,
   refresh,
   Show,
@@ -23,6 +22,7 @@ import {
   createAction,
   Empty,
   ErrorMessage,
+  LoadingArea,
   LoadingText,
   PageHeader,
   StatusMessage,
@@ -39,11 +39,15 @@ export const Accounts = () => {
     refresh(accounts);
     void refreshOverview();
   });
-  const pending = takePendingRecipe();
   const [form, setForm] = createSignal<{
     account: Account | null;
     recipeId?: string;
-  } | null>(pending ? { account: null, recipeId: pending } : null);
+  } | null>(null);
+  // Erst nach dem Aufbau: Das Abholen schreibt ein Signal, im Komponentenrumpf wirft das (Entwicklungsmodus)
+  onSettled(() => {
+    const recipeId = takePendingRecipe();
+    if (recipeId) setForm({ account: null, recipeId });
+  });
   const [details, setDetails] = createSignal<Account | null>(null);
   const [postponed, setPostponed] = createSignal<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = createSignal<string | null>(null);
@@ -106,7 +110,7 @@ export const Accounts = () => {
       />
       <ErrorMessage text={stepAction.error() ?? allAction.error()} />
       <StatusMessage text={notice()} />
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <SelectionError selection={selection} />
         <Show when={accounts().length > 0} fallback={<Empty>{m.accounts_empty()}</Empty>}>
           <Show when={targets().length > 0}>
@@ -148,7 +152,7 @@ export const Accounts = () => {
             />
           )}
         </Show>
-      </Loading>
+      </LoadingArea>
       <Show when={details()}>
         {(account) => <RunLog account={account()} onClose={() => setDetails(null)} />}
       </Show>

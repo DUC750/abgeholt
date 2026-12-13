@@ -1,5 +1,5 @@
 /** Ergebnis, Protokoll, Anmeldung und Code-Abfrage eines Kontos. */
-import { createMemo, For, Loading, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { type Account, api, formatDate, formatDateTime, type Run } from "../api.ts";
 import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
@@ -7,7 +7,14 @@ import { Dialog } from "../components/dialog.tsx";
 import { Input } from "../components/input.tsx";
 import { storedErrorText } from "../errors.ts";
 import { m } from "../paraglide/messages.js";
-import { createAction, Empty, ErrorMessage, LoadingText, RunBadge } from "./Shared.tsx";
+import {
+  createAction,
+  Empty,
+  ErrorMessage,
+  LoadingArea,
+  LoadingText,
+  RunBadge,
+} from "./Shared.tsx";
 
 /** Ergebnis eines Abrufs in einem Satz; ein Fehler nennt den Schritt */
 export const RunSummary = (props: { run: Run }) => (
@@ -82,13 +89,13 @@ export const RunLog = (props: { account: Account; onClose: () => void }) => {
         </Button>
       }
     >
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <Show when={runs().length > 0} fallback={<Empty>{m.fetches_empty()}</Empty>}>
           <ol class="flex flex-col divide-y divide-border">
             <For each={runs()}>{(run) => <RunEntry run={run} />}</For>
           </ol>
         </Show>
-      </Loading>
+      </LoadingArea>
     </Dialog>
   );
 };

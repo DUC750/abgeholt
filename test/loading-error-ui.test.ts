@@ -1,0 +1,68 @@
+/**
+ * #131: Ladebereiche haben eine Fehlergrenze. Ist der Server gestoppt und wechselt man die Seite, steht dort die
+ * Meldung „nicht erreichbar“ statt dauerhaft „Lädt …“. Echte Oberfläche (im Test gebaut), echter Server, der mitten
+ * im Test gestoppt wird, Chromium von Playwright.
+ */
+import { type Browser, chromium } from "playwright";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
+import { createApp } from "../src/server/app.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
+import { buildUi } from "./ui-build.ts";
+
+const UNREACHABLE = "Abgeholt ist nicht erreichbar. Läuft das Programm noch?";
+
+describe("Ladebereiche bei gestopptem Server (Oberfläche)", () => {
+  let uiDir: string;
+  let removeUi: () => Promise<void>;
+  let app: Awaited<ReturnType<typeof createApp>>;
+  let server: ReturnType<typeof Bun.serve>;
+  let browser: Browser;
+  let cleanup: () => Promise<void>;
+
+  beforeAll(async () => {
+    const t = await testDir("loading-error-dist");
+    removeUi = t.cleanup;
+    uiDir = `${t.dir}/dist`;
+    await buildUi(uiDir);
+  });
+
+  afterAll(async () => {
+    await removeUi();
+  });
+
+  beforeEach(async () => {
+    const t = await testDir("loading-error");
+    cleanup = t.cleanup;
+    app = await createApp({ dataDir: t.dir, recipesDir: "recipes", uiDir, deliveryIntervalMs: 0 });
+    server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
+    browser = await chromium.launch();
+  });
+
+  afterEach(async () => {
+    await browser.close();
+    server.stop(true);
+    await app.close();
+    await cleanup();
+  });
+
+  it.each([
+    ["Rechnungen", "Konten"],
+    ["Weitergabe", "Konten"],
+    ["Rezepte", "Konten"],
+    ["Einstellungen", "Konten"],
+    ["Konten", "Rechnungen"],
+  ])("Wechsel zu %s zeigt „nicht erreichbar“ statt „Lädt …“", async (target, start) => {
+    const context = await uiContext(browser, { locale: "de-DE" });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.port}/`);
+    const nav = page.getByRole("navigation", { name: "Bereiche" });
+    await nav.getByRole("button", { name: start }).click();
+    await page.getByRole("heading", { level: 1, name: start }).waitFor();
+    await page.waitForLoadState("networkidle");
+    server.stop(true);
+    await nav.getByRole("button", { name: target }).click();
+    await page.getByRole("heading", { level: 1, name: target }).waitFor();
+    await uiPoll(() => page.locator("body").textContent()).toContain(UNREACHABLE);
+    await uiPoll(() => page.getByText("Lädt …").count()).toBe(0);
+  });
+});

@@ -64,3 +64,41 @@ it("übernimmt Cookies und localStorage der Domain, nichts von anderen", async (
     await profileDir.cleanup();
   }
 });
+
+it("ohne Cookies und localStorage der Domain: nichts gesendet, Ende mit Fehler (#131)", async () => {
+  const cdpPort = 20000 + Math.floor(Math.random() * 20000);
+  const profileDir = await testDir("session-from-profile-leer");
+  const profile = await chromium.launchPersistentContext(profileDir.dir, {
+    args: [`--remote-debugging-port=${cdpPort}`],
+  });
+  // „Abgeholt“: zählt, was ankommt; ein PUT mit leerer Sitzung würde die des Kontos leeren
+  const requests: string[] = [];
+  const abgeholt = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    res.writeHead(204);
+    res.end();
+  });
+  await new Promise<void>((done) => abgeholt.listen(0, "127.0.0.1", done));
+  try {
+    const base = `http://127.0.0.1:${(abgeholt.address() as AddressInfo).port}`;
+    const run = Bun.spawn(
+      [
+        "bun",
+        "scripts/session-from-profile.ts",
+        "konto-1",
+        "leer.test",
+        `http://127.0.0.1:${cdpPort}`,
+        base,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [code, errors] = await Promise.all([run.exited, new Response(run.stderr).text()]);
+    expect(requests).toEqual([]);
+    expect(code).toBe(1);
+    expect(errors).toContain("leer.test");
+  } finally {
+    abgeholt.close();
+    await profile.close();
+    await profileDir.cleanup();
+  }
+});

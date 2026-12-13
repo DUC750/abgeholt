@@ -1,5 +1,5 @@
 import { Download, Search } from "lucide";
-import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import {
   api,
   downloadInvoice,
@@ -21,7 +21,7 @@ import { Select } from "../components/select.tsx";
 import { Table, Tbody, Td, Th, Thead, Tr } from "../components/table.tsx";
 import { goTo } from "../navigation.ts";
 import { m } from "../paraglide/messages.js";
-import { Empty, LoadingText, PageHeader } from "./Shared.tsx";
+import { Empty, LoadingArea, LoadingText, PageHeader } from "./Shared.tsx";
 
 /** So viele Zeilen auf einmal; „Mehr anzeigen“ holt die nächsten */
 const PAGE_SIZE = 100;
@@ -68,7 +68,7 @@ export const Invoices = () => {
   return (
     <>
       <PageHeader title={m.invoices_title()} description={m.invoices_intro()} />
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <Show
           when={invoices().data.length > 0}
           fallback={
@@ -166,7 +166,7 @@ export const Invoices = () => {
             </Show>
           </div>
         </Show>
-      </Loading>
+      </LoadingArea>
       <Show when={selected()}>
         {(invoice) => <Preview invoice={invoice()} onClose={() => setSelected(null)} />}
       </Show>

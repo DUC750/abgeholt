@@ -1,5 +1,5 @@
 import { Code, Globe, MapPin, Plug, Plus, Search, Sparkles, Trash2, Wrench } from "lucide";
-import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { recipePathFromId } from "../../recipe/recipe-path.ts";
 import { api, type Recipe } from "../api.ts";
 import { countryName, hue, matches, shortDescription } from "../catalog.ts";
@@ -13,7 +13,14 @@ import { m } from "../paraglide/messages.js";
 import { getLocale } from "../paraglide/runtime.js";
 import { CreateRecipe } from "./CreateRecipe.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { ConfirmDialog, createAction, ErrorMessage, LoadingText, PageHeader } from "./Shared.tsx";
+import {
+  ConfirmDialog,
+  createAction,
+  ErrorMessage,
+  LoadingArea,
+  LoadingText,
+  PageHeader,
+} from "./Shared.tsx";
 import { Submission } from "./Submission.tsx";
 
 type Filter = "all" | "used" | "own" | "browser" | "api";
@@ -93,9 +100,12 @@ export const Recipes = () => {
             class="h-9 w-full min-w-0 rounded-md border border-control-border bg-background ps-9 pe-3 outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-foreground max-md:h-11"
           />
         </label>
-        <Loading fallback={<CountrySelect countries={[]} onChange={setCountry} />}>
-          <CountrySelect countries={countries()} onChange={setCountry} />
-        </Loading>
+        {/* Die Meldung steht einmal, bei den Karten; hier bleibt die leere Auswahl */}
+        <Errored fallback={<CountrySelect countries={[]} onChange={setCountry} />}>
+          <Loading fallback={<CountrySelect countries={[]} onChange={setCountry} />}>
+            <CountrySelect countries={countries()} onChange={setCountry} />
+          </Loading>
+        </Errored>
         <fieldset
           aria-label={m.catalog_filter()}
           class="grid grid-cols-5 gap-0.5 rounded-md border border-border bg-background p-0.5"
@@ -119,7 +129,7 @@ export const Recipes = () => {
           </For>
         </fieldset>
       </div>
-      <Loading fallback={<LoadingText />}>
+      <LoadingArea fallback={<LoadingText />}>
         <For each={recipes().errors}>
           {(e) => <ErrorMessage text={m.recipe_not_loaded({ id: e.id, message: e.message })} />}
         </For>
@@ -154,7 +164,7 @@ export const Recipes = () => {
             </button>
           </li>
         </ul>
-      </Loading>
+      </LoadingArea>
       <Show when={openRecipe()}>
         {(r) => (
           <Details

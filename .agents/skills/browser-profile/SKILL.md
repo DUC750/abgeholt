@@ -49,3 +49,8 @@ Fenster des Profils schließen, neu starten.
 
 Nach dem Start den Nutzer bitten, sich im Fenster „Abgeholt-Browser“ beim Portal anzumelden (2FA inklusive).
 Prüfen, ob es geklappt hat, mit einem Blick per MCP auf die Rechnungsseite.
+
+## Aufräumen
+
+Nach dem Erkunden den Ordner `.playwright-mcp/` löschen: Dort legt der Playwright MCP Mitschnitte mit echten Daten
+aus dem Portal ab.
