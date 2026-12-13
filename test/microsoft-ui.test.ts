@@ -7,13 +7,15 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import en from "../messages/en.json" with { type: "json" };
 import { createApp } from "../src/server/app.ts";
-import { testDir, uiContext } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
 const STATUS_PATH = "/api/v1/settings/mail/microsoft";
 
 type Reply = Record<string, unknown>;
+
+const HINT = en.mailbox_reconnect_hint.replace("{button}", en.microsoft_reconnect);
 
 /** Nachgebauter Endpunkt von Microsoft: Gerätecode, dann die Antworten auf token der Reihe nach */
 function fakeMicrosoft(tokenReplies: Reply[]) {
@@ -243,7 +245,7 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
     const form = page.locator("form").filter({ has: page.getByLabel("Provider") });
     const save = form.getByRole("button", { name: en.save });
     await save.scrollIntoViewIfNeeded();
-    const hint = form.getByText(en.mailbox_reconnect_hint);
+    const hint = form.getByText(HINT);
     const box = await hint.boundingBox();
     const buttons = await save.boundingBox();
     if (!(box && buttons)) throw new Error("Maße fehlen");
@@ -251,5 +253,45 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(buttons.y);
     expect(buttons.y - (box.y + box.height)).toBeLessThan(40);
+  });
+
+  /** Verbunden mit einem Token, das sofort abläuft; die Erneuerung beim Test beantwortet Microsoft mit `refusal` */
+  async function failTest(refusal: Reply) {
+    const replies: Reply[] = [
+      { token_type: "Bearer", expires_in: 0, access_token: "at-1", refresh_token: "rt-1" },
+    ];
+    const { page } = await open(replies);
+    await connect(page);
+    await page
+      .getByText(en.microsoft_connected.replace("{user}", "ich@firma.test"))
+      .first()
+      .waitFor();
+    replies.push(refusal);
+    const form = page.locator("form").filter({ has: page.getByLabel("Provider") });
+    await form.getByRole("button", { name: en.mailbox_test }).click();
+    return { page, form };
+  }
+
+  it("Testfehler mit Microsoft, dann IMAP-Anbieter gewählt: der Fehler ist weg (#131)", async () => {
+    // „microsoft_refused“, nicht „Erneut verbinden“: der Fehler steht im roten Kasten des Formulars
+    const { page, form } = await failTest({
+      error: "temporarily_unavailable",
+      error_codes: [90033],
+    });
+    await form.getByRole("alert").waitFor();
+    await page.getByLabel("Provider").selectOption("gmail");
+    await uiPoll(() => page.getByLabel("IMAP server").count()).toBe(1);
+    await uiPoll(() => form.getByRole("alert").count()).toBe(0);
+  });
+
+  it("„Erneut verbinden“ läuft: der Hinweis verweist nicht mehr auf den ausgeblendeten Knopf (#131)", async () => {
+    const { page, form } = await failTest({ error: "invalid_grant", error_codes: [70000] });
+    await form.getByText(HINT).waitFor();
+    await form.getByRole("button", { name: en.microsoft_reconnect }).click();
+    await page.getByText("ABCD-1234").waitFor();
+    await uiPoll(() => form.getByText(HINT).count()).toBe(0);
+    // Abgebrochen ist der Knopf wieder da, und mit ihm der Hinweis
+    await form.getByRole("button", { name: en.cancel }).click();
+    await form.getByText(HINT).waitFor();
   });
 });

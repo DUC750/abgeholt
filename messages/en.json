@@ -212,7 +212,7 @@
   "connect": "Connect",
   "mailbox_testing": "Testing …",
   "mailbox_remove_question": "Abgeholt forgets server, user and password. It then asks for e-mailed codes in a dialog again.",
-  "mailbox_reconnect_hint": "The connection to Microsoft is no longer valid. Use “Reconnect” further up.",
+  "mailbox_reconnect_hint": "The connection to Microsoft is no longer valid. Use “{button}” further up.",
   "remove": "Remove",
   "step_for": "{step}: {name}",
   "demo_hint": "Demo with made-up data: fetching, sign-in and forwarding are only simulated; reloading resets everything.",

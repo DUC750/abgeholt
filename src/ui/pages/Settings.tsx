@@ -223,6 +223,7 @@ const MailboxLogin = (props: {
   saved: MailSettings | null;
   builtInClientId: boolean;
   askStatus: AskStatus;
+  onPending: (pending: boolean) => void;
   onConnected: (user: string) => void;
 }) => (
   <Show when={props.microsoft} fallback={<MailboxCredentials saved={props.saved} />}>
@@ -230,6 +231,7 @@ const MailboxLogin = (props: {
       saved={props.saved?.microsoft ? props.saved : null}
       builtInClientId={props.builtInClientId}
       askStatus={props.askStatus}
+      onPending={props.onPending}
       onConnected={props.onConnected}
     />
   </Show>
@@ -275,12 +277,14 @@ const MailboxForm = (props: {
   const { host, changeHost, microsoft, askStatus } = createMailboxHost(
     props.saved?.host ?? "",
     () => props.presets.microsoft?.host.toLowerCase(),
-    // Der Fehler des letzten Tests gilt für die andere Art der Anmeldung
-    () => test.setError(null),
+    // Das Ergebnis des letzten Tests gilt für die andere Art der Anmeldung
+    () => test.discard(),
   );
   const [port, setPort] = createSignal(String(props.saved?.port ?? 993));
   const [notice, setNotice] = createSignal<string | null>(null);
   const save = createAction();
+  // Solange „Erneut verbinden“ auf Microsoft wartet, ist der Knopf weg
+  const [confirming, setConfirming] = createSignal(false);
   // Bei Microsoft zeigt das Neuladen nach einem Fehler, ob die Verbindung nicht mehr gilt („erneut verbinden“)
   const test = createMailboxTest(setNotice, () => props.saved?.microsoft && props.onChanged());
 
@@ -315,6 +319,7 @@ const MailboxForm = (props: {
         saved={props.saved}
         builtInClientId={props.builtInClientId}
         askStatus={askStatus}
+        onPending={setConfirming}
         onConnected={(user) => {
           // Der Fehler des letzten Tests gilt für die alte Verbindung
           test.setError(null);
@@ -332,7 +337,7 @@ const MailboxForm = (props: {
         }
       />
       <StatusMessage text={notice()} />
-      <Show when={microsoft() && props.saved?.microsoft?.needsReconnect}>
+      <Show when={microsoft() && props.saved?.microsoft?.needsReconnect && !confirming()}>
         <ReconnectHint />
       </Show>
       {/* Bei Microsoft gibt es erst nach dem Verbinden etwas zu speichern oder zu testen */}

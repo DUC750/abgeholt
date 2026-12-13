@@ -7,7 +7,7 @@
 
 import type { JSX } from "@solidjs/web";
 import { Copy } from "lucide";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { api, type MailSettings, type MicrosoftStatus } from "../api.ts";
 import { Badge } from "../components/badge.tsx";
 import { Button, buttonClasses } from "../components/button.tsx";
@@ -55,7 +55,9 @@ const ConnectionState = (props: { saved: MailSettings; reconnect: JSX.Element })
 
 /** Bei den Knöpfen des Postfachs, weil der Alarm oben am Handy außer Sicht ist (#131) */
 export const ReconnectHint = () => (
-  <p class="rounded-md bg-warning-surface px-3 py-2">{m.mailbox_reconnect_hint()}</p>
+  <p class="rounded-md bg-warning-surface px-3 py-2">
+    {m.mailbox_reconnect_hint({ button: m.microsoft_reconnect() })}
+  </p>
 );
 
 /** Eigene App bei Microsoft; offen, wenn Abgeholt keine Client-ID mitbringt oder eine eigene gespeichert ist */
@@ -299,6 +301,8 @@ export const MicrosoftConnect = (props: {
   saved: MailSettings | null;
   builtInClientId: boolean;
   askStatus: AskStatus;
+  /** Ob gerade auf die Bestätigung bei Microsoft gewartet wird (der Knopf zum Verbinden ist dann weg) */
+  onPending: (pending: boolean) => void;
   onConnected: (user: string) => void;
 }) => {
   const [pending, setPending] = createSignal<Pending | null>(null);
@@ -306,6 +310,13 @@ export const MicrosoftConnect = (props: {
   const start = createAction();
   const connected = () => Boolean(props.saved?.microsoft);
 
+  createEffect(
+    () => Boolean(pending()),
+    (waiting) => {
+      // Ohne Klammern wäre der Rückgabewert für Solid die Aufräumfunktion des Effekts
+      props.onPending(waiting);
+    },
+  );
   resumeStatus(props.askStatus, pending, setPending);
   watchStatus(props.askStatus, pending, (next) => {
     setPending(null);

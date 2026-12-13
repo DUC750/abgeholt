@@ -4,9 +4,9 @@
  * selbst baut, echter Server, Chromium von Playwright. Eigene Server erfunden (.test).
  */
 import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir, uiContext, uiPoll } from "./helpers.ts";
+import { settle, testDir, trackRequests, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 describe("„Anderer Server“ in den Einstellungen (Oberfläche)", () => {
@@ -145,6 +145,63 @@ describe("„Anderer Server“ in den Einstellungen (Oberfläche)", () => {
       // Microsoft ist gewählt: Server und Port sind weg
       await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
       await uiPoll(() => form.getByRole("alert").count()).toBe(0);
+    });
+  }
+
+  const saveMailbox = () =>
+    app.service.saveMailSettings({
+      host: "imap.eigen.test",
+      port: 993,
+      user: "ich@beispiel.test",
+      password: "Pw-postfach-7q2m",
+    });
+  const mailboxForm = (page: Page) => page.locator("form").filter({ has: provider(page) });
+  const testButton = (page: Page) =>
+    mailboxForm(page).getByRole("button", { name: "Verbindung testen" });
+  const OK = "Verbunden: 3 Mails im Ordner.";
+
+  it("Postfach: die Meldung eines gelungenen Tests verschwindet beim Wechsel zu Microsoft (#131)", async () => {
+    await saveMailbox();
+    const page = await open("fetching");
+    await page.route("**/api/v1/settings/mail/test", (route) =>
+      route.fulfill({ json: { messages: 3 } }),
+    );
+    await testButton(page).click();
+    await mailboxForm(page).getByText(OK).waitFor();
+    await provider(page).selectOption("microsoft");
+    await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
+    await uiPoll(() => mailboxForm(page).getByText(OK).count()).toBe(0);
+  });
+
+  // Ein Server, der erst nach dem Zeitlimit antwortet: die Anfrage wird bis nach dem Wechsel festgehalten
+  for (const [outcome, answer] of [
+    ["Fehler", { status: 400, json: { error: { message: "Server antwortet nicht" } } }],
+    ["Erfolg", { status: 200, json: { messages: 3 } }],
+  ] as const) {
+    it(`Postfach: ${outcome} des IMAP-Tests, der erst nach dem Wechsel zu Microsoft kommt, erscheint nicht (#131)`, async () => {
+      await saveMailbox();
+      const page = await open("fetching");
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      let arrived = () => {};
+      const reached = new Promise<void>((r) => (arrived = r));
+      await page.route("**/api/v1/settings/mail/test", async (route) => {
+        arrived();
+        await held;
+        await route.fulfill(answer);
+      });
+      const requests = trackRequests(page, "/settings/mail/test", "POST");
+      await testButton(page).click();
+      await reached;
+      await provider(page).selectOption("microsoft");
+      await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
+      const answered = page.waitForResponse((r) => r.url().endsWith("/settings/mail/test"));
+      release();
+      await answered;
+      await uiPoll(() => requests.idle()).toBe(true);
+      await settle(page);
+      expect(await mailboxForm(page).getByRole("alert").count()).toBe(0);
+      expect(await mailboxForm(page).getByText(OK).count()).toBe(0);
     });
   }
 });

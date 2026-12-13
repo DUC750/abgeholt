@@ -40,22 +40,40 @@ export function createMailboxHost(
   return { host, changeHost, microsoft, askStatus };
 }
 
-/** „Verbindung testen“ mit dem Code des letzten Fehlers; `onFailed` lädt bei Microsoft neu */
+/**
+ * „Verbindung testen“ mit dem Code des letzten Fehlers; `onFailed` lädt bei Microsoft neu. `discard` beim Wechsel
+ * zwischen IMAP und Microsoft: Das Ergebnis gilt für die andere Anmeldung, auch eines, das erst danach kommt (#131).
+ */
 export function createMailboxTest(setNotice: (text: string | null) => void, onFailed: () => void) {
   const action = createAction();
   // „microsoft_reconnect“ sagt der Alarm des Postfachs schon (#85)
   const [code, setCode] = createSignal<string | undefined>();
+  const [discarded, setDiscarded] = createSignal(0);
   const start = async () => {
     setNotice(null);
     setCode(undefined);
+    const before = discarded();
     const ok = await action.run(async () => {
-      const { messages } = await api.testMail().catch((caught: unknown) => {
+      try {
+        const { messages } = await api.testMail();
+        if (discarded() === before) setNotice(m.mailbox_ok({ count: messages }));
+      } catch (caught) {
+        if (discarded() !== before) {
+          // Die Meldung zählt nicht mehr; ob die Verbindung noch gilt, wird trotzdem neu geladen
+          onFailed();
+          return;
+        }
         setCode((caught as { messageCode?: string }).messageCode);
         throw caught;
-      });
-      setNotice(m.mailbox_ok({ count: messages }));
+      }
     });
     if (!ok) onFailed();
   };
-  return { ...action, code, start };
+  const discard = () => {
+    setDiscarded((n) => n + 1);
+    setCode(undefined);
+    action.setError(null);
+    setNotice(null);
+  };
+  return { ...action, code, start, discard };
 }
