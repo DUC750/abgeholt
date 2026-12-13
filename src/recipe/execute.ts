@@ -56,6 +56,17 @@ export type ExecuteResult =
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Wartezeit von ctx.download: Vorgabe 30 Sekunden, höchstens 5 Minuten */
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MAX_MS = 5 * 60_000;
+
+/** Wartezeit für ctx.download; ungültig heißt Vorgabe, auch 0 (bei Playwright „ohne Frist“) */
+function downloadTimeout(timeoutMs: unknown): number {
+  if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0)
+    return DOWNLOAD_TIMEOUT_MS;
+  return Math.min(timeoutMs, DOWNLOAD_TIMEOUT_MAX_MS);
+}
+
 /** Kontext ohne Browser; Browser-Rezepte ergänzen page, context und die Downloads. */
 export function baseContext(
   recipe: Recipe,
@@ -123,8 +134,9 @@ export function browserContext(
     ...base,
     page,
     context,
-    async download(trigger) {
-      const [download] = await Promise.all([page.waitForEvent("download"), trigger()]);
+    async download(trigger, downloadOptions) {
+      const timeout = downloadTimeout(downloadOptions?.timeoutMs);
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout }), trigger()]);
       // createReadStream geht auch über CDP; path() nicht, wenn der Browser nicht von uns kommt
       const stream = await download.createReadStream();
       const chunks: Buffer[] = [];

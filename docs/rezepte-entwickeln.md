@@ -149,7 +149,7 @@ A recipe's context (`ctx`) offers:
 | `fetch` | API recipes only |
 | `page`, `context` | Browser recipes only: own tab and context with the account's session |
 | `fetchFile(url)` | Loads a URL with the session: `{ status, contentType, bytes }` |
-| `download(trigger)` | Triggers a download in the browser and returns the file |
+| `download(trigger, { timeoutMs? })` | Triggers a download in the browser and returns the file; waits `timeoutMs` (default 30 seconds, at most 5 minutes) |
 | `totp()`, `hasTotp` | TOTP code from the stored secret (for `login`) |
 | `mail.code({ from, subject?, pattern?, label })` | Code from an e-mail: reads it from the mailbox under Settings; without a mailbox or without a mail it asks like `ask.code`. Only call it once the portal has triggered the mail |
 | `ask.code(label)` | Asks the user in the app for a code, for example by SMS |
