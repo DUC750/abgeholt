@@ -131,7 +131,7 @@ ${site.after ?? ""}</div>
 
 async function run(page: Page) {
   try {
-    return { orders: await loadOrders(page, "2020-01-01", { waitMs: 4_000 }) };
+    return { orders: await loadOrders(page, "2020-01-01", { waitMs: 4_000, firstWaitMs: 5_000 }) };
   } catch (error) {
     return { error: String(error) };
   }

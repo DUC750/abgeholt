@@ -9,6 +9,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { loadOrders } from "../recipes/de/temu/recipe.ts";
 import { fakeOrder, fetchInvoices, list, openFakeOrders, sn } from "./temu-fake.ts";
 
+/** Erwartet ein Test, dass keine Bestellung ankommt, wartet er nicht die vollen 20 s des Rezepts */
+const quick = { firstWaitMs: 5_000 };
+
 let browser: Browser;
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -79,7 +82,7 @@ describe("Rezept temu-de: eine nicht erkannte Bestellliste heißt nicht „Anmel
       responses: { "1": list([fakeOrder(1), ms, fakeOrder(3)], false) },
       onLoad: ["1"],
     });
-    await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(unrecognized);
+    await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(unrecognized);
     await page.close();
   });
 
@@ -91,7 +94,7 @@ describe("Rezept temu-de: eine nicht erkannte Bestellliste heißt nicht „Anmel
     });
     const now = Date.now;
     vi.spyOn(Date, "now").mockImplementation(() => now() - 3 * 86_400_000);
-    await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(unrecognized);
+    await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(unrecognized);
     await page.close();
   });
 
@@ -106,7 +109,9 @@ describe("Rezept temu-de: eine nicht erkannte Bestellliste heißt nicht „Anmel
         responses: { leer: list([], false), kaputt: list([{ foo: 1 }], false) },
         onLoad,
       });
-      await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(/Temu zeigt keine Bestellungen/);
+      await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(
+        /Temu zeigt keine Bestellungen/,
+      );
       await page.close();
     },
   );
@@ -128,13 +133,13 @@ describe("Rezept temu-de: eine nicht erkannte Bestellliste heißt nicht „Anmel
       },
       onLoad,
     });
-    await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(unrecognized);
+    await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(unrecognized);
     await page.close();
   });
 
   it("ohne jede Antwort der Bestellliste bleibt es bei Anmeldung oder Prüfung durch Temu", async () => {
     const page = await openFakeOrders(browser, { responses: {}, onLoad: [] });
-    await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(/Anmeldung abgelaufen/);
+    await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(/Anmeldung abgelaufen/);
     await page.close();
   });
 });
@@ -168,7 +173,9 @@ describe("Rezept temu-de: eine unerwartet geformte Zeit wird übergangen", () =>
       responses: { "1": list([withTime(odd)], false) },
       onLoad: ["1"],
     });
-    await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(/erkennt die Bestellliste nicht/);
+    await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(
+      /erkennt die Bestellliste nicht/,
+    );
     await page.close();
   });
 
@@ -211,14 +218,14 @@ describe("Rezept temu-de: eine Sperre von Temu ist keine unbekannte Bestellliste
         responses: { gesperrt: response },
         onLoad: ["gesperrt"],
       });
-      await expect(loadOrders(page, "2020-01-01")).rejects.toThrow(loginOrCheck);
+      await expect(loadOrders(page, "2020-01-01", quick)).rejects.toThrow(loginOrCheck);
       await page.close();
     },
   );
 
   it("eine nicht mehr lesbare Antwort einer früheren Seitenladung ändert die Meldung nicht", async () => {
     const page = await openFakeOrders(browser, { responses: {}, onLoad: [] });
-    const loading = loadOrders(page, "2020-01-01");
+    const loading = loadOrders(page, "2020-01-01", quick);
     // Wie aus isLoggedIn: Die frühere Ladung der Seite ist weg, der Inhalt ihrer Antwort nicht mehr abrufbar
     await listenerOf(page)({
       url: () => ORDER_LIST,

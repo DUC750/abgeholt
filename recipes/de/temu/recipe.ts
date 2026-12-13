@@ -93,6 +93,9 @@ const MAX_ROUNDS = 60;
  */
 const ROUND_WAIT_MS = 20_000;
 
+/** So lange wartet das Rezept nach dem Öffnen der Seite auf die erste Bestellliste */
+const FIRST_WAIT_MS = 20_000;
+
 /**
  * Findet die letzte Bestellkarte der Liste. Die Seite ist nicht vertrauenswürdig; der Anker sind
  * die bekannten Bestellnummern (als Text oder im Link, sichtbar). Eine Reihe sind die Kinder eines
@@ -297,7 +300,11 @@ async function loadOlder(
 export async function loadOrders(
   page: Page,
   since: string,
-  { maxRounds = MAX_ROUNDS, waitMs = ROUND_WAIT_MS }: { maxRounds?: number; waitMs?: number } = {},
+  {
+    maxRounds = MAX_ROUNDS,
+    waitMs = ROUND_WAIT_MS,
+    firstWaitMs = FIRST_WAIT_MS,
+  }: { maxRounds?: number; waitMs?: number; firstWaitMs?: number } = {},
 ): Promise<Order[]> {
   const orders = new Map<string, Order>();
   let hasMore = false;
@@ -322,7 +329,7 @@ export async function loadOrders(
   page.on("response", collect);
   try {
     await page.goto(ORDERS);
-    for (let i = 0; i < 40 && orders.size === 0; i++) await page.waitForTimeout(500);
+    for (let i = 0; i < firstWaitMs / 500 && orders.size === 0; i++) await page.waitForTimeout(500);
     if (orders.size === 0) {
       throw new Error(
         recognized.has(false) && !recognized.has(true)
