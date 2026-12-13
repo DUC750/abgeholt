@@ -320,6 +320,30 @@ describe("Rezept booking: Anmeldung nötig mitten im Abruf", () => {
     });
   });
 
+  it("meldet die Umleitung der Startseite auf eine Anmeldeseite im Extranet als Anmeldung nötig, sonst wartet der Abruf und meldet „fehlgeschlagen“", async () => {
+    await withShortWaits(async () => {
+      const { ctx, context } = await openFake();
+      // Später angemeldete Routen gehen vor: nur die Startseite leitet um
+      await context.route(`${ORIGIN}/`, (route) =>
+        route.fulfill(redirect(`${ORIGIN}/sign-in?op=token`)),
+      );
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet die Umleitung der Rechnungsseite auf eine Anmeldeseite im Extranet als Anmeldung nötig, sonst hieße sie „andere Seite“", async () => {
+    await withShortWaits(async () => {
+      const signIn = redirect(`${ORIGIN}/sign-in?op=token`).body;
+      const { ctx, context } = await openFake({ invoices: { "111": signIn } });
+      expect(await recipe.isLoggedIn(ctx)).toBe(true);
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
   it("meldet eine Umleitung der Rechnungsseite auf eine andere Seite ohne Anmeldung als gewöhnlichen Fehler, sonst hieße eine Wartungsseite „Anmeldung nötig“", async () => {
     await withShortWaits(async () => {
       const elsewhere = redirect("https://www.booking.com/maintenance.html").body;
