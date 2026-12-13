@@ -17,7 +17,7 @@
  */
 import type { Locator, Page } from "playwright";
 import type { BrowserContextForRecipe, InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const START = "https://www.airbnb.com";
 const DOCUMENTS = "/account-settings/taxes/tax-documents/";
@@ -129,12 +129,19 @@ async function open(page: Page, url: string) {
 /** Fehler, den ein zweiter Versuch nicht ändert (das Konto hat keine Steuerdokumente: schon im ersten Monat) */
 const final = (message: string) => Object.assign(new Error(message), { final: true });
 
-/** Zweiter Versuch von vorn, wenn Airbnb hängt oder die Seite einen Klick verschluckt */
+/** Airbnb leitet mitten im Abruf zur Anmeldung: Der Abruf endet mit „Anmeldung nötig“ */
+const SESSION_EXPIRED = "Session expired: please log in again";
+
+/**
+ * Zweiter Versuch von vorn, wenn Airbnb hängt oder die Seite einen Klick verschluckt; nicht bei abgelaufener Sitzung,
+ * die findet auch ein zweiter Versuch nur wieder die Anmeldung
+ */
 async function twice<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
   try {
     return await task();
   } catch (error) {
-    if (signal.aborted || (error instanceof Error && "final" in error)) throw error;
+    if (signal.aborted || error instanceof LoginRequiredError) throw error;
+    if (error instanceof Error && "final" in error) throw error;
     return task();
   }
 }
@@ -219,7 +226,7 @@ async function readMonth(
 ): Promise<{ months: number; csv: string }> {
   const { page } = ctx;
   const documents = await openTaxDocuments(page, pageMs);
-  if (documents === "signed-out") throw new Error("Session expired: please log in again");
+  if (documents === "signed-out") throw new LoginRequiredError(SESSION_EXPIRED);
   if (documents === "missing") {
     const message =
       "This account has no tax documents for hosts, or the page did not load: Airbnb shows them only to hosts";
@@ -235,15 +242,12 @@ async function readMonth(
   const months = await options.count();
   await options.nth(index).click();
 
-  // Die Seite lässt Airbnb die CSV erzeugen und lädt sie dann selbst herunter. Nicht `ctx.download`: Das wartet
-  // nur 30 Sekunden auf die Datei
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: EXPORT_MS }),
-    dialog.locator("footer button[data-variant='primary']").click(),
-  ]);
-  const chunks: Buffer[] = [];
-  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
-  return { months, csv: Buffer.concat(chunks).toString("utf8") };
+  // Die Seite lässt Airbnb die CSV erzeugen und lädt sie dann selbst herunter
+  const file = await ctx.download(
+    () => dialog.locator("footer button[data-variant='primary']").click(),
+    { timeoutMs: EXPORT_MS },
+  );
+  return { months, csv: Buffer.from(file.bytes).toString("utf8") };
 }
 
 /**
@@ -353,9 +357,7 @@ export async function loadInvoices(
 /** Öffnet die Einzelrechnung; nie eine Anmelde-, Fehler- oder Zwischenseite drucken */
 async function openInvoice(page: Page, url: string, number: string): Promise<void> {
   const response = await open(page, url);
-  if (SIGNED_OUT.test(new URL(page.url()).pathname)) {
-    throw new Error("Session expired: please log in again");
-  }
+  if (SIGNED_OUT.test(new URL(page.url()).pathname)) throw new LoginRequiredError(SESSION_EXPIRED);
   if (response && !response.ok()) throw new Error(`Airbnb answered ${response.status()}`);
   await page.getByText(number).filter({ visible: true }).first().waitFor({ timeout: PAGE_MS });
 }
@@ -363,7 +365,7 @@ async function openInvoice(page: Page, url: string, number: string): Promise<voi
 export default defineBrowserRecipe({
   id: "airbnb",
   name: "Airbnb",
-  version: "1.0.4",
+  version: "1.0.5",
   loginUrl: `${START}/login?redirect_url=${encodeURIComponent(DOCUMENTS)}`,
   // Außerdem die Länderdomains (airbnb.de, de.airbnb.ch …); bei Amazon liegt die CSV
   hosts: ["www.airbnb.com", "airbnb-ender-chest-public.s3.amazonaws.com"],
