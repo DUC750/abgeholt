@@ -136,4 +136,3 @@
 1 src/ui/pages/MicrosoftConnect.tsx let asking
 1 src/ui/pages/MicrosoftConnect.tsx let code
 1 src/ui/pages/MicrosoftConnect.tsx let waiting
-1 src/ui/pages/Settings.tsx let changes

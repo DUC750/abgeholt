@@ -21,19 +21,19 @@ export function createMailboxHost(
   const isMicrosoft = (value: string) => value.trim().toLowerCase() === microsoftHost();
   const microsoft = () => isMicrosoft(host());
   // Zählt die Wechsel durch die Person; eine späte Antwort setzt den Anbieter nur zurück, wenn keiner dazwischen lag
-  let changes = 0;
+  const [changes, setChanges] = createSignal(0);
   const changeHost = (value: string) => {
-    changes += 1;
+    setChanges((n) => n + 1);
     if (microsoft() && !isMicrosoft(value)) void api.cancelMicrosoft().catch(() => {});
     if (microsoft() !== isMicrosoft(value)) onSwitch();
     setHost(value);
   };
   // Wartet „Mit Microsoft verbinden“ noch (zurück nach einem Tabwechsel), steht wieder Microsoft da
   onSettled(() => {
-    const before = changes;
+    const before = changes();
     void askStatus().then((status) => {
       const target = microsoftHost();
-      if (changes !== before) return;
+      if (changes() !== before) return;
       if (status?.status === "pending" && target && !microsoft()) setHost(target);
     });
   });
