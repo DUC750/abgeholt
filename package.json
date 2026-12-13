@@ -15,7 +15,7 @@
     "typecheck": "bun run generate && tsc --noEmit",
     "lint": "biome check --error-on-warnings . && bun scripts/modulgrenzen.ts && bun scripts/recipe-size.ts && bun scripts/solid2.ts",
     "format": "biome check --write .",
-    "test": "bun --bun vitest run",
+    "test": "bun run generate && bun --bun vitest run",
     "check": "bun run typecheck && bun run lint && bun run test && bun run build",
     "browser": "scripts/browser-profile.sh start",
     "generate": "paraglide-js compile --silent --project ./project.inlang --outdir ./src/ui/paraglide --strategy localStorage preferredLanguage baseLocale",

@@ -9,7 +9,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { pauseClock, settle, testDir, trackRequests, uiContext, uiPoll, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -136,7 +136,7 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 5", () => {
       fetch: fakeMicrosoft(tokenReplies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -169,20 +169,28 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 5", () => {
 
   it("Tabwechsel während des Wartens und zurück: sonst ist der Code weg und die Bestätigung erscheint nie", async () => {
     const replies: Reply[] = [];
-    const { page, base } = await open(replies);
+    const { page, base } = await open(replies, (p) => p.clock.install());
+    const asks = trackRequests(page, "/api/v1/settings/mail/microsoft");
     await connect(page);
     await page.getByText("ABCD-1234").waitFor();
+    // Die Seitenuhr steht ab hier still: Auf ihr vergeht nur, was der Test vorstellt, hier genau ein Takt (2 s)
+    await pauseClock(page);
     await page.goto(`${base}/#settings/forwarding`);
-    await page.waitForTimeout(300);
+    // Erst weiter, wenn der Tab gewechselt hat: Kommen beide Ankerwechsel vor dem ersten `hashchange` an, liest die
+    // Seite zweimal „fetching“, das Formular bleibt stehen und der Test prüft keinen Tabwechsel
+    await page.getByText("ABCD-1234").waitFor({ state: "hidden" });
     await page.goto(`${base}/#settings/fetching`);
-    await page.waitForTimeout(300);
+    await page.getByText("ABCD-1234").waitFor();
     // Die Person bestätigt bei Microsoft; der Server speichert die Verbindung
     replies.push(granted("at-1", "rt-1"));
     await until(
       async () => (await (await page.request.get(`${base}/api/v1/settings/mail`)).json()).data,
       (d) => Boolean(d?.microsoft),
     );
-    // Die Oberfläche sagt es spätestens nach der nächsten Abfrage des Stands (alle zwei Sekunden)
-    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor({ timeout: 5000 });
+    await uiPoll(() => asks.idle()).toBe(true);
+    await settle(page);
+    // Die Oberfläche sagt es spätestens nach der nächsten Abfrage des Stands (alle zwei Sekunden): ein Takt
+    await page.clock.runFor(2000);
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
   });
 });

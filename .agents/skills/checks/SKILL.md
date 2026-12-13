@@ -13,11 +13,14 @@ bunx playwright install chromium   # einmal; für test/browser.test.ts
 bun run typecheck        # Paraglide erzeugen, dann tsc
 bun run lint             # Biome (Warnungen sind Fehler), Modulgrenzen, Rezeptgröße, keine Solid-1.x-Formen
 bun run knip             # unbenutzte Dateien, Exporte und Pakete
-bun run test             # Vitest auf Bun, auch mit echtem Chromium (ohne Portal)
+bun run test             # Paraglide erzeugen, dann Vitest auf Bun, auch mit echtem Chromium (ohne Portal)
 bun run build
 ```
 
-`bun run check` fasst Typen, Lint, Tests und Build zusammen; knip läuft getrennt (lädt beim ersten Mal).
+`bun run check` fasst Typen, Lint, Tests und Build zusammen; knip läuft getrennt (lädt beim ersten Mal). Der Build
+schreibt die Paraglide-Ausgabe um; `bun run test` erzeugt sie vorher neu, ein `generate` zwischen Build und Test ist
+nicht nötig. Test- und Hook-Zeit setzt `vitest.config.ts` (doppelt `UI_WAIT_MS` aus `test/ui-wait.ts`); in
+Oberflächen-Tests warten `uiPoll` und `uiContext` aus `test/helpers.ts` mit `UI_WAIT_MS`.
 
 Modulgrenzen (`scripts/modulgrenzen.ts`): Rezepte importieren nur `src/recipe/contract.ts` und Typen aus
 `playwright`; `scripts/recipe-size.ts` lässt Rezepte bis 800 Zeilen zu (die gemeinsamen Checks prüfen sie darum

@@ -33,6 +33,7 @@ function heldCipher(inner: Cipher) {
     current.reached();
     await current.release;
   };
+  let decrypted = () => {};
   const cipher: Cipher = {
     async encrypt(value) {
       await wait("encrypt");
@@ -40,9 +41,23 @@ function heldCipher(inner: Cipher) {
     },
     async decrypt(ciphertext) {
       await wait("decrypt");
-      return inner.decrypt(ciphertext);
+      const plain = await inner.decrypt(ciphertext);
+      decrypted();
+      return plain;
     },
   };
+  /**
+   * Erfüllt sich, sobald die nächste Entschlüsselung fertig ist und die Ereignisschleife einmal gedreht hat: Dann hat
+   * der Aufrufer, der sie angestoßen hat, alles danach bis zum nächsten `await` getan (etwa sich in die Warteschlange
+   * des Postfachs eingereiht). Das ist eine Reihenfolge, keine Zeit (#132).
+   */
+  const afterNextDecrypt = () =>
+    new Promise<void>((resolve) => {
+      decrypted = () => {
+        decrypted = () => {};
+        setTimeout(resolve, 0);
+      };
+    });
   /** Hält die nächste Ver- oder Entschlüsselung an; `reached` erfüllt sich, sobald sie wartet */
   const hold = (kind: "encrypt" | "decrypt") => {
     let reached = () => {};
@@ -51,7 +66,7 @@ function heldCipher(inner: Cipher) {
     held = { kind, reached, release: new Promise<void>((r) => (release = r)) };
     return { reached: reachedPromise, release };
   };
-  return { cipher, hold };
+  return { cipher, hold, afterNextDecrypt };
 }
 
 function fakeMicrosoft() {
@@ -84,7 +99,7 @@ async function setup() {
   const t = await testDir("microsoft-race-write");
   const db = openDb(`${t.dir}/abgeholt.db`);
   const ms = fakeMicrosoft();
-  const { cipher, hold } = heldCipher(await loadCipher(t.dir));
+  const { cipher, hold, afterNextDecrypt } = heldCipher(await loadCipher(t.dir));
   const service = createService({
     db,
     dataDir: t.dir,
@@ -114,6 +129,7 @@ async function setup() {
     call,
     status,
     hold,
+    afterNextDecrypt,
     refreshTokensSent,
     async close() {
       await service.idle();
@@ -179,6 +195,7 @@ describe("Mit Microsoft verbinden: gleichzeitiges Schreiben ins Postfach", () =>
     const test = s.call("POST", "/settings/mail/test");
     await renewing.reached;
     // Die Person wechselt zu Gmail und speichert (wartet in der Warteschlange) …
+    const loaded = s.afterNextDecrypt();
     const save = s.call("PUT", "/settings/mail", {
       host: "imap.gmail.com",
       port: 993,
@@ -186,7 +203,7 @@ describe("Mit Microsoft verbinden: gleichzeitiges Schreiben ins Postfach", () =>
       password: "App-Passwort",
       folder: "INBOX",
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await loaded;
     // … und entfernt danach das Postfach
     expect((await s.call("DELETE", "/settings/mail")).status).toBe(204);
     renewing.release();

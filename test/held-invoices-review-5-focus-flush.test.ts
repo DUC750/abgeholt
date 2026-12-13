@@ -8,10 +8,8 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 5 #84 (Design): unterer Fokusrand der Kontozeile bündig", () => {
   let uiDir: string;
@@ -26,7 +24,7 @@ describe("Nachprüfung 5 #84 (Design): unterer Fokusrand der Kontozeile bündig"
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -52,7 +50,7 @@ describe("Nachprüfung 5 #84 (Design): unterer Fokusrand der Kontozeile bündig"
     for (const name of ["A-Telekom Deutschland", "B-Vodafone Kabel"])
       await app.service.createAccount({ recipeId: "cloudflare", name });
     await app.service.createWebhook({ name: "Ziel", url: "https://ziel.example/upload" });
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1280, height: 900 },
       deviceScaleFactor: 2,
@@ -60,7 +58,7 @@ describe("Nachprüfung 5 #84 (Design): unterer Fokusrand der Kontozeile bündig"
     });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
-    await expect.poll(() => page.locator("ul[aria-label] > li").count(), POLL).toBe(2);
+    await uiPoll(() => page.locator("ul[aria-label] > li").count()).toBe(2);
     // Mit der Tastatur unterwegs, dann geht der Fokus auf die Zeile wie nach einer Antwort auf die Frage
     await page.keyboard.press("Tab");
     const geo = await page.evaluate(() => {

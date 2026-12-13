@@ -10,10 +10,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", () => {
   let uiDir: string;
@@ -29,7 +27,7 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -74,7 +72,7 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
 
   /** Seite mit angehaltener Uhr: setInterval (Übersicht alle 10 s, Konten jede Sekunde) läuft nicht von selbst */
   async function openFrozen(): Promise<Page> {
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1400, height: 900 },
     });
@@ -101,14 +99,12 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
     });
     const page = await openFrozen();
     const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
-    await expect.poll(() => tick.count(), POLL).toBe(1);
+    await uiPoll(() => tick.count()).toBe(1);
     expect(await navAccounts(page).textContent()).not.toContain("(braucht dich)");
 
     await tick.click();
-    await expect
-      .poll(() => page.getByRole("button", { name: "Senden", exact: true }).count(), POLL)
-      .toBe(1);
-    await expect.poll(() => navAccounts(page).textContent(), POLL).toContain("(braucht dich)");
+    await uiPoll(() => page.getByRole("button", { name: "Senden", exact: true }).count()).toBe(1);
+    await uiPoll(() => navAccounts(page).textContent()).toContain("(braucht dich)");
   });
 
   it("hakt man das Konto am einzigen Ziel ab, verschwindet der Punkt bei „Konten“ sofort", async () => {
@@ -120,13 +116,11 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
       accounts: [id],
     });
     const page = await openFrozen();
-    await expect.poll(() => navAccounts(page).textContent(), POLL).toContain("(braucht dich)");
+    await uiPoll(() => navAccounts(page).textContent()).toContain("(braucht dich)");
     const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
 
     await tick.click();
-    await expect
-      .poll(() => page.getByRole("button", { name: "Senden", exact: true }).count(), POLL)
-      .toBe(0);
-    await expect.poll(() => navAccounts(page).textContent(), POLL).not.toContain("(braucht dich)");
+    await uiPoll(() => page.getByRole("button", { name: "Senden", exact: true }).count()).toBe(0);
+    await uiPoll(() => navAccounts(page).textContent()).not.toContain("(braucht dich)");
   });
 });

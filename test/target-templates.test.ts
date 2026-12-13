@@ -340,8 +340,9 @@ describe("Migration 0006: Herkunft eines Ziels", () => {
       const after = new Database(file, { strict: true });
       const row = after.query("SELECT * FROM webhooks").get() as Record<string, unknown>;
       after.close();
-      // all_accounts kommt mit der späteren Migration *_target_accounts (#64) dazu
-      expect(row).toEqual({ ...before, template: null, all_accounts: 1 });
+      // Nur was 0006 betrifft: die alten Spalten bleiben, `template` kommt leer dazu. Spalten späterer Migrationen
+      // (etwa all_accounts, #64) gehören in deren Tests; toMatchObject lässt sie zu (#132).
+      expect(row).toMatchObject({ ...before, template: null });
     } finally {
       await cleanup();
     }

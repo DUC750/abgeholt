@@ -3,10 +3,10 @@
  * selbst gebaute Oberfläche (Chromium von Playwright, englisch). Kein Netz zu Microsoft, erfundene Werte.
  */
 import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, afterEach, beforeAll, describe, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import en from "../messages/en.json" with { type: "json" };
 import { createApp } from "../src/server/app.ts";
-import { testDir, until } from "./helpers.ts";
+import { pauseClock, settle, testDir, trackRequests, uiContext, uiPoll, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -53,14 +53,19 @@ const STATUS_PATH = "/api/v1/settings/mail/microsoft";
  */
 async function holdNextStatus(page: Page, ms?: number) {
   let armed = true;
+  let holding = () => {};
+  /** Erfüllt sich, sobald die Abfrage beim Test angekommen ist und festgehalten wird */
+  const held = new Promise<void>((resolve) => (holding = resolve));
   await page.route(`**${STATUS_PATH}`, async (route) => {
     if (!armed || route.request().method() !== "GET") return route.fallback();
     armed = false;
+    holding();
     if (ms === undefined) return; // nie beantwortet
     const response = await route.fetch();
     await new Promise((r) => setTimeout(r, ms));
     await route.fulfill({ response }).catch(() => {});
   });
+  return { held };
 }
 
 describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
@@ -97,7 +102,7 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
       fetch: fakeMicrosoft(tokenReplies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -119,31 +124,39 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
 
   it("Abfrage des Stands hängt (Verbindung weg), ohne Tabwechsel: ohne Zeitlimit fragt die Seite nie wieder und die Bestätigung erscheint nie", async () => {
     const replies: Reply[] = [];
-    const { page, base } = await open(replies);
+    const { page, base } = await open(replies, (p) => p.clock.install());
+    const asks = trackRequests(page, STATUS_PATH);
     // Die erste Abfrage nach dem Verbinden bekommt nie eine Antwort
-    await holdNextStatus(page);
+    const hung = await holdNextStatus(page);
     await connect(page);
     await page.getByText("ABCD-1234").waitFor();
-    await page.waitForTimeout(2500);
+    await hung.held;
+    // Ab jetzt bestimmt der Test die Zeit der Seite: Das Zeitlimit (10 s) läuft nur, wenn er die Seitenuhr vorstellt
+    await pauseClock(page);
     replies.push(granted("at-1", "rt-1"));
     await until(
       async () => (await (await page.request.get(`${base}/api/v1/settings/mail`)).json()).data,
       (d) => Boolean(d?.microsoft),
     );
-    // Nach dem Zeitlimit (10 s) fragt die Seite neu
-    await page
-      .getByText(en.microsoft_connected_badge, { exact: true })
-      .waitFor({ timeout: 15_000 });
+    // Nach dem Zeitlimit (10 s) wird die hängende Abfrage abgebrochen und die Seite fragt neu
+    await page.clock.runFor(10_000);
+    await uiPoll(() => asks.failed()).toBeGreaterThan(0);
+    await settle(page);
+    await page.clock.runFor(2000);
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
   });
 
   it("Abfrage des Stands hängt (Verbindung weg), Tabwechsel und neu verbunden: sonst wartet jede spätere Abfrage auf die hängende und die Bestätigung erscheint nie", async () => {
     const replies: Reply[] = [];
-    const { page, base } = await open(replies);
+    const { page, base } = await open(replies, (p) => p.clock.install());
+    const asks = trackRequests(page, STATUS_PATH);
     // Die nächste Abfrage (die erste nach dem Verbinden) bekommt nie eine Antwort
-    await holdNextStatus(page);
+    const hung = await holdNextStatus(page);
     await connect(page);
     await page.getByText("ABCD-1234").waitFor();
-    await page.waitForTimeout(2500);
+    await hung.held;
+    // Die Seitenuhr steht still: Das Zeitlimit (10 s) der hängenden Abfrage kann nicht ablaufen
+    await pauseClock(page);
     // Tabwechsel und zurück: früher fing die Seite danach frisch an
     await page.goto(`${base}/#settings/forwarding`);
     await page.waitForTimeout(300);
@@ -164,6 +177,9 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
       async () => (await (await page.request.get(`${base}/api/v1/settings/mail`)).json()).data,
       (d) => Boolean(d?.microsoft),
     );
-    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor({ timeout: 6000 });
+    // Ein Takt (2 s) der Seitenuhr: Das neue Formular fragt und meldet die Verbindung, ohne auf die hängende zu warten
+    await page.clock.runFor(2000);
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
+    expect(asks.failed()).toBe(0);
   });
 });

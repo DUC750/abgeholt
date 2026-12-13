@@ -394,12 +394,12 @@ describe("Rezept airbnb: Anmeldung prüfen", () => {
   it("meldet nicht angemeldet, auch wenn Airbnb erst nach 6 Sekunden auf die Anmeldung leitet", async () => {
     const { ctx } = await redirectAfter(6_000, "/login");
     expect(await recipe.isLoggedIn(ctx)).toBe(false);
-  }, 45_000);
+  });
 
   it("meldet nicht angemeldet bei Airbnbs Sicherheitsprüfung nach der Anmeldung", async () => {
     const { ctx } = await redirectAfter(0, "/airlock/challenge");
     expect(await recipe.isLoggedIn(ctx)).toBe(false);
-  }, 45_000);
+  });
 
   it("ist nicht angemeldet, solange eine Airbnb-Seite weder Konto noch Anmeldung zeigt", async () => {
     // Etwa eine Zwischenseite oder ein Captcha auf Airbnb: „nicht auf die Anmeldung umgeleitet“ heißt nicht „angemeldet“
@@ -499,7 +499,7 @@ describe("Rezept airbnb: Einzelrechnung mit Fehlerstatus", () => {
       "https://www.airbnb.com",
     );
     await expect(recipe.download(ctx, invoice)).rejects.toThrow("answered 500");
-  }, 20_000);
+  });
 });
 
 describe("Rezept airbnb: Wiederholen", () => {

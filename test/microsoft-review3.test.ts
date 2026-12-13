@@ -9,7 +9,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { testDir, uiContext, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -134,7 +134,7 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 4", () => {
       }) as typeof fetch,
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -160,18 +160,16 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 4", () => {
     await page
       .getByText(en.microsoft_connected.replace("{user}", "ich@firma.test"))
       .first()
-      .waitFor({ timeout: 10_000 });
+      .waitFor();
     // Microsoft lehnt den Refresh-Token ab: Test scheitert, die Oberfläche zeigt „erneut verbinden“
     replies.push({ error: "invalid_grant", error_codes: [70000] });
     await page.getByRole("button", { name: en.mailbox_test }).click();
     const alert = page.getByRole("alert");
-    await alert.getByRole("button", { name: en.microsoft_reconnect }).waitFor({ timeout: 10_000 });
+    await alert.getByRole("button", { name: en.microsoft_reconnect }).waitFor();
     // Erneut verbinden, Microsoft bestätigt sofort
     replies.push(granted("at-2", "rt-2"));
     await alert.getByRole("button", { name: en.microsoft_reconnect }).click();
-    await page
-      .getByText(en.microsoft_connected_badge, { exact: true })
-      .waitFor({ timeout: 10_000 });
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
     await page.waitForTimeout(500);
     // Verbunden: kein roter Kasten mit „Verbindung gilt nicht mehr“
     expect(await page.textContent("body")).not.toContain(en.error_microsoft_reconnect);
@@ -186,10 +184,10 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 4", () => {
     await page
       .getByText(en.microsoft_connected.replace("{user}", "ich@firma.test"))
       .first()
-      .waitFor({ timeout: 10_000 });
+      .waitFor();
     replies.push({ error: "invalid_grant", error_codes: [70000] });
     await page.getByRole("button", { name: en.mailbox_test }).click();
-    await page.getByText(en.microsoft_needs_reconnect).waitFor({ timeout: 10_000 });
+    await page.getByText(en.microsoft_needs_reconnect).waitFor();
     // Jetzt ist Microsoft nicht erreichbar; der zweite Test scheitert daran, nicht am Refresh-Token
     down.now = true;
     await page.getByRole("button", { name: en.mailbox_test }).click();

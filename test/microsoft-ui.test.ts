@@ -7,7 +7,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import en from "../messages/en.json" with { type: "json" };
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -40,6 +40,8 @@ function fakeMicrosoft(tokenReplies: Reply[]) {
   }) as typeof fetch;
 }
 
+type ServerFetch = (request: globalThis.Request) => Response | Promise<Response>;
+
 describe("Mit Microsoft verbinden in der Oberfläche", () => {
   let uiDir: string;
   let removeUi: () => Promise<void>;
@@ -65,7 +67,11 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
   });
 
   /** Server und englische Oberfläche, Microsoft gewählt, Adresse und Client-ID eingetragen */
-  async function open(tokenReplies: Reply[], prepare?: (page: Page) => Promise<unknown>) {
+  async function open(
+    tokenReplies: Reply[],
+    prepare?: (page: Page) => Promise<unknown>,
+    wrapServer?: (inner: ServerFetch) => ServerFetch,
+  ) {
     const t = await testDir("ms-ui");
     const app = await createApp({
       dataDir: t.dir,
@@ -74,8 +80,13 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
       deliveryIntervalMs: 0,
       fetch: fakeMicrosoft(tokenReplies),
     });
-    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const serve: ServerFetch = (request) => app.app.fetch(request);
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: wrapServer ? wrapServer(serve) : serve,
+    });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -118,7 +129,7 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
     const { page } = await open([]);
     // Die Live-Region steht schon vor dem Verbinden im DOM, noch leer
     const region = page.locator("[data-microsoft-status]");
-    expect(await region.getAttribute("role", { timeout: 2000 })).toBe("status");
+    expect(await region.getAttribute("role")).toBe("status");
     expect((await region.textContent())?.trim()).toBe("");
     await connect(page);
     await page.getByText(en.microsoft_waiting).waitFor();
@@ -141,21 +152,27 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
   });
 
   it("langsame Antwort auf die Abfrage des Stands: ohne Schutz liefen mehrere Abfragen gleichzeitig", async () => {
-    let inFlight = 0;
-    let most = 0;
-    const { page } = await open([], (p) =>
-      p.route(`**${STATUS_PATH}`, async (route) => {
-        if (route.request().method() !== "GET") return route.continue();
-        inFlight += 1;
-        most = Math.max(most, inFlight);
-        await new Promise((r) => setTimeout(r, 5000));
-        inFlight -= 1;
-        await route.continue().catch(() => {});
-      }),
-    );
+    // Der Server hält jede Abfrage des Stands an, bis der Test sie freigibt, und merkt sich, wann sie eintrifft. Das
+    // sind Ereignisse am Server, nicht die Zeit eines Handlers im Test. Die App bricht eine Abfrage nach 10 s ab und
+    // darf danach neu fragen; eine zweite, die vor dem Ablauf (hier: weniger als 9 s nach der ersten) eintrifft, ist
+    // ein Fehler (#132)
+    const arrivals: number[] = [];
+    let openGate = () => {};
+    const gate = new Promise<void>((r) => (openGate = r));
+    const { page } = await open([], undefined, (inner) => async (request) => {
+      if (request.method === "GET" && new URL(request.url).pathname.endsWith(STATUS_PATH)) {
+        arrivals.push(Date.now());
+        await gate;
+      }
+      return inner(request);
+    });
     await connect(page);
+    // Beobachtungszeitraum für „es kommt keine zweite“; gezählt wird nach den Ankunftszeiten am Server
     await page.waitForTimeout(6500);
-    expect(most).toBe(1);
+    openGate();
+    expect(arrivals.length).toBeGreaterThan(0);
+    const first = arrivals[0] ?? 0;
+    expect(arrivals.filter((t) => t - first < 9000)).toHaveLength(1);
   });
 
   it("anderen Anbieter gewählt, während Microsoft wartet: sonst ginge das Verbinden im Hintergrund weiter", async () => {
@@ -197,16 +214,14 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
     await page
       .getByText(en.microsoft_connected.replace("{user}", "ich@firma.test"))
       .first()
-      .waitFor({
-        timeout: 10_000,
-      });
+      .waitFor();
     // Ab jetzt lehnt Microsoft den Refresh-Token ab
     replies.push({ error: "invalid_grant", error_codes: [70000] });
     await page.getByRole("button", { name: en.mailbox_test }).click();
     // Die Oberfläche lädt nach dem gescheiterten Test neu und zeigt, dass die Verbindung nicht mehr gilt
-    await page.getByText(en.microsoft_needs_reconnect).waitFor({ timeout: 10_000 });
+    await page.getByText(en.microsoft_needs_reconnect).waitFor();
     const alert = page.getByRole("alert");
-    await alert.getByRole("button", { name: en.microsoft_reconnect }).waitFor({ timeout: 10_000 });
+    await alert.getByRole("button", { name: en.microsoft_reconnect }).waitFor();
     // Ein roter Kasten, nicht zwei
     expect(await alert.count()).toBe(1);
     expect(await alert.textContent()).toContain(en.microsoft_needs_reconnect);

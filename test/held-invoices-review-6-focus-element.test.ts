@@ -9,10 +9,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 6 #84 (Gegenprobe): Fokusrahmen als eigenes Element", () => {
   let uiDir: string;
@@ -28,7 +26,7 @@ describe("Nachprüfung 6 #84 (Gegenprobe): Fokusrahmen als eigenes Element", () 
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -74,16 +72,16 @@ describe("Nachprüfung 6 #84 (Gegenprobe): Fokusrahmen als eigenes Element", () 
   async function answeredWithKeyboard(viewport: { width: number; height: number }): Promise<Page> {
     await heldAccount("Telekom");
     await app.service.createWebhook({ name: "Steuerberatung", url: "https://stb.example/upload" });
-    const context = await browser.newContext({ locale: "de-DE", viewport, colorScheme: "light" });
+    const context = await uiContext(browser, { locale: "de-DE", viewport, colorScheme: "light" });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     const keep = page.getByRole("button", { name: "Nicht senden, nur künftige" });
     await keep.focus();
     await page.keyboard.press("Enter");
-    await expect.poll(() => keep.count(), POLL).toBe(0);
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.matches("li:focus-visible")), POLL)
-      .toBe(true);
+    await uiPoll(() => keep.count()).toBe(0);
+    await uiPoll(() =>
+      page.evaluate(() => document.activeElement?.matches("li:focus-visible")),
+    ).toBe(true);
     return page;
   }
 
@@ -94,7 +92,7 @@ describe("Nachprüfung 6 #84 (Gegenprobe): Fokusrahmen als eigenes Element", () 
     if (!box) throw new Error("Knopf Protokoll nicht zu sehen");
     // Echter Mausklick an die Stelle des Knopfs (ohne Prüfung von Playwright, was obenauf liegt)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect.poll(() => page.locator("dialog[open]").count(), POLL).toBe(1);
+    await uiPoll(() => page.locator("dialog[open]").count()).toBe(1);
   });
 
   it("auf dem Handy zeigt die Kontozeile nach einer Antwort mit der Tastatur den Fokusrahmen, 2 px in der Vordergrundfarbe, in der Zeile", async () => {

@@ -8,11 +8,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-/** Unter Last (volle Suite, Chromium) braucht die Antwort länger als die Vorgabe von expect.poll (1 s) */
-const POLL = { timeout: 10_000 };
 
 describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
   let uiDir: string;
@@ -28,7 +25,7 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -73,7 +70,7 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
   }
 
   async function open(): Promise<Page> {
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1400, height: 900 },
     });
@@ -96,9 +93,9 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     const send = page.getByRole("button", { name: "Senden", exact: true });
     await send.focus();
     await page.keyboard.press("Enter");
-    await expect
-      .poll(() => page.getByRole("status").textContent(), POLL)
-      .toBe("Telekom: an 2 Ziele gesendet.");
+    await uiPoll(() => page.getByRole("status").textContent()).toBe(
+      "Telekom: an 2 Ziele gesendet.",
+    );
     const active = await focused(page);
     expect(active.tag).toBe("LI");
     expect(active.text).toContain("Telekom");
@@ -114,14 +111,12 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     });
     const page = await open();
     const question = page.locator("p[id^=held-]");
-    await expect.poll(() => question.textContent(), POLL).toContain("„Buchhaltung“");
+    await uiPoll(() => question.textContent()).toContain("„Buchhaltung“");
     // Anderswo (API, zweiter Tab) wird das Konto am Ziel Buchhaltung abgewählt; die Seite zeigt noch zwei Ziele
     await app.service.setWebhookAccount(other.id, id, { selected: false });
     expect(await question.textContent()).toContain("„Buchhaltung“");
     await page.getByRole("button", { name: "Senden", exact: true }).click();
-    await expect
-      .poll(() => page.getByRole("status").textContent(), POLL)
-      .toBe("Telekom: an 1 Ziel gesendet.");
+    await uiPoll(() => page.getByRole("status").textContent()).toBe("Telekom: an 1 Ziel gesendet.");
     expect(await app.service.listDeliveries({})).toHaveLength(1);
   });
 
@@ -132,7 +127,7 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     const send = page.getByRole("button", { name: "Senden", exact: true });
     await send.focus();
     await page.keyboard.press("Enter");
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     // Den Rahmen zeichnet ein eigenes Element in der Zeile (AccountList.tsx, FocusRing), nicht ihre outline
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
@@ -173,7 +168,7 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
     await send.click();
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const frame = el.querySelector("[data-focus-ring]") as HTMLElement | null;
@@ -187,9 +182,9 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     await app.service.createWebhook({ name: "Steuerberatung", url: "https://stb.example/upload" });
     const page = await open();
     await page.getByRole("button", { name: "Nicht senden, nur künftige" }).click();
-    await expect
-      .poll(() => page.getByRole("status").textContent(), POLL)
-      .toBe("Vodafone ist freigegeben: Künftige Rechnungen gehen raus.");
+    await uiPoll(() => page.getByRole("status").textContent()).toBe(
+      "Vodafone ist freigegeben: Künftige Rechnungen gehen raus.",
+    );
     const active = await focused(page);
     expect(active.tag).toBe("LI");
     expect(active.text).toContain("Vodafone");

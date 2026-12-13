@@ -9,7 +9,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { testDir, uiContext, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -125,7 +125,7 @@ describe("Abfrage des Stands: nur Antworten nach dem Start zählen", () => {
       fetch: fakeMicrosoft(tokenReplies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -149,7 +149,7 @@ describe("Abfrage des Stands: nur Antworten nach dem Start zählen", () => {
     const replies: Reply[] = [{ error: "authorization_declined" }];
     const { page, base } = await open(replies);
     await connect(page);
-    await page.getByText(en.microsoft_declined).waitFor({ timeout: 10_000 });
+    await page.getByText(en.microsoft_declined).waitFor();
     await page.goto(`${base}/#settings/forwarding`);
     await page.waitForTimeout(300);
     // Die Abfrage beim Anzeigen holt „abgelehnt“ und kommt erst nach dem neuen Verbinden an

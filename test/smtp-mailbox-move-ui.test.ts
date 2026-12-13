@@ -4,10 +4,10 @@
  * der Test selbst baut (damit er auch ohne `bun run build` läuft, etwa in der CI), echter Server, Chromium von
  * Playwright. Alle Server erfunden (.test).
  */
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Request } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
@@ -63,21 +63,19 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
       port: 587,
     });
 
-    const context = await browser.newContext({ locale: "de-DE" });
+    const context = await uiContext(browser, { locale: "de-DE" });
     const page = await context.newPage();
     const base = `http://127.0.0.1:${server.port}`;
     // Vorher steht der Server von A im Tab „Weitergabe“ (geladen beim Öffnen der Einstellungen)
     await page.goto(`${base}/#settings/forwarding`);
-    await expect
-      .poll(() => page.getByLabel("SMTP-Server").inputValue())
-      .toBe("smtp.beispiel-a.test");
+    await uiPoll(() => page.getByLabel("SMTP-Server").inputValue()).toBe("smtp.beispiel-a.test");
 
     // Umzug im Tab „Abrufen“
     await page.evaluate(() => {
       location.hash = "#settings/fetching";
     });
     const imap = page.getByLabel("IMAP-Server");
-    await expect.poll(() => imap.inputValue()).toBe("imap.beispiel-a.test");
+    await uiPoll(() => imap.inputValue()).toBe("imap.beispiel-a.test");
     await imap.fill("imap.beispiel-b.test");
     const mailboxForm = page.locator("form").filter({ has: imap });
     await mailboxForm.getByRole("button", { name: "Speichern" }).click();
@@ -96,21 +94,21 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
 
   it("zeigt den Sendeserver des alten IMAP-Servers nach dem Umzug im selben Besuch nicht mehr an", async () => {
     const { smtpField } = await moveInSettings();
-    await expect.poll(() => smtpField.inputValue(), { timeout: 3000 }).toBe("");
+    await uiPoll(() => smtpField.inputValue()).toBe("");
   });
 
   it("macht den alten Sendeserver nicht wieder gültig, wenn man unter „Weitergabe“ nur auf Speichern drückt", async () => {
     const { page, smtpField } = await moveInSettings();
     const smtpForm = page.locator("form").filter({ has: smtpField });
-    // Mit leerem Pflichtfeld schickt der Browser gar nichts ab; dann kommt keine Antwort
-    const saved = page
-      .waitForResponse(
-        (r) => r.url().endsWith("/settings/smtp") && r.request().method() === "PUT",
-        { timeout: 3000 },
-      )
-      .catch(() => null);
+    // Mit leerem Pflichtfeld schickt der Browser gar nichts ab. Gezählt werden die Anfragen, die er abschickt; nach dem
+    // Klick wartet der Test nur auf eine Antwort, wenn eine unterwegs ist, keine feste Zeit (#132)
+    const puts: Request[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/settings/smtp") && r.method() === "PUT") puts.push(r);
+    });
     await smtpForm.getByRole("button", { name: "Speichern" }).click();
-    await saved;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await Promise.all(puts.map((r) => r.response()));
     expect((await app.service.getSmtpSettings())?.host).not.toBe("smtp.beispiel-a.test");
   });
   it("Gegenprobe: nach dem Neuladen der Seite ist das Feld leer (der Server liefert den richtigen Stand)", async () => {
@@ -118,6 +116,6 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
     await page.reload();
     const smtpField = page.getByLabel("SMTP-Server");
     await smtpField.waitFor();
-    await expect.poll(() => smtpField.inputValue()).toBe("");
+    await uiPoll(() => smtpField.inputValue()).toBe("");
   });
 });

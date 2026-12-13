@@ -10,10 +10,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 5 #84 (Gegenprobe): Meldung bei „Senden“ ohne Ziel", () => {
   let uiDir: string;
@@ -29,7 +27,7 @@ describe("Nachprüfung 5 #84 (Gegenprobe): Meldung bei „Senden“ ohne Ziel", 
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -73,7 +71,7 @@ describe("Nachprüfung 5 #84 (Gegenprobe): Meldung bei „Senden“ ohne Ziel", 
   }
 
   async function open(locale = "de-DE"): Promise<Page> {
-    const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 } });
+    const context = await uiContext(browser, { locale, viewport: { width: 1400, height: 900 } });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     return page;
@@ -91,12 +89,12 @@ describe("Nachprüfung 5 #84 (Gegenprobe): Meldung bei „Senden“ ohne Ziel", 
       });
       const page = await open(locale);
       const send = page.getByRole("button", { name: button, exact: true });
-      await expect.poll(() => send.count(), POLL).toBe(1);
+      await uiPoll(() => send.count()).toBe(1);
       await app.service.updateWebhook(hook.id, { enabled: false });
       await send.click();
-      await expect.poll(() => page.getByRole("alert").count(), POLL).toBe(1);
+      await uiPoll(() => page.getByRole("alert").count()).toBe(1);
       expect(await page.getByRole("alert").textContent()).toContain(text);
       // Neu geladen: Ohne Ziel ist die Frage weg
-      await expect.poll(() => send.count(), POLL).toBe(0);
+      await uiPoll(() => send.count()).toBe(0);
     });
 });

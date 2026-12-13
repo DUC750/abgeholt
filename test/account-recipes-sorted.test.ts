@@ -6,7 +6,7 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 describe("Konto anlegen: Rezepte alphabetisch (Oberfläche)", () => {
@@ -22,7 +22,7 @@ describe("Konto anlegen: Rezepte alphabetisch (Oberfläche)", () => {
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -52,7 +52,7 @@ describe("Konto anlegen: Rezepte alphabetisch (Oberfläche)", () => {
   it("Auswahl „Rezept“ ist nach Namen sortiert, auch über Länder hinweg; ohne die Regel stünden alle deutschen Rezepte vor allen globalen", async () => {
     // Land je Kennung aus dem Katalog: deutsch ist `de`, global `null`
     const country = new Map(app.service.listRecipes().map((r) => [r.id, r.country]));
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1000, height: 900 },
     });

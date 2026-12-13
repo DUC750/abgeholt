@@ -63,4 +63,4 @@ it("übernimmt Cookies und localStorage der Domain, nichts von anderen", async (
     await profile.close();
     await profileDir.cleanup();
   }
-}, 60_000);
+});

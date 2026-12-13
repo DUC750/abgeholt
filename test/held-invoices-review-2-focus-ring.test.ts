@@ -9,10 +9,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 2 #84 (TDD): Fokusrahmen der Kontozeile", () => {
   let uiDir: string;
@@ -28,7 +26,7 @@ describe("Nachprüfung 2 #84 (TDD): Fokusrahmen der Kontozeile", () => {
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -72,7 +70,7 @@ describe("Nachprüfung 2 #84 (TDD): Fokusrahmen der Kontozeile", () => {
   }
 
   async function open(locale = "de-DE"): Promise<Page> {
-    const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 } });
+    const context = await uiContext(browser, { locale, viewport: { width: 1400, height: 900 } });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     return page;
@@ -85,7 +83,7 @@ describe("Nachprüfung 2 #84 (TDD): Fokusrahmen der Kontozeile", () => {
     const send = page.getByRole("button", { name: "Senden", exact: true });
     await send.focus();
     await page.keyboard.press("Enter");
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     // Früher: outline-offset −2px an der Zeile. Jetzt zeichnet ein eigenes Element den Rahmen; geprüft wird, dass
     // es ganz in der Zeile und im sichtbaren Teil der Liste liegt
     const ring = await page.evaluate(() => {

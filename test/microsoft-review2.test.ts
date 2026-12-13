@@ -8,7 +8,7 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import en from "../messages/en.json" with { type: "json" };
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -75,7 +75,7 @@ describe("Mit Microsoft verbinden in der englischen Oberfläche: Meldung nach de
       fetch: fakeMicrosoft(tokenReply),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -91,7 +91,7 @@ describe("Mit Microsoft verbinden in der englischen Oberfläche: Meldung nach de
     await page.getByRole("button", { name: "Connect with Microsoft" }).click();
     // Der Stand wird alle zwei Sekunden abgefragt; danach steht die Meldung im Alarm
     const alert = page.getByRole("alert");
-    await alert.waitFor({ timeout: 10_000 });
+    await alert.waitFor();
     return (await alert.textContent()) ?? "";
   }
 

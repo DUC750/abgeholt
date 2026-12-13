@@ -9,10 +9,8 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 6 #84 (Design): Linie zwischen den Kontozeilen unter der stehenden Spalte", () => {
   let uiDir: string;
@@ -27,7 +25,7 @@ describe("Nachprüfung 6 #84 (Design): Linie zwischen den Kontozeilen unter der 
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -57,7 +55,7 @@ describe("Nachprüfung 6 #84 (Design): Linie zwischen den Kontozeilen unter der 
         name: `Ziel mit langem Namen ${n}`,
         url: `https://ziel-${n}.example/upload`,
       });
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1000, height: 900 },
       deviceScaleFactor: 1,
@@ -65,7 +63,7 @@ describe("Nachprüfung 6 #84 (Design): Linie zwischen den Kontozeilen unter der 
     });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
-    await expect.poll(() => page.locator("ul[aria-label] > li").count(), POLL).toBe(names.length);
+    await uiPoll(() => page.locator("ul[aria-label] > li").count()).toBe(names.length);
     const rows = await page.evaluate(() => {
       // Ein halbes Pixel über der Liste, wie es eine Zeile Text mit krummer Höhe ergibt
       document.body.style.paddingTop = "0.5px";

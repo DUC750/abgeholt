@@ -10,7 +10,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { testDir, uiContext, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -108,7 +108,7 @@ describe("Abfrage des Stands in der Oberfläche", () => {
       fetch: fakeMicrosoft(replies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -119,16 +119,28 @@ describe("Abfrage des Stands in der Oberfläche", () => {
     const page = await context.newPage();
     let answered = () => {};
     const answeredPromise = new Promise<void>((r) => (answered = r));
+    let release = () => {};
+    const released = new Promise<void>((r) => (release = r));
     let first = true;
-    // Die erste Abfrage holt den Stand „declined“ vom Server, kommt aber erst nach dem Abbrechen an
+    // Gehalten wird die erste Abfrage nach dem Verbinden (die regelmäßige), nicht die beim Öffnen der Seite
+    let connecting = false;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith(STATUS_PATH)) connecting = true;
+    });
+    // Die erste Abfrage holt den Stand „declined“ vom Server, kommt aber erst nach dem Abbrechen an. Beides ist keine
+    // Frage der Zeit: Sie fragt den Server, bis er „declined“ meldet, und hält die Antwort, bis die Oberfläche das
+    // Abbrechen zeigt (#132)
     await page.route(`**${STATUS_PATH}`, async (route) => {
-      if (route.request().method() !== "GET" || !first) return route.continue();
+      if (route.request().method() !== "GET" || !connecting || !first) return route.continue();
       first = false;
       replies.push({ error: "authorization_declined" });
-      await new Promise((r) => setTimeout(r, 300));
-      const response = await route.fetch();
+      let response = await route.fetch();
+      while (((await response.json()) as { status: string }).status !== "declined") {
+        await new Promise((r) => setTimeout(r, 100));
+        response = await route.fetch();
+      }
       answered();
-      await new Promise((r) => setTimeout(r, 1500));
+      await released;
       await route.fulfill({ response }).catch(() => {});
     });
     await page.goto(`http://127.0.0.1:${server.port}/#settings/fetching`);
@@ -139,7 +151,18 @@ describe("Abfrage des Stands in der Oberfläche", () => {
     await page.getByText("ABCD-1234").waitFor();
     await answeredPromise;
     await page.getByRole("button", { name: en.cancel, exact: true }).click();
-    await page.waitForTimeout(2500);
+    await page.getByText("ABCD-1234").waitFor({ state: "hidden" });
+    // Jetzt kommt die späte Antwort an; danach drehen die Ereignisschleifen der Seite ein Stück, bis die App sie
+    // verarbeitet hat (kein Zeitraum)
+    const delivered = page.waitForEvent(
+      "requestfinished",
+      (r) => r.method() === "GET" && r.url().endsWith(STATUS_PATH),
+    );
+    release();
+    await delivered;
+    await page.evaluate(async () => {
+      for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+    });
     expect(await page.textContent("body")).not.toContain(en.microsoft_declined);
   });
 });

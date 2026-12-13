@@ -7,7 +7,7 @@
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 describe("Rückmeldung der Einstellungsformulare (Oberfläche)", () => {
@@ -45,7 +45,7 @@ describe("Rückmeldung der Einstellungsformulare (Oberfläche)", () => {
   });
 
   async function open(hash: string): Promise<Page> {
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1000, height: 900 },
     });

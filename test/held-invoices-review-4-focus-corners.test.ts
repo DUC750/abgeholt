@@ -8,10 +8,8 @@
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 4 #84 (Design): linker Fokusrahmen der Kontozeile beim waagerechten Scrollen", () => {
   let uiDir: string;
@@ -26,7 +24,7 @@ describe("Nachprüfung 4 #84 (Design): linker Fokusrahmen der Kontozeile beim wa
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -100,14 +98,14 @@ describe("Nachprüfung 4 #84 (Design): linker Fokusrahmen der Kontozeile beim wa
         name: `Ziel ${n}`,
         url: `https://ziel${n}.example/upload`,
       });
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1100, height: 900 },
       colorScheme: "light",
     });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
-    await expect.poll(() => page.locator("ul[aria-label] > li").count(), POLL).toBe(2);
+    await uiPoll(() => page.locator("ul[aria-label] > li").count()).toBe(2);
     // Mit der Tastatur unterwegs, dann geht der Fokus auf die Zeile wie nach einer Antwort auf die Frage
     await page.keyboard.press("Tab");
     const rowId = await page.evaluate(() => {
@@ -126,13 +124,11 @@ describe("Nachprüfung 4 #84 (Design): linker Fokusrahmen der Kontozeile beim wa
       const panel = document.querySelector("ul[aria-label]")?.parentElement as HTMLElement;
       panel.scrollLeft = 120;
     });
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (document.querySelector("ul[aria-label]") as HTMLElement).parentElement?.scrollLeft,
-        ),
-      )
-      .toBe(120);
+    await uiPoll(() =>
+      page.evaluate(
+        () => (document.querySelector("ul[aria-label]") as HTMLElement).parentElement?.scrollLeft,
+      ),
+    ).toBe(120);
     const scrolled = await gapsOnLeftEdge(page, rowId);
     expect(scrolled.dark, "der Rand der stehenden Spalte ist zu sehen").toBeGreaterThan(20);
     expect(scrolled.light, "Pixelzeilen der Zeile ohne linken Fokusrand beim Scrollen").toBe(0);

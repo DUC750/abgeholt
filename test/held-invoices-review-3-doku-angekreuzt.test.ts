@@ -10,10 +10,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel", () => {
   let uiDir: string;
@@ -29,7 +27,7 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -72,7 +70,7 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
   }
 
   async function open(): Promise<Page> {
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1400, height: 900 },
     });
@@ -92,18 +90,16 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
     });
     const page = await open();
     const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
-    await expect.poll(() => tick.count(), POLL).toBe(1);
+    await uiPoll(() => tick.count()).toBe(1);
     const send = page.getByRole("button", { name: "Senden", exact: true });
     expect(await send.count()).toBe(0);
 
     await tick.click();
     // Der Server zeigt die Frage sofort
-    await expect
-      .poll(async () => (await app.service.getAccount(id)).heldInvoices?.count ?? 0, POLL)
-      .toBe(1);
-    await expect.poll(() => tick.isChecked(), POLL).toBe(true);
+    await uiPoll(async () => (await app.service.getAccount(id)).heldInvoices?.count ?? 0).toBe(1);
+    await uiPoll(() => tick.isChecked()).toBe(true);
     // Die Seite auch
-    await expect.poll(() => send.count(), POLL).toBe(1);
+    await uiPoll(() => send.count()).toBe(1);
   });
 
   it("hakt man das Konto in der Kontenliste am einzigen Ziel ab, verschwindet die Frage, statt veraltet stehen zu bleiben", async () => {
@@ -118,16 +114,14 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
     });
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
-    await expect.poll(() => send.count(), POLL).toBe(1);
+    await uiPoll(() => send.count()).toBe(1);
     const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
 
     await tick.click();
     // Der Server hat keine Frage mehr
-    await expect
-      .poll(async () => (await app.service.getAccount(id)).heldInvoices ?? null, POLL)
-      .toBe(null);
-    await expect.poll(() => tick.isChecked(), POLL).toBe(false);
+    await uiPoll(async () => (await app.service.getAccount(id)).heldInvoices ?? null).toBe(null);
+    await uiPoll(() => tick.isChecked()).toBe(false);
     // Die Seite auch nicht
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
   });
 });

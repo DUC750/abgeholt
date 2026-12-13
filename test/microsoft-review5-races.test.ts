@@ -10,7 +10,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, until } from "./helpers.ts";
+import { testDir, uiContext, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -164,7 +164,7 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
       fetch: fakeMicrosoft(tokenReplies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -202,9 +202,7 @@ describe("Mit Microsoft verbinden in der Oberfläche, Runde 6", () => {
     const replies: Reply[] = [granted("at-1", "rt-1")];
     const { page, base } = await open(replies);
     await connect(page);
-    await page
-      .getByText(en.microsoft_connected_badge, { exact: true })
-      .waitFor({ timeout: 10_000 });
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
     // Erneut verbinden: Microsoft wartet
     await page.getByRole("button", { name: en.microsoft_reconnect }).click();
     await page.getByText("ABCD-1234").waitFor();

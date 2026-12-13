@@ -8,11 +8,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-/** Unter Last (volle Suite, Chromium) braucht die Antwort länger als die Vorgabe von expect.poll (1 s) */
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
   let uiDir: string;
@@ -28,7 +25,7 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -73,7 +70,7 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
   }
 
   async function open(locale = "de-DE", viewport = { width: 1400, height: 900 }): Promise<Page> {
-    const context = await browser.newContext({ locale, viewport });
+    const context = await uiContext(browser, { locale, viewport });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     return page;
@@ -91,9 +88,9 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
     await app.service.createWebhook({ name: "Buchhaltung", url: "https://bh.example/upload" });
     const page = await open();
     await page.getByRole("button", { name: "Senden", exact: true }).click();
-    await expect
-      .poll(() => page.getByRole("status").textContent(), POLL)
-      .toBe("Telekom: an 2 Ziele gesendet.");
+    await uiPoll(() => page.getByRole("status").textContent()).toBe(
+      "Telekom: an 2 Ziele gesendet.",
+    );
     expect(await app.service.listDeliveries({})).toHaveLength(6);
   });
 
@@ -104,7 +101,7 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
     const send = page.getByRole("button", { name: "Send", exact: true });
     await send.focus();
     await page.keyboard.press("Enter");
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1500);
     expect(await page.getByRole("status").textContent()).toBe("Telekom: sent to 1 destination.");
@@ -119,7 +116,7 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
     const page = await open("de-DE", { width: 390, height: 844 });
     const keep = page.getByRole("button", { name: "Nicht senden, nur künftige" });
     await keep.click();
-    await expect.poll(() => keep.count(), POLL).toBe(0);
+    await uiPoll(() => keep.count()).toBe(0);
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1500);
     expect(await page.getByRole("status").textContent()).toBe(

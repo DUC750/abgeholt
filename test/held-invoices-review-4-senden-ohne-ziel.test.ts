@@ -12,10 +12,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 4 #84 (TDD): „Senden“, wenn beim Klick kein Ziel mehr gilt", () => {
   let uiDir: string;
@@ -31,7 +29,7 @@ describe("Nachprüfung 4 #84 (TDD): „Senden“, wenn beim Klick kein Ziel mehr
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -75,7 +73,7 @@ describe("Nachprüfung 4 #84 (TDD): „Senden“, wenn beim Klick kein Ziel mehr
   }
 
   async function open(locale = "de-DE"): Promise<Page> {
-    const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 } });
+    const context = await uiContext(browser, { locale, viewport: { width: 1400, height: 900 } });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     return page;
@@ -89,11 +87,11 @@ describe("Nachprüfung 4 #84 (TDD): „Senden“, wenn beim Klick kein Ziel mehr
     });
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
-    await expect.poll(() => send.count(), POLL).toBe(1);
+    await uiPoll(() => send.count()).toBe(1);
     // Anderswo (zweiter Tab, API) wird das Ziel ausgeschaltet; die Seite zeigt die Frage noch
     await app.service.updateWebhook(hook.id, { enabled: false });
     await send.click();
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     expect(await app.service.listDeliveries({})).toHaveLength(0);
 
     // Ein Ziel kommt dazu, das das Konto bekommt
@@ -112,17 +110,14 @@ describe("Nachprüfung 4 #84 (TDD): „Senden“, wenn beim Klick kein Ziel mehr
     });
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
-    await expect.poll(() => send.count(), POLL).toBe(1);
+    await uiPoll(() => send.count()).toBe(1);
     await app.service.updateWebhook(hook.id, { enabled: false });
     await send.click();
     // Nach der Antwort ist die Live-Region gefüllt oder die Fehlermeldung steht
-    await expect
-      .poll(
-        async () =>
-          `${await page.locator("p[role=status].text-success").textContent()}|${(await page.getByRole("alert").count()) > 0}`,
-        POLL,
-      )
-      .not.toBe("|false");
+    await uiPoll(
+      async () =>
+        `${await page.locator("p[role=status].text-success").textContent()}|${(await page.getByRole("alert").count()) > 0}`,
+    ).not.toBe("|false");
     expect(await page.locator("p[role=status].text-success").textContent()).not.toContain(
       "gesendet",
     );

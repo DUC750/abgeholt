@@ -9,10 +9,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", () => {
   let uiDir: string;
@@ -28,7 +26,7 @@ describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", (
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -72,7 +70,7 @@ describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", (
   }
 
   async function open(locale = "de-DE"): Promise<Page> {
-    const context = await browser.newContext({ locale, viewport: { width: 1400, height: 900 } });
+    const context = await uiContext(browser, { locale, viewport: { width: 1400, height: 900 } });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
     return page;
@@ -83,10 +81,10 @@ describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", (
     await app.service.createWebhook({ name: "Steuerberatung", url: "https://stb.example/upload" });
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
-    await expect.poll(() => send.count(), POLL).toBe(1);
+    await uiPoll(() => send.count()).toBe(1);
     app.service.releaseAccount(id, { send: false });
     await send.click();
-    await expect.poll(() => send.count(), POLL).toBe(0);
+    await uiPoll(() => send.count()).toBe(0);
     expect(await page.getByRole("alert").textContent()).toBe(
       "Die Frage zu diesem Konto ist schon beantwortet",
     );
@@ -111,9 +109,9 @@ describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", (
           : route.abort("internetdisconnected"),
       );
       const send = page.getByRole("button", { name: "Senden", exact: true });
-      await expect.poll(() => send.count(), POLL).toBe(1);
+      await uiPoll(() => send.count()).toBe(1);
       await send.click();
-      await expect.poll(() => page.getByRole("alert").count(), POLL).toBe(1);
+      await uiPoll(() => page.getByRole("alert").count()).toBe(1);
       // Das Neuladen nach dem Fehler abwarten
       await page.waitForTimeout(1500);
       expect(await send.count()).toBe(1);

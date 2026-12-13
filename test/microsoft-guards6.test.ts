@@ -7,7 +7,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import en from "../messages/en.json" with { type: "json" };
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { pauseClock, testDir, trackRequests, uiContext } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -49,14 +49,19 @@ const STATUS_PATH = "/api/v1/settings/mail/microsoft";
  */
 async function holdNextStatus(page: Page, ms?: number) {
   let armed = true;
+  let holding = () => {};
+  /** Erfüllt sich, sobald die Abfrage beim Test angekommen ist und festgehalten wird */
+  const held = new Promise<void>((resolve) => (holding = resolve));
   await page.route(`**${STATUS_PATH}`, async (route) => {
     if (!armed || route.request().method() !== "GET") return route.fallback();
     armed = false;
+    holding();
     if (ms === undefined) return; // nie beantwortet
     const response = await route.fetch();
     await new Promise((r) => setTimeout(r, ms));
     await route.fulfill({ response }).catch(() => {});
   });
+  return { held };
 }
 
 function setupUi(name: string) {
@@ -83,7 +88,7 @@ function setupUi(name: string) {
     stop = async () => {};
   });
 
-  return async function open(tokenReplies: Reply[]) {
+  return async function open(tokenReplies: Reply[], prepare?: (page: Page) => Promise<unknown>) {
     const t = await testDir(name);
     const app = await createApp({
       dataDir: t.dir,
@@ -93,7 +98,7 @@ function setupUi(name: string) {
       fetch: fakeMicrosoft(tokenReplies),
     });
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
-    const context = await browser.newContext({ locale: "en-US" });
+    const context = await uiContext(browser, { locale: "en-US" });
     stop = async () => {
       await context.close();
       server.stop(true);
@@ -102,6 +107,7 @@ function setupUi(name: string) {
     };
     await context.addInitScript(() => localStorage.setItem("PARAGLIDE_LOCALE", "en"));
     const page = await context.newPage();
+    await prepare?.(page);
     const base = `http://127.0.0.1:${server.port}`;
     await page.goto(`${base}/#settings/fetching`);
     await fillMicrosoft(page);
@@ -147,17 +153,21 @@ describe("Mit Microsoft verbinden in der Oberfläche, Gegenproben Runde 7", () =
   });
 
   it("Abfrage des Stands hängt, dann Tabwechsel: sonst wartet das neue Formular auf die hängende Abfrage des alten, und Code und Link erscheinen nicht wieder", async () => {
-    const { page, base } = await open([]);
+    const { page, base } = await open([], (p) => p.clock.install());
+    const asks = trackRequests(page, STATUS_PATH);
     // Die erste Abfrage nach dem Verbinden bekommt nie eine Antwort
-    await holdNextStatus(page);
+    const hung = await holdNextStatus(page);
     await connect(page);
     await page.getByText("CODE-1").waitFor();
-    await page.waitForTimeout(2500);
+    await hung.held;
+    // Die Seitenuhr steht still: Das Zeitlimit (10 s) der hängenden Abfrage kann nicht ablaufen
+    await pauseClock(page);
     await page.goto(`${base}/#settings/forwarding`);
     await page.waitForTimeout(300);
     await page.goto(`${base}/#settings/fetching`);
     // Der Server wartet noch: Microsoft und der Code stehen wieder da, lange vor dem Zeitlimit (10 s)
-    await page.getByText("CODE-1").waitFor({ timeout: 5000 });
+    await page.getByText("CODE-1").waitFor();
+    expect(asks.failed()).toBe(0);
     expect(await page.getByLabel("Provider").inputValue()).toBe("microsoft");
   });
 });

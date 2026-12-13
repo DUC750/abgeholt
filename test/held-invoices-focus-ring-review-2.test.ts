@@ -9,10 +9,8 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
-import { testDir } from "./helpers.ts";
+import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
-
-const POLL = { timeout: 10_000 };
 
 describe("Nachprüfung 2 #84: Fokusrahmen der Kontozeile", () => {
   let uiDir: string;
@@ -28,7 +26,7 @@ describe("Nachprüfung 2 #84: Fokusrahmen der Kontozeile", () => {
     removeUi = t.cleanup;
     uiDir = `${t.dir}/dist`;
     await buildUi(uiDir);
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await removeUi();
@@ -71,7 +69,7 @@ describe("Nachprüfung 2 #84: Fokusrahmen der Kontozeile", () => {
   }
 
   async function open(theme: "light" | "dark"): Promise<Page> {
-    const context = await browser.newContext({
+    const context = await uiContext(browser, {
       locale: "de-DE",
       viewport: { width: 1400, height: 900 },
       colorScheme: theme,
@@ -134,10 +132,8 @@ describe("Nachprüfung 2 #84: Fokusrahmen der Kontozeile", () => {
       const send = page.getByRole("button", { name: "Senden", exact: true });
       await send.focus();
       await page.keyboard.press("Enter");
-      await expect.poll(() => send.count(), POLL).toBe(0);
-      await expect
-        .poll(() => page.evaluate(() => document.activeElement?.tagName), POLL)
-        .toBe("LI");
+      await uiPoll(() => send.count()).toBe(0);
+      await uiPoll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("LI");
       const px = await ringPixels(page);
       // Rahmen in --foreground: hell fast schwarz, dunkel fast weiß; die Fläche innen ist der Hintergrund
       const isRing = (v: number) => (theme === "light" ? v < 60 : v > 195);
