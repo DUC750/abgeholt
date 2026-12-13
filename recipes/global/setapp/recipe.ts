@@ -25,25 +25,42 @@ export interface SetappInvoice {
   status: string;
 }
 
-/** Die Sitzung (NextAuth): Status der Antwort und Zugriffstoken; ohne Anmeldung kommt 200 ohne Token */
+/**
+ * Die Sitzung (NextAuth): Status der Antwort, ob sie JSON war, und das Zugriffstoken; ohne Anmeldung kommt 200 mit
+ * JSON ohne Token
+ */
 async function readSession(
   request: APIRequestContext,
-): Promise<{ status: number; token: string | null }> {
+): Promise<{ status: number; json: boolean; token: string | null }> {
   const response = await request.get(`${ACCOUNT}/api/auth/session`);
-  if (!response.ok()) return { status: response.status(), token: null };
-  const session = (await response.json().catch(() => null)) as { accessToken?: string } | null;
-  return { status: response.status(), token: session?.accessToken ?? null };
+  if (!response.ok()) return { status: response.status(), json: false, token: null };
+  const session = (await response.json().catch(() => undefined)) as
+    | { accessToken?: string }
+    | null
+    | undefined;
+  return {
+    status: response.status(),
+    json: session !== undefined,
+    token: session?.accessToken ?? null,
+  };
 }
 
-/** Zugriffstoken der angemeldeten Sitzung; `null` ohne Sitzung oder wenn Setapp nicht antwortet */
+/**
+ * Zugriffstoken der angemeldeten Sitzung; `null` ohne Sitzung, bei einem Fehlerstatus oder einer Antwort, die kein
+ * JSON ist. Antwortet Setapp gar nicht, wirft es
+ */
 async function accessToken(request: APIRequestContext): Promise<string | null> {
   return (await readSession(request)).token;
 }
 
-/** Im Abruf: Sitzung ohne Token heißt „Anmeldung nötig“, eine Antwort mit Fehlerstatus ist ein gewöhnlicher Fehler */
+/**
+ * Im Abruf: Sitzung ohne Token heißt „Anmeldung nötig“; eine Antwort mit Fehlerstatus oder ohne JSON (etwa eine
+ * Wartungsseite) ist ein gewöhnlicher Fehler
+ */
 async function requireToken(request: APIRequestContext): Promise<string> {
-  const { status, token } = await readSession(request);
+  const { status, json, token } = await readSession(request);
   if (status >= 400) throw new Error(`Setapp session: HTTP ${status}`);
+  if (!json) throw new Error("Setapp session: unexpected answer (no JSON)");
   if (!token) throw new LoginRequiredError("Not signed in to Setapp: please log in again");
   return token;
 }

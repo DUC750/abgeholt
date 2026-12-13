@@ -37,6 +37,7 @@ export const WAITS = { dataMs: 5_000, extranetMs: 30_000 };
 /** Was die Rechnungsseite zeigt, wenn keine Rechnungen zu lesen sind (außer „kein Zugriff“ und Anmeldung) */
 const FAILURES = {
   blocked: "Booking.com blocked the page; try again later",
+  elsewhere: "Booking.com sent the Finance page to another address (maintenance?); try again later",
   unknown:
     "No invoice data on the Finance page (missing permission, a confirmation request or a changed page)",
 };
@@ -82,6 +83,12 @@ function isExtranet(url: string): boolean {
   return origin === ORIGIN && !/sign-?in|log-?in/i.test(pathname);
 }
 
+/** Die Anmeldung von Booking: account.booking.com oder eine Anmeldeseite im Extranet */
+function isSignIn(url: string): boolean {
+  const { hostname, origin } = new URL(url);
+  return hostname === "account.booking.com" || (origin === ORIGIN && !isExtranet(url));
+}
+
 /**
  * Sitzungskennung aus der Adresse des Tabs. Zeigt er eine Seite ohne sie (etwa „kein Zugriff“), gilt die zuletzt
  * gesehene; ist die inzwischen abgelaufen, leitet Booking beim nächsten Aufruf auf die Anmeldung um.
@@ -115,7 +122,7 @@ async function readExtranet(
 ): Promise<"signed-in" | "signed-out" | "challenge" | "timeout"> {
   for (let waited = 0; ; waited += 500) {
     const url = page.url();
-    if (new URL(url).hostname === "account.booking.com") return "signed-out";
+    if (isSignIn(url)) return "signed-out";
     const signedIn = isExtranet(url) && new URL(url).searchParams.has("ses");
     if (signedIn && (await page.locator(PROPERTY_LINKS).count()) > 0) return "signed-in";
     const asksCode = (await page.locator(CHALLENGE_FIELDS).count()) > 0;
@@ -251,7 +258,9 @@ async function readInvoicesPage(
   property: string,
   status: number | undefined,
 ): Promise<PageState> {
-  if (!isExtranet(page.url())) return { kind: "signed-out" };
+  if (isSignIn(page.url())) return { kind: "signed-out" };
+  // Eine andere Seite (etwa eine Wartungsseite): keine Umleitung auf die Anmeldung
+  if (!isExtranet(page.url())) return { kind: "elsewhere" };
   // Lädt die Seite gerade neu (Umleitung per Skript), gibt es noch nichts zu lesen
   const found = await page.evaluate(readStore, { selector: STORE, property }).catch(() => null);
   if (found && found.invoices.length > 0) return { kind: "data", ...found };
