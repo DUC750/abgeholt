@@ -86,7 +86,7 @@ interface, the API, the MCP server or a log.
 - **Address:** it must be exactly the account you sign in with at Microsoft. Otherwise Microsoft rejects the mailbox,
   even though **Connected** is shown.
 - **No longer valid:** if the connection expires or you remove Abgeholt's access in your Microsoft account, the test
-  and the fetch say so, and the mailbox offers **Reconnect**.
+  and the fetch say so, and the mailbox offers **Reconnect**, with a note next to its buttons.
 
 ## On a server { #auf-einem-server }
 

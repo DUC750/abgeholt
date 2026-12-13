@@ -53,6 +53,11 @@ const ConnectionState = (props: { saved: MailSettings; reconnect: JSX.Element })
   </Show>
 );
 
+/** Bei den Knöpfen des Postfachs, weil der Alarm oben am Handy außer Sicht ist (#131) */
+export const ReconnectHint = () => (
+  <p class="rounded-md bg-warning-surface px-3 py-2">{m.mailbox_reconnect_hint()}</p>
+);
+
 /** Eigene App bei Microsoft; offen, wenn Abgeholt keine Client-ID mitbringt oder eine eigene gespeichert ist */
 const OwnApp = (props: { saved: MailSettings | null; builtIn: boolean }) => (
   <details

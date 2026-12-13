@@ -226,4 +226,30 @@ describe("Mit Microsoft verbinden in der Oberfläche", () => {
     expect(await alert.count()).toBe(1);
     expect(await alert.textContent()).toContain(en.microsoft_needs_reconnect);
   });
+
+  it("Verbindung gilt nicht mehr: am Handy steht es bei den Knöpfen; sonst steht es nur im Alarm außer Sicht", async () => {
+    const replies: Reply[] = [
+      { token_type: "Bearer", expires_in: 0, access_token: "at-1", refresh_token: "rt-1" },
+    ];
+    const { page } = await open(replies, (p) => p.setViewportSize({ width: 375, height: 667 }));
+    await connect(page);
+    await page
+      .getByText(en.microsoft_connected.replace("{user}", "ich@firma.test"))
+      .first()
+      .waitFor();
+    replies.push({ error: "invalid_grant", error_codes: [70000] });
+    await page.getByRole("button", { name: en.mailbox_test }).click();
+    await page.getByText(en.microsoft_needs_reconnect).waitFor();
+    const form = page.locator("form").filter({ has: page.getByLabel("Provider") });
+    const save = form.getByRole("button", { name: en.save });
+    await save.scrollIntoViewIfNeeded();
+    const hint = form.getByText(en.mailbox_reconnect_hint);
+    const box = await hint.boundingBox();
+    const buttons = await save.boundingBox();
+    if (!(box && buttons)) throw new Error("Maße fehlen");
+    // Direkt über den Knöpfen und ohne Hochscrollen im Bild
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(buttons.y);
+    expect(buttons.y - (box.y + box.height)).toBeLessThan(40);
+  });
 });

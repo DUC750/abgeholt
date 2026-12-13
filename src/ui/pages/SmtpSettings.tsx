@@ -172,8 +172,9 @@ function createServerState(source: () => Source, saved: () => SmtpSettings | nul
   const [own, setOwn] = createSignal(() => serverStart("own", saved()));
   const [box, setBox] = createSignal(() => serverStart("mailbox", saved()));
   const server = () => (source() === "own" ? own() : box());
+  // Aus dem vorigen Stand: Eine Vorlage setzt Server und Port direkt nacheinander (#131)
   const setServer = (patch: Partial<{ host: string; port: string }>) =>
-    source() === "own" ? setOwn({ ...own(), ...patch }) : setBox({ ...box(), ...patch });
+    (source() === "own" ? setOwn : setBox)((previous) => ({ ...previous, ...patch }));
   return [server, setServer] as const;
 }
 

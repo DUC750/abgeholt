@@ -116,4 +116,35 @@ describe("„Anderer Server“ in den Einstellungen (Oberfläche)", () => {
     await uiPoll(() => page.getByLabel("SMTP-Server").inputValue()).toBe("smtp.eigen.test");
     await uiPoll(() => page.getByLabel("Port").inputValue()).toBe("2525");
   });
+
+  it("Versand mit eigenem Zugang: eine Vorlage übernimmt Server und Port (#131)", async () => {
+    const page = await open("forwarding");
+    await page.getByLabel("Eigener Zugang").check();
+    await provider(page).selectOption("gmx");
+    await uiPoll(() => page.getByLabel("SMTP-Server").inputValue()).toBe("mail.gmx.net");
+    await uiPoll(() => page.getByLabel("Port").inputValue()).toBe("587");
+    await uiPoll(() => provider(page).inputValue()).toBe("gmx");
+  });
+
+  for (const [way, change] of [
+    ["Anbieter", (page: Page) => provider(page).selectOption("microsoft")],
+    ["Server", (page: Page) => page.getByLabel("IMAP-Server").fill("outlook.office365.com")],
+  ] as const) {
+    it(`Postfach: Wechsel zu Microsoft über ${way} nimmt den Fehler des letzten IMAP-Tests weg (#131)`, async () => {
+      await app.service.saveMailSettings({
+        host: "imap.eigen.test",
+        port: 993,
+        user: "ich@beispiel.test",
+        password: "Pw-postfach-7q2m",
+      });
+      const page = await open("fetching");
+      const form = page.locator("form").filter({ has: provider(page) });
+      await form.getByRole("button", { name: "Verbindung testen" }).click();
+      await form.getByRole("alert").waitFor();
+      await change(page);
+      // Microsoft ist gewählt: Server und Port sind weg
+      await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
+      await uiPoll(() => form.getByRole("alert").count()).toBe(0);
+    });
+  }
 });
