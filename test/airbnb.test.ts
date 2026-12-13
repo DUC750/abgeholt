@@ -436,7 +436,8 @@ describe("Rezept airbnb: Anmeldung prüfen", () => {
     const { page } = await plainSite((url) =>
       url.pathname === "/login"
         ? { body: "<h1>Log in</h1>" }
-        : { status: 302, body: "", headers: { location: "https://www.airbnb.com/login" } },
+        : // Sofort per Skript: Eine Umleitung mit Status 302 ginge an `route` vorbei ins echte Netz
+          { body: `<script>location.replace("https://www.airbnb.com/login")</script>` },
     );
     expect(await isSignedIn(page, 0)).toBe(false);
   });
