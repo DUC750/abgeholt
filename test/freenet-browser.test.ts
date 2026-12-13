@@ -4,8 +4,8 @@
  */
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import recipe, { type FreenetInvoice } from "../recipes/de/freenet/recipe.ts";
-import { RecipeStepError } from "../src/recipe/contract.ts";
+import recipe, { type FreenetInvoice, WAITS } from "../recipes/de/freenet/recipe.ts";
+import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
 import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const PDF = "https://api.md.de/v1/invoice/invoices/MC.X0000000001/pdf";
@@ -325,6 +325,72 @@ describe("Rezept freenet-de im Browser: Token erneuern", () => {
       expect((error as Error).message).toMatch(/kein PDF/);
     } finally {
       await fake.context.close();
+    }
+  });
+});
+
+describe("Rezept freenet-de im Browser: Sitzung läuft mitten im Abruf ab", () => {
+  /** Der Fehler des Rezepts, auch wenn ein Schritt (`ctx.step`) ihn verpackt */
+  async function failure(promise: Promise<unknown>): Promise<Error> {
+    const error = await promise.then(
+      () => expect.unreachable("der Abruf sollte scheitern"),
+      (e: Error) => e,
+    );
+    return error instanceof RecipeStepError ? (error.cause as Error) : error;
+  }
+
+  /** Seite ohne Token, die auf den Login von freenet umleitet */
+  async function openSignedOut() {
+    const { page, context } = await openFake({ invoices: [], tokens: [] });
+    // Per Skript: Eine Umleitung mit Status 302 ginge an `route` vorbei ins Netz
+    await context.route("https://www.freenet.de/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace("https://id.freenet.de/login")</script>`,
+      }),
+    );
+    await context.route("https://id.freenet.de/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<h1>Anmelden</h1>" }),
+    );
+    return { page, context };
+  }
+
+  it("meldet die Umleitung auf den Login in der Liste als Anmeldung nötig, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    const { page, context } = await openSignedOut();
+    try {
+      const error = await failure(
+        recipe.listInvoices(ctxFor(page, context), { since: "2026-01-01" }),
+      );
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      expect(error.message).toContain("bitte erneut anmelden");
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("meldet die Umleitung auf den Login beim Download als Anmeldung nötig, sonst lädt der Abruf mit abgelaufener Sitzung weiter", async () => {
+    const { page, context } = await openSignedOut();
+    try {
+      const error = await failure(recipe.download(ctxFor(page, context), ref()));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("meldet eine Seite, die kein Token anlegt und nicht umleitet, als gewöhnlichen Fehler, sonst hieße eine Zeitüberschreitung „Anmeldung nötig“", async () => {
+    const { page, context } = await openFake({ invoices: [], tokens: [] });
+    const before = { ...WAITS };
+    Object.assign(WAITS, { tokenMs: 2_000 });
+    try {
+      const error = await failure(
+        recipe.listInvoices(ctxFor(page, context), { since: "2026-01-01" }),
+      );
+      expect(error).not.toBeInstanceOf(LoginRequiredError);
+      expect(error.message).toContain("kein gültiges Token");
+    } finally {
+      Object.assign(WAITS, before);
+      await context.close();
     }
   });
 });

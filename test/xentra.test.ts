@@ -5,10 +5,23 @@
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import recipe, { openBilling } from "../recipes/global/xentra/recipe.ts";
-import type { BrowserContextForRecipe } from "../src/recipe/contract.ts";
+import {
+  type BrowserContextForRecipe,
+  LoginRequiredError,
+  RecipeStepError,
+} from "../src/recipe/contract.ts";
 import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const GUEST = "Erika Beispielgast";
+
+/** Der Fehler des Rezepts, auch wenn ein Schritt (`ctx.step`) ihn verpackt */
+async function failure(promise: Promise<unknown>): Promise<Error> {
+  const error = await promise.then(
+    () => expect.unreachable("der Abruf sollte scheitern"),
+    (e: Error) => e,
+  );
+  return error instanceof RecipeStepError ? (error.cause as Error) : error;
+}
 
 function entry(id: string, date: string, total: number, status = "paid") {
   return {
@@ -172,11 +185,19 @@ describe("Rezept xentra: Liste und PDF", () => {
     await context.close();
   });
 
-  it("meldet die abgelaufene Sitzung, wenn Xentra beim Lesen der Liste auf die Anmeldung umleitet", async () => {
+  it("meldet Anmeldung nötig, wenn Xentra beim Lesen der Liste auf die Anmeldung umleitet, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
     const { context, ctx } = await openFake(REDIRECT_PAGE);
-    await expect(recipe.listInvoices(ctx, { since: "2026-01-01" })).rejects.toThrow(
-      "Session expired",
-    );
+    const error = await failure(recipe.listInvoices(ctx, { since: "2026-01-01" }));
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(error.message).toContain("Session expired");
+    await context.close();
+  });
+
+  it("meldet einen Serverfehler bei der Liste als gewöhnlichen Fehler, sonst hieße ein Ausfall „Anmeldung nötig“", async () => {
+    const { context, ctx } = await openFake(BILLING_PAGE, { message: "Internal" }, 500);
+    const error = await failure(recipe.listInvoices(ctx, { since: "2026-01-01" }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(error.message).toContain("HTTP 500");
     await context.close();
   });
 
@@ -186,7 +207,7 @@ describe("Rezept xentra: Liste und PDF", () => {
     await context.close();
   });
 
-  it("verlangt beim PDF eine neue Anmeldung bei 401 und 403 und ruft keine fremde Adresse auf", async () => {
+  it("verlangt beim PDF eine neue Anmeldung bei 401, nicht bei 403 (kein Zugriff), und ruft keine fremde Adresse auf", async () => {
     const { context, ctx } = await openFake(BILLING_PAGE);
     const [invoice] = await recipe.listInvoices(ctx, { since: "2026-10-01" });
     const called: string[] = [];
@@ -194,10 +215,15 @@ describe("Rezept xentra: Liste und PDF", () => {
       called.push(url);
       return { status: 200, contentType: "application/pdf", bytes: new Uint8Array() };
     };
-    for (const status of [401, 403]) {
-      const denied = fakeDownload(ctx, fetchFile, { status });
-      await expect(recipe.download(denied.ctx, invoice!)).rejects.toThrow("log in again");
-    }
+    const rejected = fakeDownload(ctx, fetchFile, { status: 401 });
+    const expired = await failure(recipe.download(rejected.ctx, invoice!));
+    expect(expired).toBeInstanceOf(LoginRequiredError);
+    expect(expired.message).toContain("log in again");
+    // Sonst hieße „kein Zugriff“ „Anmeldung nötig“, und eine neue Anmeldung änderte nichts
+    const forbidden = fakeDownload(ctx, fetchFile, { status: 403 });
+    const denied = await failure(recipe.download(forbidden.ctx, invoice!));
+    expect(denied).not.toBeInstanceOf(LoginRequiredError);
+    expect(denied.message).toContain("HTTP 403");
     const foreign = fakeDownload(ctx, fetchFile, { downloadUrl: "https://example.org/a.pdf" });
     await expect(recipe.download(foreign.ctx, invoice!)).rejects.toThrow("unexpected address");
     expect(called).toEqual([]);
