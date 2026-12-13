@@ -196,7 +196,7 @@ export const WAITS = { tokenMs: 30_000 };
  * noch nach der letzten Wartezeit); `timeout`, wenn nach `WAITS.tokenMs` weder das eine noch das andere geschah.
  */
 async function waitForToken(page: Page): Promise<"token" | "login" | "timeout"> {
-  for (let waited = 0; waited < WAITS.tokenMs; waited += 1000) {
+  for (let i = 0; i < WAITS.tokenMs / 1000; i++) {
     if (new URL(page.url()).host === LOGIN_HOST) return "login";
     const { status } = await callInPage(page, null).catch(() => ({ status: 0 }));
     if (status === 200) return "token";

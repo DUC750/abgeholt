@@ -17,7 +17,6 @@
 1 recipes/de/freenet/recipe.ts let binary
 1 recipes/de/freenet/recipe.ts let code
 2 recipes/de/freenet/recipe.ts let i
-1 recipes/de/freenet/recipe.ts let result
 3 recipes/de/google/recipe.ts let i
 1 recipes/de/google/recipe.ts let round
 1 recipes/de/google/recipe.ts let withoutInvoice

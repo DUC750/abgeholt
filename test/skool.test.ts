@@ -158,6 +158,8 @@ describe("Rezept skool: Sitzung läuft mitten im Abruf ab", () => {
   async function download(answer: Parameters<Page["route"]>[1]) {
     const context = await browser.newContext();
     const page = await context.newPage();
+    // Nichts geht ins Netz: Was nicht zu www.skool.com geht, bricht ab
+    await page.route("**/*", (route) => route.abort());
     await page.route("https://www.skool.com/**", answer);
     const ctx = browserContext(baseContext(recipe, { secrets: {} }), page, context);
     const error = await recipe.download(ctx, invoice).then(

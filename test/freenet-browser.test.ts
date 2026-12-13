@@ -342,6 +342,12 @@ describe("Rezept freenet-de im Browser: Sitzung läuft mitten im Abruf ab", () =
   /** Seite ohne Token, die auf den Login von freenet umleitet */
   async function openSignedOut() {
     const { page, context } = await openFake({ invoices: [], tokens: [] });
+    // Nichts geht ins Netz: Was an keinen erfundenen Host geht, bricht ab (später angemeldete Routen gehen vor)
+    const fake = ["www.freenet.de", "id.freenet.de", "graphql.mobilcom-debitel.services"];
+    await context.route(
+      (url) => !fake.includes(url.host),
+      (route) => route.abort(),
+    );
     // Per Skript: Eine Umleitung mit Status 302 ginge an `route` vorbei ins Netz
     await context.route("https://www.freenet.de/**", (route) =>
       route.fulfill({
