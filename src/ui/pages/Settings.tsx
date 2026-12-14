@@ -277,8 +277,11 @@ const MailboxForm = (props: {
   const { host, changeHost, microsoft, askStatus } = createMailboxHost(
     props.saved?.host ?? "",
     () => props.presets.microsoft?.host.toLowerCase(),
-    // Das Ergebnis des letzten Tests gilt für die andere Art der Anmeldung
-    () => test.discard(),
+    // Das Ergebnis des letzten Tests und der Fehler beim Speichern gelten für die andere Art der Anmeldung
+    () => {
+      test.discard();
+      save.setError(null);
+    },
   );
   const [port, setPort] = createSignal(String(props.saved?.port ?? 993));
   const [notice, setNotice] = createSignal<string | null>(null);
