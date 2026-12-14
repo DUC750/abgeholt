@@ -148,6 +148,20 @@ describe("„Anderer Server“ in den Einstellungen (Oberfläche)", () => {
     });
   }
 
+  it("Postfach: der Fehler beim Speichern mit IMAP verschwindet beim Wechsel zu Microsoft (#131)", async () => {
+    const page = await open("fetching");
+    const form = page.locator("form").filter({ has: provider(page) });
+    await provider(page).selectOption("gmail");
+    await page.getByLabel("Port").fill("99999");
+    await page.getByLabel("Benutzername").fill("ich@beispiel.test");
+    await page.getByLabel("Passwort").fill("Pw-postfach-7q2m");
+    await form.getByRole("button", { name: "Speichern" }).click();
+    await form.getByRole("alert").waitFor();
+    await provider(page).selectOption("microsoft");
+    await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
+    await uiPoll(() => form.getByRole("alert").count()).toBe(0);
+  });
+
   const saveMailbox = () =>
     app.service.saveMailSettings({
       host: "imap.eigen.test",
