@@ -4,12 +4,12 @@
  * die Anmeldung bei GitHub mit einem Code. Einreichen geht nur hier, nie über MCP oder ein API-Token.
  */
 import { Check, ExternalLink, FlaskConical, GitPullRequest, X } from "lucide";
-import { createMemo, createSignal, For, Loading, onCleanup, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, refresh, Show } from "solid-js";
 import { api, formatDate, type RecipeTest } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Icon } from "../components/icon.tsx";
 import { m } from "../paraglide/messages.js";
-import { createAction, ErrorMessage } from "./Shared.tsx";
+import { createAction, ErrorMessage, LoadingArea } from "./Shared.tsx";
 
 const CheckItem = (props: { ok: boolean; text: string }) => (
   <li class="flex items-start gap-2">
@@ -42,7 +42,7 @@ export const Submission = (props: { id: string }) => {
     <section class="flex flex-col gap-4 rounded-lg border border-border p-4">
       <h3 class="font-semibold">{m.submit_title()}</h3>
       <TestRun id={props.id} onTested={() => refresh(state)} />
-      <Loading>
+      <LoadingArea>
         <ul class="flex flex-col gap-1.5">
           <CheckItem
             ok={state().readme}
@@ -110,7 +110,7 @@ export const Submission = (props: { id: string }) => {
         >
           {(e) => <SubmissionStatus e={e() as FlatSubmission} onRetry={retry} />}
         </Show>
-      </Loading>
+      </LoadingArea>
     </section>
   );
 };

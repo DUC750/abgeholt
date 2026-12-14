@@ -3,7 +3,7 @@
  * erscheint einmal, mit dem Befehl für Claude Code), Widerrufen mit Rückfrage und die letzten Aufrufe.
  */
 import { KeyRound, Plus } from "lucide";
-import { createMemo, createSignal, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import {
   type AccessSettings,
   type AccessToken,
@@ -23,6 +23,7 @@ import {
   createAction,
   Empty,
   ErrorMessage,
+  LoadingArea,
   LoadingText,
 } from "./Shared.tsx";
 
@@ -38,9 +39,9 @@ const mcpUrl = () => `${location.origin}/api/mcp`;
 export const Access = () => {
   const access = createMemo(() => api.access());
   return (
-    <Loading fallback={<LoadingText />}>
+    <LoadingArea fallback={<LoadingText />}>
       <AccessContent access={access()} onChanged={() => refresh(access)} />
-    </Loading>
+    </LoadingArea>
   );
 };
 

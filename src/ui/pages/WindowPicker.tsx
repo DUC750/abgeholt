@@ -2,10 +2,10 @@
  * Einstellungen › Darstellung: ob sich die Oberfläche als eigenes Fenster (App-Modus) oder als Tab im Browser öffnet.
  * Nur in der App auf dem Rechner; als Server öffnet Abgeholt keine Oberfläche. Speichert gleich bei der Auswahl.
  */
-import { createMemo, Loading, refresh, Show } from "solid-js";
+import { createMemo, refresh, Show } from "solid-js";
 import { api, type WindowSettings } from "../api.ts";
 import { m } from "../paraglide/messages.js";
-import { createAction, ErrorMessage } from "./Shared.tsx";
+import { createAction, ErrorMessage, LoadingArea } from "./Shared.tsx";
 
 const OPTIONS: { value: WindowSettings["open"]; name: () => string }[] = [
   { value: "app", name: m.open_app },
@@ -16,7 +16,7 @@ export const WindowPicker = () => {
   const setting = createMemo(() => api.windowSettings());
   const save = createAction();
   return (
-    <Loading>
+    <LoadingArea>
       <Show when={setting().local}>
         <div class="flex flex-col gap-1.5">
           <ErrorMessage text={save.error()} />
@@ -40,6 +40,6 @@ export const WindowPicker = () => {
           <p class="text-meta text-muted-foreground">{m.open_hint()}</p>
         </div>
       </Show>
-    </Loading>
+    </LoadingArea>
   );
 };

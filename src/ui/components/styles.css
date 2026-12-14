@@ -227,3 +227,8 @@ select:not([data-custom-select]) {
     width: 100%;
   }
 }
+
+/* „Nicht erreichbar“ nur einmal je Dialog und Tab (#131, LoadingArea in pages/Shared.tsx) */
+:is(dialog, [role="tabpanel"]):has([data-unreachable="first"]) [data-unreachable="repeat"] {
+  display: none;
+}

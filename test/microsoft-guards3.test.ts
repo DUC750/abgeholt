@@ -10,7 +10,7 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
 import { loadCipher } from "../src/server/secrets.ts";
 import { createService } from "../src/server/service.ts";
-import { testDir, uiContext, until } from "./helpers.ts";
+import { settle, testDir, uiContext, until } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
 
 const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
@@ -160,9 +160,7 @@ describe("Abfrage des Stands in der Oberfläche", () => {
     );
     release();
     await delivered;
-    await page.evaluate(async () => {
-      for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
-    });
+    await settle(page);
     expect(await page.textContent("body")).not.toContain(en.microsoft_declined);
   });
 });

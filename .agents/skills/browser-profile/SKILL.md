@@ -49,3 +49,7 @@ Fenster des Profils schließen, neu starten.
 
 Nach dem Start den Nutzer bitten, sich im Fenster „Abgeholt-Browser“ beim Portal anzumelden (2FA inklusive).
 Prüfen, ob es geklappt hat, mit einem Blick per MCP auf die Rechnungsseite.
+
+## Aufräumen
+
+Was nach dem Erkunden zu löschen ist, steht im Skill `recipe-author` unter „Regeln“.

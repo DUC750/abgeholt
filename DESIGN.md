@@ -97,7 +97,8 @@ Eigene Komponenten in `src/ui/components/`, ohne Bibliothek, auf nativen Element
 | Tabelle | `<table>` mit `<caption>` (unsichtbar) | dicht, Zeilen mit Linie, waagerecht scrollbar |
 
 Aktionen sperren sich, solange sie laufen (kein doppelter Klick), und melden Erfolg in einer bleibenden
-Live-Region (`role="status"`), Fehler mit `role="alert"`.
+Live-Region (`role="status"`), Fehler mit `role="alert"`. In den Formularen der
+Einstellungen (Postfach, Versand, Zeitplan) steht die Rückmeldung nach Speichern oder Testen bei den Knöpfen.
 
 Zustände eines Abrufs und einer Zustellung als Badge, jeder Ton mit Fläche: läuft (`warning`), wartet auf dich (`warning`), erfolgreich
 (`success`), Anmeldung nötig (`warning`), fehlgeschlagen (`danger`); wartet, zugestellt, gescheitert.

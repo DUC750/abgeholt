@@ -369,6 +369,7 @@ function prBody(overview: Awaited<ReturnType<typeof getSubmission>>) {
       ? `Testlauf in Abgeholt am ${t.at.slice(0, 10)}: ${t.found} Rechnungen gefunden, ${t.samples} zur Probe als Datei geladen.`
       : "Kein Testlauf.",
     "Vor dem Einreichen auf persönliche Daten geprüft (Rechnungsnummern aus dem Konto, IBAN, E-Mail, lange Ziffernfolgen).",
+    "- [ ] Fehlende Pflichtfelder sind ein Fehler, Gutschriften negativ (`docs/rezepte-entwickeln.md`, „Rules“).",
     "",
     "Bitte vor dem Merge prüfen: Ein Rezept läuft mit den Rechten der App.",
   ].join("\n");

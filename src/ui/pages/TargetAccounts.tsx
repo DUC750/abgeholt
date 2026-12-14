@@ -4,7 +4,7 @@
  * oben je Ziel hat drei Zustände: voll = alle, Strich = einige, leer = keins.
  */
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { type Account, api } from "../api.ts";
 import { m } from "../paraglide/messages.js";
 import {
@@ -15,6 +15,7 @@ import {
   type Tri,
   triState,
 } from "../target-selection.ts";
+import { LoadingArea } from "./Shared.tsx";
 
 /** Kurz, für Fußzeile und Handy: „alle Konten“, „2 Konten“, „kein Konto“ */
 export const selectionCount = (s: Selection) =>
@@ -113,7 +114,7 @@ const AccountsField = (props: {
   return (
     <fieldset class="flex flex-col gap-1">
       <legend class="mb-1 font-medium">{m.target_accounts_field()}</legend>
-      <Loading>
+      <LoadingArea repeat>
         <div class="flex flex-col overflow-hidden rounded-lg border border-border">
           <TriCheckbox
             state={triState(props.selection)}
@@ -144,7 +145,7 @@ const AccountsField = (props: {
         <Show when={triState(props.selection) === "none"}>
           <p class="text-meta text-danger">{m.target_accounts_required()}</p>
         </Show>
-      </Loading>
+      </LoadingArea>
     </fieldset>
   );
 };
@@ -155,14 +156,14 @@ export const AccountsSummary = (props: { selection: Selection }) => {
   return (
     <div class="flex flex-col gap-1">
       <span class="font-medium">{m.target_accounts_field()}</span>
-      <Loading>
+      <LoadingArea repeat>
         <p>
           {selectionNames(props.selection, accounts())}{" "}
           <a href="#accounts" class="text-muted-foreground underline underline-offset-4">
             {m.target_accounts_change()}
           </a>
         </p>
-      </Loading>
+      </LoadingArea>
     </div>
   );
 };

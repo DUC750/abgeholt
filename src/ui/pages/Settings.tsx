@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import { api, type MailPreset, type MailSettings } from "../api.ts";
 import { Input } from "../components/input.tsx";
 import { LanguagePicker } from "../language-picker.tsx";
@@ -14,6 +14,7 @@ import { ServerFields } from "./ServerFields.tsx";
 import {
   createAction,
   ErrorMessage,
+  LoadingArea,
   LoadingText,
   PageHeader,
   SettingsActions,
@@ -139,7 +140,8 @@ export const Settings = () => {
             <ScheduleSettings />
           </SettingsSection>
           <SettingsSection title={m.mailbox_title()} text={m.mailbox_intro()}>
-            <Loading fallback={<LoadingText />}>
+            {/* Der Zeitplan darüber sagt „nicht erreichbar“ schon */}
+            <LoadingArea repeat fallback={<LoadingText />}>
               <MailboxForm
                 saved={mail().data}
                 presets={mail().presets}
@@ -150,19 +152,19 @@ export const Settings = () => {
                   refresh(smtp);
                 }}
               />
-            </Loading>
+            </LoadingArea>
           </SettingsSection>
         </Show>
         <Show when={activeTab() === "forwarding"}>
           <SettingsSection title={m.smtp_title()} text={m.smtp_intro()}>
-            <Loading fallback={<LoadingText />}>
+            <LoadingArea fallback={<LoadingText />}>
               <SmtpForm
                 saved={smtp()}
                 mailbox={mail().data}
                 presets={mail().presets}
                 onChanged={() => refresh(smtp)}
               />
-            </Loading>
+            </LoadingArea>
           </SettingsSection>
         </Show>
         <Show when={activeTab() === "ai"}>

@@ -26,6 +26,8 @@ const GUIDE = `How to build a recipe with Abgeholt:
 6. portal_close when you are done.
 
 Rules:
+- Missing required fields are an error, never “0 invoices”: the list is missing, an entry has no readable date, or an
+  entry dated \`since\` or later has no id or no total the list otherwise shows. Credit notes have a negative total.
 - No personal data in the recipe or the README: no names, customer numbers, invoice numbers, addresses,
   recordings. What you see in the page and the network is private.
 - Read only: do not order, cancel, confirm or change settings; only navigate in the window.

@@ -57,3 +57,13 @@ it("liest den localStorage von Tabs fremder Domains gar nicht erst", async () =>
   expect(foreign).not.toHaveBeenCalled();
   expect(session.origins).toEqual([]);
 });
+
+it("nimmt die Domain ohne Rücksicht auf Groß-/Kleinschreibung (#131)", async () => {
+  const context = {
+    cookies: async () => [{ name: "s", value: "1", domain: ".example.com" }],
+    pages: () => [tab("https://konto.example.com/", "https://konto.example.com", [["token", "x"]])],
+  } as unknown as BrowserContext;
+  const session = await sessionForDomain(context, "Example.COM");
+  expect(session.cookies.map((c) => c.value)).toEqual(["1"]);
+  expect(session.origins.map((o) => o.origin)).toEqual(["https://konto.example.com"]);
+});

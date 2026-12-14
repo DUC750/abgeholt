@@ -1,17 +1,17 @@
 /** Einstellungen › Automatisch abrufen: täglich zur Uhrzeit alle Konten, nachgeholt, wenn der Rechner aus war. */
-import { createMemo, createSignal, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, refresh, Show } from "solid-js";
 import { api, formatDateTime, type Schedule } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
-import { createAction, ErrorMessage, LoadingText, StatusMessage } from "./Shared.tsx";
+import { createAction, ErrorMessage, LoadingArea, LoadingText, StatusMessage } from "./Shared.tsx";
 
 export const ScheduleSettings = () => {
   const plan = createMemo(() => api.schedule());
   return (
-    <Loading fallback={<LoadingText />}>
+    <LoadingArea fallback={<LoadingText />}>
       <ScheduleForm plan={plan()} onSaved={() => refresh(plan)} />
-    </Loading>
+    </LoadingArea>
   );
 };
 

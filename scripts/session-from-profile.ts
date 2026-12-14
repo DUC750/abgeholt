@@ -21,6 +21,13 @@ const context = browser.contexts()[0];
 if (!context) throw new Error("Kein Kontext im Browser");
 const session = await sessionForDomain(context, domain);
 await browser.close();
+// Ein PUT mit leerer Sitzung würde die gespeicherte des Kontos leeren
+if (session.cookies.length === 0 && session.origins.length === 0) {
+  console.error(
+    `Keine Cookies und kein localStorage für ${domain} im Profil, nichts gesendet. Portal im Profil öffnen und anmelden.`,
+  );
+  process.exit(1);
+}
 const response = await fetch(`${base}/api/v1/accounts/${accountId}/session`, {
   method: "PUT",
   headers: { "Content-Type": "application/json" },
