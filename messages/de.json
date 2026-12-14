@@ -212,6 +212,7 @@
   "connect": "Anbinden",
   "mailbox_testing": "Teste …",
   "mailbox_remove_question": "Abgeholt vergisst Server, Benutzer und Passwort. Codes per E-Mail fragt die App dann wieder im Dialog ab.",
+  "mailbox_reconnect_hint": "Die Verbindung zu Microsoft gilt nicht mehr. Nutz weiter oben „{button}“.",
   "remove": "Entfernen",
   "step_for": "{step}: {name}",
   "demo_hint": "Demo mit ausgedachten Daten: Abrufe, Anmeldung und Weitergabe laufen nur zum Schein, Neuladen setzt alles zurück.",

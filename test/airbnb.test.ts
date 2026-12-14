@@ -11,6 +11,7 @@ import recipe, {
   parseCsv,
   toInvoiceRef,
 } from "../recipes/global/airbnb/recipe.ts";
+import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
 import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const HEADER = Array.from({ length: 21 }, (_, i) => `Spalte ${i}`).join(",");
@@ -60,6 +61,8 @@ interface FakePortal {
   issued?: Record<string, string>;
   /** Ein Block vor dem Kopf der Rechnung, etwa ein Verweis mit derselben Nummer */
   before?: (number: string) => string;
+  /** Nach so vielen Abrufen der Steuerdokumente läuft die Sitzung ab: Danach leitet jede neue Seite zur Anmeldung */
+  expiresAfterLoads?: number;
 }
 
 function documentsPage({ months = [], extraButtons = "" }: FakePortal) {
@@ -125,7 +128,12 @@ async function openPortal(portal: FakePortal) {
     requests.push(`${route.request().method()} ${url.host}${url.pathname}${url.search}`);
     const html = (body: string) => route.fulfill({ contentType: "text/html", body });
     if (url.pathname === "/login") return html("<h1>Log in</h1>");
-    if (!signedIn) {
+    // Die CSV (`/export`) ist ausgenommen: Der Monat, dessen Seite vor dem Ablauf offen war, wird noch geladen
+    const expired =
+      portal.expiresAfterLoads !== undefined &&
+      documentLoads >= portal.expiresAfterLoads &&
+      url.pathname !== "/export";
+    if (!signedIn || expired) {
       return html(`<script>location.replace("https://${url.host}/login")</script>`);
     }
     if (url.host !== home) {
@@ -428,7 +436,8 @@ describe("Rezept airbnb: Anmeldung prüfen", () => {
     const { page } = await plainSite((url) =>
       url.pathname === "/login"
         ? { body: "<h1>Log in</h1>" }
-        : { status: 302, body: "", headers: { location: "https://www.airbnb.com/login" } },
+        : // Sofort per Skript: Eine Umleitung mit Status 302 ginge an `route` vorbei ins echte Netz
+          { body: `<script>location.replace("https://www.airbnb.com/login")</script>` },
     );
     expect(await isSignedIn(page, 0)).toBe(false);
   });
@@ -485,6 +494,65 @@ describe("Rezept airbnb: Anmeldung prüfen", () => {
           },
     );
     await expect(isSignedIn(page, 900)).rejects.toThrow("did not load");
+  });
+});
+
+describe("Rezept airbnb: Sitzung läuft mitten im Abruf ab", () => {
+  /** Der Fehler des Rezepts, auch wenn ein Schritt (`ctx.step`) ihn verpackt */
+  async function failure(promise: Promise<unknown>): Promise<unknown> {
+    const error = await promise.then(
+      () => expect.unreachable("der Abruf sollte scheitern"),
+      (e: unknown) => e,
+    );
+    return error instanceof RecipeStepError ? error.cause : error;
+  }
+  const count = (requests: string[], part: string) =>
+    requests.filter((r) => r.includes(part)).length;
+
+  it("in der Monatsliste: Anmeldung nötig ohne zweiten Versuch, sonst steht ein abgelaufenes Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    const { ctx, requests } = await portal({ months: TWO_MONTHS, expiresAfterLoads: 1 });
+    const error = await failure(loadInvoices(ctx, "2020-01-01", 900));
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(error).toMatchObject({ message: "Session expired: please log in again" });
+    // Monat 1 und genau ein Versuch für Monat 2
+    expect(count(requests, "/tax-documents/")).toBe(2);
+  });
+
+  it("beim Lesen des Ausstellungsdatums: Anmeldung nötig ohne zweiten Versuch, sonst meldet der Abruf „fehlgeschlagen“ statt „Anmelden“", async () => {
+    const months = [csv(row({ key: "aaa111" }))];
+    const { ctx, requests } = await portal({ months, expiresAfterLoads: 1 });
+    const error = await failure(loadInvoices(ctx, "2020-01-01", 900));
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(count(requests, "/invoice/aaa111")).toBe(1);
+  });
+
+  it("beim Öffnen einer Einzelrechnung: Anmeldung nötig ohne zweiten Versuch, sonst lädt der Abruf mit abgelaufener Sitzung weiter", async () => {
+    const { ctx, requests } = await portal({ signedIn: false });
+    const invoice = toInvoiceRef(
+      parseCsv(csv(row({ key: "aaa111" })))[1]!,
+      "https://www.airbnb.com",
+    );
+    const error = await failure(recipe.download(ctx, invoice));
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(count(requests, "/invoice/aaa111")).toBe(1);
+  });
+
+  it("ein anderer Fehler bleibt ein gewöhnlicher Fehler, sonst hieße jede hängende Seite „Anmeldung nötig“", async () => {
+    const { ctx } = await plainSite(() => ({ body: "<main>One moment, please</main>" }));
+    const error = await failure(loadInvoices(ctx, "2020-01-01", 900));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(error).toMatchObject({ message: "The tax documents page did not load" });
+  });
+});
+
+describe("Rezept airbnb: Monats-CSV", () => {
+  it("lädt die CSV über ctx.download mit 90 Sekunden Frist, sonst bricht ein Export nach den üblichen 30 Sekunden ab", async () => {
+    const { ctx } = await portal({ months: TWO_MONTHS });
+    const download = vi.fn(ctx.download);
+    const invoices = await loadInvoices({ ...ctx, download }, "2020-01-01", 3000);
+    expect(invoices).toHaveLength(4);
+    expect(download).toHaveBeenCalledTimes(2);
+    for (const [, options] of download.mock.calls) expect(options).toEqual({ timeoutMs: 90_000 });
   });
 });
 

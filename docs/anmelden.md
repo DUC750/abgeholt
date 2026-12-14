@@ -15,7 +15,8 @@ keeps the **session**, not your password.
    generates the TOTP code itself from the stored secret.
 3. **Otherwise “sign-in required”.** A click on **Sign in** opens a window with the portal's real login page. You
    sign in – with 2FA, captcha, passkey, whatever the portal wants. Abgeholt notices when it has worked, stores the
-   session and closes the window.
+   session and closes the window. “Sign-in required” can also come in the middle of a fetch, when the recipe notices
+   that the session has expired ([rule for recipes](rezepte-entwickeln.md#von-hand)).
 
 Each account has its own session, encrypted in the data folder. That way two accounts at the same portal work too,
 say a private and a business one.
@@ -86,7 +87,7 @@ interface, the API, the MCP server or a log.
 - **Address:** it must be exactly the account you sign in with at Microsoft. Otherwise Microsoft rejects the mailbox,
   even though **Connected** is shown.
 - **No longer valid:** if the connection expires or you remove Abgeholt's access in your Microsoft account, the test
-  and the fetch say so, and the mailbox offers **Reconnect**.
+  and the fetch say so, and the mailbox offers **Reconnect**, with a note next to its buttons.
 
 ## On a server { #auf-einem-server }
 

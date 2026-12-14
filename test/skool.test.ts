@@ -4,7 +4,9 @@
  */
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadInvoices } from "../recipes/global/skool/recipe.ts";
+import recipe, { loadInvoices } from "../recipes/global/skool/recipe.ts";
+import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
+import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 interface FakeHistory {
   /** Rechnungen der ersten Seite */
@@ -142,5 +144,66 @@ describe("Rezept skool: Knopf „Mehr laden“ neben anderen Knöpfen der Seite"
       ["Load more", "Load more"],
     );
     await page.close();
+  });
+});
+
+describe("Rezept skool: Sitzung läuft mitten im Abruf ab", () => {
+  const invoice = {
+    id: "in_1Test1",
+    date: "2026-11-01",
+    data: { path: "/beispiel-community/--/inv/in_1Test1?cus=true", number: "TEST0000-0001" },
+  };
+
+  /** Lädt die Einzelrechnung; `answer` beantwortet jeden Aufruf von www.skool.com */
+  async function download(answer: Parameters<Page["route"]>[1]) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    // Nichts geht ins Netz: Was nicht zu www.skool.com geht, bricht ab
+    await page.route("**/*", (route) => route.abort());
+    await page.route("https://www.skool.com/**", answer);
+    const ctx = browserContext(baseContext(recipe, { secrets: {} }), page, context);
+    const error = await recipe.download(ctx, invoice).then(
+      () => expect.unreachable("der Download sollte scheitern"),
+      (e: unknown) => e,
+    );
+    await context.close();
+    return error instanceof RecipeStepError ? error.cause : error;
+  }
+
+  it("meldet die Umleitung zur Anmeldung als Anmeldung nötig, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    const error = await download((route) =>
+      new URL(route.request().url()).pathname.startsWith("/login")
+        ? route.fulfill({ contentType: "text/html", body: "<h1>Log in</h1>" })
+        : // Per Skript: Eine Umleitung mit Status 302 ginge an `route` vorbei ins Netz
+          route.fulfill({
+            contentType: "text/html",
+            body: `<script>location.replace("https://www.skool.com/login?redirect=x")</script>`,
+          }),
+    );
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(error).toMatchObject({ message: "Session expired: please log in again" });
+  });
+
+  it("hält eine Community, deren Name mit „login“ beginnt, nicht für die Anmeldung, sonst bräche jeder Abruf mit „Anmeldung nötig“ ab", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.route("**/*", (route) => route.abort());
+    await page.route("https://www.skool.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<h1>Invoice TEST0000-0002</h1>" }),
+    );
+    const ctx = browserContext(baseContext(recipe, { secrets: {} }), page, context);
+    const file = await recipe.download(ctx, {
+      id: "in_1Test2",
+      date: "2026-11-01",
+      data: { path: "/loginhelden/--/inv/in_1Test2?cus=true", number: "TEST0000-0002" },
+    });
+    expect(new TextDecoder().decode(file.bytes.subarray(0, 5))).toBe("%PDF-");
+    await context.close();
+  });
+
+  it("meldet eine Seite, die nicht erreichbar ist, als gewöhnlichen Fehler, sonst hieße ein Ausfall „Anmeldung nötig“", async () => {
+    const error = await download((route) => route.abort("connectionrefused"));
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
   });
 });

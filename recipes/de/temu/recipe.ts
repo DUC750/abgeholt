@@ -6,7 +6,7 @@
  */
 import type { ElementHandle, Page, Response } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const ORDERS = "https://www.temu.com/bgt_orders.html";
 const receiptUrl = (sn: string) =>
@@ -295,7 +295,7 @@ async function loadOlder(
  * Bestellungen der Seite, jede einmal (nach `parent_order_sn`), auch wenn Temu eine Seite doppelt schickt; ältere lädt
  * `loadOlder` nach. Kommt keine Bestellung an, ist das ein Fehler: Kamen nur Bestelllisten mit unbekannten Einträgen,
  * erkennt das Rezept die Liste nicht, sonst zeigt Temu keine Bestellungen (keine vorhanden, Anmeldung abgelaufen oder
- * Prüfung).
+ * Prüfung). Leitet Temu dabei sichtbar auf `login.html` um, ist eine neue Anmeldung nötig.
  */
 export async function loadOrders(
   page: Page,
@@ -330,6 +330,9 @@ export async function loadOrders(
   try {
     await page.goto(ORDERS);
     for (let i = 0; i < firstWaitMs / 500 && orders.size === 0; i++) await page.waitForTimeout(500);
+    if (orders.size === 0 && new URL(page.url()).pathname === "/login.html") {
+      throw new LoginRequiredError("Temu leitet auf die Anmeldung um: bitte erneut anmelden");
+    }
     if (orders.size === 0) {
       throw new Error(
         recognized.has(false) && !recognized.has(true)
@@ -347,7 +350,7 @@ export async function loadOrders(
 export default defineBrowserRecipe({
   id: "temu-de",
   name: "Temu",
-  version: "1.0.3",
+  version: "1.0.4",
   loginUrl: "https://www.temu.com/login.html",
 
   async isLoggedIn({ page }) {

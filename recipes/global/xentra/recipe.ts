@@ -9,7 +9,7 @@
  */
 import type { Page, Response } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const APP = "https://app.myxentra.com";
 const BILLING = `${APP}/billing`;
@@ -114,7 +114,7 @@ async function readList(page: Page, waitMs = 30_000): Promise<XentraList> {
   // Vor dem Öffnen warten, falls die Seite die Liste einmal schon beim Laden holt
   const waiting = page.waitForResponse(isList, { timeout: waitMs * 2 }).catch(() => null);
   if (!(await openBilling(page, waitMs))) {
-    throw new Error("Session expired: please log in again");
+    throw new LoginRequiredError("Session expired: please log in again");
   }
   await page.locator(INVOICE_TAB).click();
   const response = await waiting;
@@ -149,7 +149,7 @@ function quiet<T>(promise: Promise<T>, message: string): Promise<T> {
 export default defineBrowserRecipe({
   id: "xentra",
   name: "Xentra",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: `${APP}/auth/login`,
   hosts: ["app.myxentra.com", "api.myxentra.com", PDF_HOST],
 
@@ -185,9 +185,11 @@ export default defineBrowserRecipe({
         }),
         "Xentra cannot be reached for the PDF",
       );
-      if (response.status() === 401 || response.status() === 403) {
-        throw new Error(`Session expired: please log in again (HTTP ${response.status()})`);
+      // 401: Xentra lehnt die Sitzung ab; 403 heißt kein Zugriff, das ändert eine neue Anmeldung nicht
+      if (response.status() === 401) {
+        throw new LoginRequiredError("Session expired: please log in again (HTTP 401)");
       }
+      if (response.status() === 403) throw new Error("Xentra denies access to the PDF (HTTP 403)");
       const answer = (await response.json().catch(() => null)) as { downloadUrl?: string } | null;
       const url = answer?.downloadUrl;
       if (!response.ok() || !url) {

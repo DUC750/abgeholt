@@ -121,7 +121,9 @@ async function prepareAttempt(
       outcome: "retry",
       status: null,
       error: (error as Error).message,
-      ...(coded ? { messageCode: coded.messageCode, params: coded.params } : {}),
+      ...(coded
+        ? { messageCode: coded.messageCode, params: coded.params, detail: coded.detail }
+        : {}),
     };
     return async () => result;
   }
