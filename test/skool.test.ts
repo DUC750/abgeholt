@@ -184,6 +184,23 @@ describe("Rezept skool: Sitzung läuft mitten im Abruf ab", () => {
     expect(error).toMatchObject({ message: "Session expired: please log in again" });
   });
 
+  it("hält eine Community, deren Name mit „login“ beginnt, nicht für die Anmeldung, sonst bräche jeder Abruf mit „Anmeldung nötig“ ab", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.route("**/*", (route) => route.abort());
+    await page.route("https://www.skool.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<h1>Invoice TEST0000-0002</h1>" }),
+    );
+    const ctx = browserContext(baseContext(recipe, { secrets: {} }), page, context);
+    const file = await recipe.download(ctx, {
+      id: "in_1Test2",
+      date: "2026-11-01",
+      data: { path: "/loginhelden/--/inv/in_1Test2?cus=true", number: "TEST0000-0002" },
+    });
+    expect(new TextDecoder().decode(file.bytes.subarray(0, 5))).toBe("%PDF-");
+    await context.close();
+  });
+
   it("meldet eine Seite, die nicht erreichbar ist, als gewöhnlichen Fehler, sonst hieße ein Ausfall „Anmeldung nötig“", async () => {
     const error = await download((route) => route.abort("connectionrefused"));
     expect(error).toBeInstanceOf(Error);
