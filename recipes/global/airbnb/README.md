@@ -7,7 +7,8 @@ Airbnb shows each invoice only as a web page, under
 **Account › Taxes › Tax documents › Invoices** (“Steuerdokumente › Rechnungen” in German); the recipe prints it as
 PDF. A credit note (Airbnb books it with a negative amount) is saved as a document of its own, alongside its invoice.
 
-- **Sign-in:** in the login window. Automatic login is not built in.
+- **Sign-in:** in the login window. Automatic login is not built in. If Airbnb sends you to its sign-in or its
+  security check in the middle of a fetch, the fetch ends with “sign-in required”.
 - **Period:** Airbnb offers only the last 12 **completed** months, by booking date, and every fetch reads all of
   them. Bookings of the current month are therefore not there yet. Credit notes for bookings made more than 12 months
   ago can be missing, and so can invoices issued more than 31 days after their booking.
@@ -24,4 +25,4 @@ PDF. A credit note (Airbnb books it with a negative amount) is saved as a docume
   for hosts, or the page did not load”.
 - **Not covered:** documents you get as a co-host, payout and earnings reports, and your own trips as a guest.
 
-Last checked: 2026-12-10
+Last checked: 2026-12-14
