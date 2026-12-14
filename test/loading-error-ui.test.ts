@@ -100,4 +100,23 @@ describe("Ladebereiche bei gestopptem Server (Oberfläche)", () => {
     const box = await messages(page).boundingBox();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(page.viewportSize()?.height ?? 0);
   });
+
+  it("Dialog „Ziel bearbeiten“ (E-Mail): die Meldung steht einmal, auch mit der Auswahl der Konten", async () => {
+    await app.service.createWebhook({
+      kind: "email",
+      name: "Kanzlei",
+      to: "belege@kanzlei.example",
+      subject: "Rechnung",
+    });
+    const page = await open("forwarding");
+    const edit = page.getByRole("button", { name: "Kanzlei bearbeiten" });
+    await edit.waitFor();
+    server.stop(true);
+    await edit.click();
+    const dialog = page.getByRole("dialog", { name: "Ziel bearbeiten" });
+    await dialog.waitFor();
+    await messages(page).first().waitFor();
+    await uiPoll(() => dialog.getByText("Lädt …").count()).toBe(0);
+    await uiPoll(() => messages(page).count()).toBe(1);
+  });
 });
