@@ -251,8 +251,9 @@ export default defineBrowserRecipe({
     const data = invoice.data as SkoolInvoiceData;
     await step("Open invoice", async () => {
       await page.goto(`${ORIGIN}${data.path}`);
-      // Mitten im Abruf zur Anmeldung umgeleitet: „Anmeldung nötig“
-      if (new URL(page.url()).pathname.startsWith("/login")) {
+      // Mitten im Abruf zur Anmeldung umgeleitet (/login?redirect=…): „Anmeldung nötig“. Nur genau /login, denn der
+      // Pfad einer Rechnung beginnt mit dem Namen der Community, und der kann mit „login“ anfangen
+      if (/^\/login\/?$/.test(new URL(page.url()).pathname)) {
         throw new LoginRequiredError("Session expired: please log in again");
       }
       await page.getByText(data.number).first().waitFor({ timeout: 30_000 });
