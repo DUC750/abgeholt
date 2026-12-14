@@ -384,6 +384,28 @@ describe("Rezept freenet-de im Browser: Sitzung läuft mitten im Abruf ab", () =
     }
   });
 
+  it("meldet eine Umleitung auf den Login, die erst in der letzten Wartezeit kommt, als Anmeldung nötig, sonst hieße sie Zeitüberschreitung", async () => {
+    const { page, context } = await openSignedOut();
+    // Die Seite leitet erst nach 300 ms um, also während der einzigen Wartezeit
+    await context.route("https://www.freenet.de/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<script>setTimeout(() => location.replace("https://id.freenet.de/login"), 300)</script>`,
+      }),
+    );
+    const before = { ...WAITS };
+    Object.assign(WAITS, { tokenMs: 1_000 });
+    try {
+      const error = await failure(
+        recipe.listInvoices(ctxFor(page, context), { since: "2026-01-01" }),
+      );
+      expect(error).toBeInstanceOf(LoginRequiredError);
+    } finally {
+      Object.assign(WAITS, before);
+      await context.close();
+    }
+  });
+
   it("meldet eine Seite, die kein Token anlegt und nicht umleitet, als gewöhnlichen Fehler, sonst hieße eine Zeitüberschreitung „Anmeldung nötig“", async () => {
     const { page, context } = await openFake({ invoices: [], tokens: [] });
     const before = { ...WAITS };
