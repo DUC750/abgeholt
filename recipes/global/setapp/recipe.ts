@@ -5,7 +5,11 @@
  * PDF-Variante; das Rezept druckt sie als PDF.
  */
 import type { APIRequestContext, Page } from "playwright";
-import { defineBrowserRecipe, type InvoiceRef } from "../../../src/recipe/contract.ts";
+import {
+  defineBrowserRecipe,
+  type InvoiceRef,
+  LoginRequiredError,
+} from "../../../src/recipe/contract.ts";
 
 const ACCOUNT = "https://account.setapp.com";
 const USER_API = "https://user-api.setapp.com/v1";
@@ -21,17 +25,43 @@ export interface SetappInvoice {
   status: string;
 }
 
-/** Zugriffstoken der angemeldeten Sitzung; `null` ohne Sitzung */
-async function accessToken(request: APIRequestContext): Promise<string | null> {
+/**
+ * Die Sitzung (NextAuth): Status der Antwort, ob sie JSON war, und das Zugriffstoken; ohne Anmeldung kommt 200 mit
+ * JSON ohne Token
+ */
+async function readSession(
+  request: APIRequestContext,
+): Promise<{ status: number; json: boolean; token: string | null }> {
   const response = await request.get(`${ACCOUNT}/api/auth/session`);
-  if (!response.ok()) return null;
-  const session = (await response.json().catch(() => null)) as { accessToken?: string } | null;
-  return session?.accessToken ?? null;
+  if (!response.ok()) return { status: response.status(), json: false, token: null };
+  const session = (await response.json().catch(() => undefined)) as
+    | { accessToken?: string }
+    | null
+    | undefined;
+  return {
+    status: response.status(),
+    json: session !== undefined,
+    token: session?.accessToken ?? null,
+  };
 }
 
+/**
+ * Zugriffstoken der angemeldeten Sitzung; `null` ohne Sitzung, bei einem Fehlerstatus oder einer Antwort, die kein
+ * JSON ist. Antwortet Setapp gar nicht, wirft es
+ */
+async function accessToken(request: APIRequestContext): Promise<string | null> {
+  return (await readSession(request)).token;
+}
+
+/**
+ * Im Abruf: Sitzung ohne Token heißt „Anmeldung nötig“; eine Antwort mit Fehlerstatus oder ohne JSON (etwa eine
+ * Wartungsseite) ist ein gewöhnlicher Fehler
+ */
 async function requireToken(request: APIRequestContext): Promise<string> {
-  const token = await accessToken(request);
-  if (!token) throw new Error("Not signed in to Setapp: please log in again");
+  const { status, json, token } = await readSession(request);
+  if (status >= 400) throw new Error(`Setapp session: HTTP ${status}`);
+  if (!json) throw new Error("Setapp session: unexpected answer (no JSON)");
+  if (!token) throw new LoginRequiredError("Not signed in to Setapp: please log in again");
   return token;
 }
 
@@ -145,7 +175,7 @@ async function rejectCookies(page: Page) {
 export default defineBrowserRecipe({
   id: "setapp",
   name: "Setapp",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: `${ACCOUNT}/signin`,
   hosts: ["account.setapp.com", "user-api.setapp.com", PADDLE_HOST],
 

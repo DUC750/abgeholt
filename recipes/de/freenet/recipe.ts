@@ -8,7 +8,11 @@
  * einem Protokoll von Playwright noch in einer Fehlermeldung.
  */
 import type { Page } from "playwright";
-import { defineBrowserRecipe, type InvoiceRef } from "../../../src/recipe/contract.ts";
+import {
+  defineBrowserRecipe,
+  type InvoiceRef,
+  LoginRequiredError,
+} from "../../../src/recipe/contract.ts";
 
 const SITE_HOST = "www.freenet.de";
 const INVOICES_PAGE = `https://${SITE_HOST}/onlineservice/meine-rechnungen`;
@@ -184,32 +188,49 @@ function callInPage(page: Page, call: ApiCall | null): Promise<ApiResult> {
   );
 }
 
-/** Wartet, bis die Seite ein gültiges Token abgelegt hat; `false`, wenn sie auf den Login umleitet */
-async function waitForToken(page: Page): Promise<boolean> {
-  for (let i = 0; i < 30; i++) {
-    if (new URL(page.url()).host === LOGIN_HOST) return false;
+/** So lange wartet das Rezept auf ein gültiges Token der Seite; Tests kürzen es */
+export const WAITS = { tokenMs: 30_000 };
+
+/**
+ * Wartet, bis die Seite ein gültiges Token abgelegt hat: `token`; `login`, wenn sie auf den Login umleitet (auch
+ * noch nach der letzten Wartezeit); `timeout`, wenn nach `WAITS.tokenMs` weder das eine noch das andere geschah.
+ */
+async function waitForToken(page: Page): Promise<"token" | "login" | "timeout"> {
+  for (let i = 0; i < WAITS.tokenMs / 1000; i++) {
+    if (new URL(page.url()).host === LOGIN_HOST) return "login";
     const { status } = await callInPage(page, null).catch(() => ({ status: 0 }));
-    if (status === 200) return true;
+    if (status === 200) return "token";
     await page.waitForTimeout(1000);
   }
-  return false;
+  return new URL(page.url()).host === LOGIN_HOST ? "login" : "timeout";
 }
 
 /** Öffnet die Rechnungsseite; erst ihr Skript erneuert ein abgelaufenes Token */
-async function openPage(page: Page): Promise<boolean> {
+async function openPage(page: Page): Promise<"token" | "login" | "timeout"> {
   await page.goto(INVOICES_PAGE);
   return waitForToken(page);
 }
 
+/**
+ * Öffnet die Rechnungsseite im Abruf: Leitet sie auf den Login um, ist eine neue Anmeldung nötig; legt sie nur kein
+ * Token an, ist es ein gewöhnlicher Fehler.
+ */
+async function openPageWithSession(page: Page): Promise<void> {
+  const state = await openPage(page);
+  if (state === "login") {
+    throw new LoginRequiredError("Nicht bei freenet angemeldet: bitte erneut anmelden");
+  }
+  if (state === "timeout") {
+    throw new Error("freenet hat kein gültiges Token angelegt (Seite nicht geladen?)");
+  }
+}
+
 /** API-Aufruf mit dem Token der Seite; ist es abgelaufen, öffnet sie die Seite neu */
 async function api(page: Page, call: ApiCall): Promise<ApiResult> {
-  let result = await callInPage(page, call).catch(() => ({ status: 0 }));
-  if (result.status === 0) {
-    if (!(await openPage(page)))
-      throw new Error("Nicht bei freenet angemeldet: bitte erneut anmelden");
-    result = await callInPage(page, call);
-  }
-  return result;
+  const result = await callInPage(page, call).catch(() => ({ status: 0 }));
+  if (result.status !== 0) return result;
+  await openPageWithSession(page);
+  return callInPage(page, call);
 }
 
 interface GraphqlAnswer<T> {
@@ -276,12 +297,12 @@ const SUBMIT = /^(Weiter|Fortfahren|Bestätigen|Anmelden)$/;
 export default defineBrowserRecipe({
   id: "freenet-de",
   name: "freenet",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: INVOICES_PAGE,
   hosts: [SITE_HOST, LOGIN_HOST, "graphql.mobilcom-debitel.services", PDF_HOST],
 
   async isLoggedIn({ page }) {
-    if (!(await openPage(page))) return false;
+    if ((await openPage(page)) !== "token") return false;
     // Erst die API sagt, ob das Token gilt; ein Ausfall ist ein Fehler, keine Abmeldung
     const result = await api(page, graphqlCall("query { me { id } }"));
     if (rejectedToken(result)) return false;
@@ -353,18 +374,14 @@ export default defineBrowserRecipe({
             );
           });
       }
-      if (!(await waitForToken(page))) {
+      if ((await waitForToken(page)) !== "token") {
         throw new Error(`freenet hat keine Sitzung angelegt [${await describePage(page)}]`);
       }
     });
   },
 
   async listInvoices({ page, step }, { since }) {
-    await step("Rechnungen öffnen", async () => {
-      if (!(await openPage(page))) {
-        throw new Error("Nicht bei freenet angemeldet: bitte erneut anmelden");
-      }
-    });
+    await step("Rechnungen öffnen", () => openPageWithSession(page));
     const invoices = await step("Rechnungen lesen", async () => {
       const result = await api(
         page,

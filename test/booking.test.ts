@@ -5,7 +5,7 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import recipe, { WAITS, waitForExtranet } from "../recipes/global/booking/recipe.ts";
-import type { InvoiceRef } from "../src/recipe/contract.ts";
+import { type InvoiceRef, LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
 import { baseContext, browserContext, executeRecipe } from "../src/recipe/execute.ts";
 
 const SES = "0123456789abcdeferfunden";
@@ -146,7 +146,7 @@ async function list(fake: Fake, since = "2020-01-01") {
 /** Für Fälle, die sonst die vollen Wartezeiten absitzen; die Seiten dort ändern sich nicht mehr */
 async function withShortWaits(fn: () => Promise<void>) {
   const before = { ...WAITS };
-  Object.assign(WAITS, { dataMs: 500 });
+  Object.assign(WAITS, { dataMs: 500, extranetMs: 1_000 });
   try {
     await fn();
   } finally {
@@ -262,6 +262,122 @@ describe("Rezept booking: Anmeldung und Rechte", () => {
       const changed = `<!doctype html><a href="${EXTRANET}/home.html?hotel_id=111">Home</a><p>New design</p>`;
       await expect(list({ invoices: { "111": changed } })).rejects.toThrow("No invoice data");
     });
+  });
+});
+
+/** Der Fehler des Rezepts, auch wenn ein Schritt (`ctx.step`) ihn verpackt */
+async function failure(promise: Promise<unknown>): Promise<Error> {
+  const error = await promise.then(
+    () => expect.unreachable("der Abruf sollte scheitern"),
+    (e: Error) => e,
+  );
+  return error instanceof RecipeStepError ? (error.cause as Error) : error;
+}
+
+describe("Rezept booking: Anmeldung nötig mitten im Abruf", () => {
+  it.each([
+    ["eine Umleitung zur Anmeldung", "sign-in"],
+    ["eine neue Bestätigung (zweiter Faktor)", CONFIRM],
+  ])(
+    "meldet %s in der Liste als Anmeldung nötig, auch nach dem Bereinigen der Meldung, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an",
+    async (_, answer) => {
+      const error = await failure(list({ group: true, invoices: { "222": answer } }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      expect(error.message).toContain("sign in or confirm again");
+    },
+  );
+
+  it("meldet eine neue Bestätigung auf der Startseite als Anmeldung nötig, sonst wartet niemand auf „Anmelden“", async () => {
+    await withShortWaits(async () => {
+      const { ctx, context } = await openFake({ signedOut: true });
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet eine abgelaufene Anmeldung beim Herunterladen als Anmeldung nötig, sonst lädt der Abruf mit abgelaufener Sitzung weiter", async () => {
+    const { ctx, invoices, context, requests } = await list({ expireAfter: 1 });
+    await recipe.download(ctx, invoices[0]!);
+    const error = await failure(recipe.download(ctx, invoices[1]!));
+    expect(error).toBeInstanceOf(LoginRequiredError);
+    expect(error.message).not.toContain(SES);
+    // Auch jeder weitere Download, ohne Booking noch einmal zu fragen
+    const asked = requests.length;
+    expect(await failure(recipe.download(ctx, invoices[2]!))).toBeInstanceOf(LoginRequiredError);
+    expect(requests).toHaveLength(asked);
+    await context.close();
+  });
+
+  it("meldet die Umleitung der Startseite auf die Anmeldung als Anmeldung nötig, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    await withShortWaits(async () => {
+      // Die Sitzung ist schon vor dem ersten Aufruf weg: Jede Seite leitet auf account.booking.com um
+      const { ctx, context } = await openFake({ expireAfter: 0 });
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      expect(error.message).toContain("sign in or confirm again");
+      await context.close();
+    });
+  });
+
+  it("meldet die Umleitung der Startseite auf eine Anmeldeseite im Extranet als Anmeldung nötig, sonst wartet der Abruf und meldet „fehlgeschlagen“", async () => {
+    await withShortWaits(async () => {
+      const { ctx, context } = await openFake();
+      // Später angemeldete Routen gehen vor: nur die Startseite leitet um
+      await context.route(`${ORIGIN}/`, (route) =>
+        route.fulfill(redirect(`${ORIGIN}/sign-in?op=token`)),
+      );
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet die Umleitung der Rechnungsseite auf eine Anmeldeseite im Extranet als Anmeldung nötig, sonst hieße sie „andere Seite“", async () => {
+    await withShortWaits(async () => {
+      const signIn = redirect(`${ORIGIN}/sign-in?op=token`).body;
+      const { ctx, context } = await openFake({ invoices: { "111": signIn } });
+      expect(await recipe.isLoggedIn(ctx)).toBe(true);
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet eine Umleitung der Rechnungsseite auf eine andere Seite ohne Anmeldung als gewöhnlichen Fehler, sonst hieße eine Wartungsseite „Anmeldung nötig“", async () => {
+    await withShortWaits(async () => {
+      const elsewhere = redirect("https://www.booking.com/maintenance.html").body;
+      const { ctx, context } = await openFake({ invoices: { "111": elsewhere } });
+      await context.route("https://www.booking.com/**", (route) =>
+        route.fulfill(html("<!doctype html><h1>We will be back soon</h1>")),
+      );
+      expect(await recipe.isLoggedIn(ctx)).toBe(true);
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).not.toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet fehlendes Finanzrecht als gewöhnlichen Fehler, sonst hieße „kein Zugriff“ „Anmeldung nötig“", async () => {
+    const error = await failure(list({ invoices: { "111": DENIED } }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(error.message).toContain("No access to Finance");
+  });
+
+  it("meldet eine Startseite, die nicht fertig lädt, als gewöhnlichen Fehler, sonst hieße eine Zeitüberschreitung „Anmeldung nötig“", async () => {
+    await withShortWaits(async () => {
+      const { ctx, context } = await openFake({ home: "<!doctype html><p>Loading</p>" });
+      const error = await failure(recipe.listInvoices(ctx, { since: "2020-01-01" }));
+      expect(error).not.toBeInstanceOf(LoginRequiredError);
+      await context.close();
+    });
+  });
+
+  it("meldet eine Sperrseite als gewöhnlichen Fehler", async () => {
+    const blocked = "<!doctype html><p>Access Denied. Reference #18.abc</p>";
+    const error = await failure(list({ invoices: { "111": blocked } }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(error.message).toContain("blocked");
   });
 });
 

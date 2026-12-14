@@ -9,7 +9,7 @@
  */
 import type { Page } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const ORIGIN = "https://www.skool.com";
 const HISTORY = `${ORIGIN}/settings?t=payment-history`;
@@ -221,7 +221,7 @@ const LIGHT_PRINT = `@media print {
 export default defineBrowserRecipe({
   id: "skool",
   name: "Skool",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: `${ORIGIN}/login`,
   hosts: ["www.skool.com", "api2.skool.com"],
 
@@ -251,8 +251,10 @@ export default defineBrowserRecipe({
     const data = invoice.data as SkoolInvoiceData;
     await step("Open invoice", async () => {
       await page.goto(`${ORIGIN}${data.path}`);
-      if (new URL(page.url()).pathname.startsWith("/login")) {
-        throw new Error("Session expired: please log in again");
+      // Mitten im Abruf zur Anmeldung umgeleitet (/login?redirect=…): „Anmeldung nötig“. Nur genau /login, denn der
+      // Pfad einer Rechnung beginnt mit dem Namen der Community, und der kann mit „login“ anfangen
+      if (/^\/login\/?$/.test(new URL(page.url()).pathname)) {
+        throw new LoginRequiredError("Session expired: please log in again");
       }
       await page.getByText(data.number).first().waitFor({ timeout: 30_000 });
     });

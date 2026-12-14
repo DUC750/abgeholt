@@ -9,7 +9,7 @@ import recipe, {
   type SetappInvoice,
   toInvoices,
 } from "../recipes/global/setapp/recipe.ts";
-import { RecipeStepError } from "../src/recipe/contract.ts";
+import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
 import { baseContext } from "../src/recipe/execute.ts";
 
 const SINCE = "2020-01-01";
@@ -142,5 +142,67 @@ describe("Rezept setapp: Abruf der Liste", () => {
     expect(error).toBeInstanceOf(RecipeStepError);
     expect((error as RecipeStepError).step).toBe("Read receipts");
     expect((error as RecipeStepError).message).toMatch(/no amount/);
+  });
+});
+
+describe("Rezept setapp: Sitzung läuft mitten im Abruf ab", () => {
+  /** Kontext, dessen Sitzung (`/api/auth/session`) mit `status` und `body` antwortet */
+  function ctxWithSession(status: number, body: unknown) {
+    const request = {
+      get: async () => ({
+        ok: () => status < 400,
+        status: () => status,
+        json: async () => body,
+      }),
+    };
+    return {
+      ...baseContext(recipe, { secrets: {} }),
+      page: {} as Page,
+      context: { request } as unknown as BrowserContext,
+      download: async () => ({ bytes: new Uint8Array() }),
+      fetchFile: async () => ({ status: 200, contentType: "", bytes: new Uint8Array() }),
+    };
+  }
+
+  /** Der Fehler des Rezepts, auch wenn ein Schritt (`ctx.step`) ihn verpackt */
+  async function failure(promise: Promise<unknown>): Promise<Error> {
+    const error = await promise.then(
+      () => expect.unreachable("der Abruf sollte scheitern"),
+      (e: Error) => e,
+    );
+    return error instanceof RecipeStepError ? (error.cause as Error) : error;
+  }
+
+  it("meldet eine Sitzung ohne Token als Anmeldung nötig, in der Liste und beim Download, sonst steht das Konto auf fehlgeschlagen und niemand meldet sich an", async () => {
+    // So antwortet NextAuth ohne Anmeldung: 200 mit leerer Sitzung
+    const ctx = ctxWithSession(200, {});
+    const listed = await failure(recipe.listInvoices(ctx, { since: SINCE }));
+    expect(listed).toBeInstanceOf(LoginRequiredError);
+    expect(listed.message).toContain("please log in again");
+    const downloaded = await failure(
+      recipe.download(ctx, { id: "SA0000000X1", date: "2026-12-01" }),
+    );
+    expect(downloaded).toBeInstanceOf(LoginRequiredError);
+  });
+
+  it("meldet eine Sitzung, die mit 200 eine Seite statt JSON liefert, als gewöhnlichen Fehler, sonst hieße eine Wartungsseite „Anmeldung nötig“", async () => {
+    const request = {
+      get: async () => ({
+        ok: () => true,
+        status: () => 200,
+        json: async () => {
+          throw new SyntaxError("Unexpected token \x27<\x27");
+        },
+      }),
+    };
+    const ctx = { ...ctxWithSession(200, {}), context: { request } as unknown as BrowserContext };
+    const error = await failure(recipe.listInvoices(ctx, { since: SINCE }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+  });
+
+  it("meldet einen Serverfehler der Sitzung als gewöhnlichen Fehler, sonst hieße ein Ausfall „Anmeldung nötig“", async () => {
+    const error = await failure(recipe.listInvoices(ctxWithSession(500, {}), { since: SINCE }));
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(error.message).toContain("HTTP 500");
   });
 });

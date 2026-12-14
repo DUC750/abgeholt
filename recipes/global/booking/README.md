@@ -4,10 +4,11 @@ Fetches the commission invoices Booking.com issues to your property, as PDF from
 Invoices**, tab **Payments to Booking.com**); not yet the payout statements and payouts.
 
 - **Sign-in:** in the login window, including the second factor. Automatic login is not built in. Booking.com asks
-  for confirmation again from time to time. If it happens in the middle of a fetch, the fetch fails: sign in again;
-  the next fetch picks up what is missing. Known limit: if Booking.com asks for the confirmation only for Finance,
-  the login window cannot show it. Then the fetch keeps failing with “Sign in again”, and signing in again does not
-  help; please [report it as an issue](https://github.com/Speicherstadt/abgeholt/issues).
+  for confirmation again from time to time. If it happens in the middle of a fetch, the fetch ends with “sign-in
+  required”: sign in again; the next fetch picks up what is missing. Known limit: if Booking.com asks for the
+  confirmation only for Finance, the login window cannot show it. Then every fetch ends with “sign-in required”
+  again, and signing in again does not help; please
+  [report it as an issue](https://github.com/Speicherstadt/abgeholt/issues).
 - **Permission:** the login needs access to **Finance** for the property. Without it the fetch fails with a message
   instead of reporting “no invoices”.
 - **Several properties:** the recipe fetches the invoices of every property linked on the group homepage. If the
