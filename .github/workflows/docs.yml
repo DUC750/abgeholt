@@ -17,6 +17,10 @@ on:
       - "mkdocs.yml"
       - "requirements-docs.txt"
       - ".github/workflows/docs.yml"
+  # Der Commit mit neuen Screenshots kommt vom GITHUB_TOKEN und startet kein on: push
+  workflow_run:
+    workflows: [Screenshots erneuern]
+    types: [completed]
   pull_request:
     paths:
       - "docs/**"
@@ -38,6 +42,12 @@ concurrency:
 
 jobs:
   build:
+    # Nach den Screenshots nur, wenn der Lauf durchging und nicht von einem Pull Request kam (workflow_run geht nach
+    # dem Namen, den auch ein Workflow aus einem Fork tragen kann)
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.event != 'pull_request_target')
     runs-on: ubuntu-latest
     permissions:
       contents: read
