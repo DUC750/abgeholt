@@ -2,12 +2,19 @@ name: Screenshots erneuern
 
 # Die Bilder in README.md, docs/ und auf speicherstadt.org (docs/assets/screenshots/): `bun run screenshots` baut
 # die Oberfläche, legt ausgedachte Beispieldaten in einem frischen Datenordner an und fotografiert Konten,
-# Rechnungen, Weitergabe und Rezepte, hell und dunkel. Nur von Hand: Actions › Screenshots erneuern › Run workflow.
-# Geänderte Bilder gehen als „Screenshots erneuert“ direkt auf den Zweig, auf dem der Lauf startet; gepusht wird mit
-# dem GITHUB_TOKEN (contents: write), wie screenshots.yml in firsttris/workflows. Das PROJECT_TOKEN der Organisation
-# darf nur Projekte und Boards bearbeiten, nicht in Repos pushen.
+# Rechnungen, Weitergabe und Rezepte, hell und dunkel. Läuft nach jedem erfolgreichen Release von selbst, dann aber
+# nur, wenn sich seit den letzten Bildern etwas am Aussehen geändert hat (Job due): Die Beispieldaten hängen am Datum
+# des Laufs, ohne diese Bremse käme bei jedem Release jedes Bild neu in die Historie. Von Hand (Actions › Screenshots
+# erneuern › Run workflow) immer Bilder.
+# Geänderte Bilder gehen als „Screenshots erneuert“ direkt auf den Zweig, auf dem der Lauf startet (nach einem Release
+# main); gepusht wird mit dem GITHUB_TOKEN (contents: write), wie screenshots.yml in firsttris/workflows. Das startet
+# kein on: push, deshalb baut docs.yml nach diesem Workflow die Seite neu. Das PROJECT_TOKEN der Organisation darf nur
+# Projekte und Boards bearbeiten, nicht in Repos pushen.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
 
 permissions:
   contents: read
@@ -17,8 +24,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Sind Bilder fällig? Von Hand immer. Nach einem Release nur, wenn es durchging, nicht aus einem Pull Request kam
+  # (workflow_run geht nach dem Namen, den auch ein Workflow aus einem Fork tragen kann) und sich seit dem letzten
+  # Commit an den Bildern etwas geändert hat, das das Aussehen bestimmt. Gleiche Regel wie der Job due in
+  # screenshots.yml von firsttris/workflows (only-if-changed), den dieser Workflow nicht einbindet.
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.due.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_run'
+        with:
+          # Die Historie ohne Dateiinhalte, um den letzten Commit an den Bildern zu finden
+          fetch-depth: 0
+          filter: blob:none
+      - id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TRIGGER: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          due() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [[ "$EVENT" != workflow_run ]]; then due true "Von Hand gestartet: Bilder."; exit 0; fi
+          if [[ "$CONCLUSION" != success ]]; then due false "Das Release endete mit $CONCLUSION: keine Bilder."; exit 0; fi
+          if [[ "$TRIGGER" == pull_request || "$TRIGGER" == pull_request_target ]]; then
+            due false "Der Lauf kam aus einem Pull Request: keine Bilder."; exit 0
+          fi
+          pictures=(docs/assets/screenshots)
+          # Was das Aussehen bestimmt: Oberfläche, Texte, Rezepte (Name und README im Katalog), Ziel-Vorlagen
+          # und das Skript mit den Beispieldaten; nicht Server und Rezept-Ablauf (src/server, src/recipe)
+          look=(src/ui messages public index.html vite.config.ts recipes targets scripts/screenshots.ts)
+          last=$(git log -1 --format=%H -- "${pictures[@]}")
+          if [[ -z "$last" ]]; then due true "Noch keine Bilder: Bilder."; exit 0; fi
+          if git diff --quiet "$last" HEAD -- "${look[@]}"; then
+            due false "Am Aussehen hat sich seit ${last:0:7} nichts geändert: keine Bilder."
+          else
+            due true "Das Aussehen hat sich seit ${last:0:7} geändert: Bilder."
+          fi
+
   # Version des Pakets playwright aus bun.lock, für das passende Image (wie in ci.yml)
   image:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.version.outputs.image }}
