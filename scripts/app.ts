@@ -1,7 +1,7 @@
 /**
  * Baut Abgeholt als eine Datei (`bun run app`): erst die Oberfläche (vite build), dann ein erzeugter Einstieg
  * (.app/start.ts), der Rezepte mit README (aus recipes/<land>/<name>/ und recipes/global/<name>/), die Ziel-Vorlagen
- * (targets/<name>/), die gebaute Oberfläche und die Migrationen einbettet, daraus `bun build --compile`. Ohne Argument für dieses System, sonst je Ziel, etwa:
+ * (targets/<name>/), die Zugangsdaten-Vorlagen (credential-sources/<name>/), die gebaute Oberfläche und die Migrationen einbettet, daraus `bun build --compile`. Ohne Argument für dieses System, sonst je Ziel, etwa:
  *
  *   bun scripts/app.ts linux-x64 linux-arm64 windows-x64 darwin-arm64 darwin-x64
  *
@@ -50,6 +50,22 @@ async function targetFiles(): Promise<string[]> {
     folders.map(async (id) => {
       const json = await read(join(root, "targets", id, "target.json"));
       const readme = await read(join(root, "targets", id, "README.md"));
+      return `{ id: ${JSON.stringify(id)}, json: ${JSON.stringify(json ?? "")}, readme: ${JSON.stringify(readme)} }`;
+    }),
+  );
+}
+
+/** Zugangsdaten-Vorlagen als Text: credential-sources/<name>/source.json und README.md; geprüft erst beim Start */
+async function credentialSourceFiles(): Promise<string[]> {
+  const folders = (await readdir(join(root, "credential-sources"), { withFileTypes: true }))
+    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !e.name.startsWith("_"))
+    .map((e) => e.name)
+    .sort();
+  const read = (path: string) => readFile(path, "utf8").catch(() => null);
+  return Promise.all(
+    folders.map(async (id) => {
+      const json = await read(join(root, "credential-sources", id, "source.json"));
+      const readme = await read(join(root, "credential-sources", id, "README.md"));
       return `{ id: ${JSON.stringify(id)}, json: ${JSON.stringify(json ?? "")}, readme: ${JSON.stringify(readme)} }`;
     }),
   );
@@ -110,6 +126,7 @@ async function writeEntry(version: string) {
     `  contract: ${JSON.stringify(await readFile(join(root, "src", "recipe", "contract.ts"), "utf8"))},`,
     `  recipes: [${recipes.join(", ")}],`,
     `  targets: [${(await targetFiles()).join(", ")}],`,
+    `  credentialSources: [${(await credentialSourceFiles()).join(", ")}],`,
     `  ui: { ${ui.join(", ")} },`,
     `  migrations: { ${migrations.join(", ")} },`,
     `  playwright: { version: ${JSON.stringify(pwVersion)}, files: { ${pw.join(", ")} } },`,

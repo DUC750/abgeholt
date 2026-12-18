@@ -23,6 +23,7 @@ import {
   updateAccount,
 } from "./service/accounts.ts";
 import { type Ctx, createContext, type ServiceOptions } from "./service/context.ts";
+import { listCredentialSources } from "./service/credential-sources.ts";
 import { listDeliveries, processDueDeliveries, retryDelivery } from "./service/deliveries.ts";
 import {
   closeAllPortals,
@@ -105,6 +106,7 @@ export function createService(options: ServiceOptions) {
     getSubmission: bind(getSubmission),
     startSubmission: bind(startSubmission),
     listAccounts: bind(listAccounts),
+    listCredentialSources: bind(listCredentialSources),
     getAccount: bind(getAccount),
     createAccount: bind(createAccount),
     updateAccount: bind(updateAccount),

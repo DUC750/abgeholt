@@ -8,6 +8,7 @@
   "funktionen": ["^(src|recipes|scripts)/.*\\.[cm]?[jt]sx?$"],
   "erzeugt": ["^src/ui/paraglide/"],
   "heikel": [
+    "^credential-sources/",
     "^drizzle/",
     "^src/server/secrets\\.ts$",
     "^src/server/api\\.ts$",

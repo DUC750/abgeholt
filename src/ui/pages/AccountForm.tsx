@@ -6,8 +6,9 @@ import { Dialog } from "../components/dialog.tsx";
 import { Input } from "../components/input.tsx";
 import { Select } from "../components/select.tsx";
 import { m } from "../paraglide/messages.js";
+import { getLocale } from "../paraglide/runtime.js";
 import { Markdown } from "./Markdown.tsx";
-import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
+import { ConfirmDialog, createAction, ErrorMessage, LoadingArea, LoadingText } from "./Shared.tsx";
 
 /** Felder ohne Rechtschreibprüfung und Großschreibung: Namen, Tokens, Codes */
 const RAW_INPUT = { spellcheck: "false", autocapitalize: "off" } as const;
@@ -41,6 +42,90 @@ const AutoLogin = (props: { savedHint: (name: string) => string | undefined }) =
   </fieldset>
 );
 
+const local = (text: { de: string; en: string }) => (getLocale() === "en" ? text.en : text.de);
+
+/** Vorlage und Verweis für „Aus einer Quelle“; der Verweis wird aus den hosts des Rezepts nur vorgeschlagen. */
+const SourceTemplates = (props: { account: Account | null; recipe: Recipe | undefined }) => {
+  const templates = createMemo(() => api.credentialSources());
+  const [templateId, setTemplateId] = createSignal(props.account?.credentialTemplate ?? "");
+  const [ref, setRef] = createSignal(props.account?.credentialRef ?? props.recipe?.hosts[0] ?? "");
+  const activeId = () => templateId() || templates()[0]?.id || "";
+  const active = () => templates().find((t) => t.id === activeId());
+  return (
+    <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+      <p class="text-muted-foreground">{m.credential_source_hint()}</p>
+      <LoadingArea fallback={<LoadingText />}>
+        <Show
+          when={templates().length > 0}
+          fallback={<p class="text-muted-foreground">{m.credential_source_none()}</p>}
+        >
+          <Select
+            label={m.credential_source_select()}
+            name="credentialTemplate"
+            onChange={(e) => setTemplateId(e.currentTarget.value)}
+          >
+            <For each={templates()}>
+              {(s) => (
+                <option value={s.id} selected={s.id === activeId()}>
+                  {s.name}
+                </option>
+              )}
+            </For>
+          </Select>
+          <Input
+            label={m.credential_source_ref()}
+            name="credentialRef"
+            required
+            {...RAW_INPUT}
+            value={ref()}
+            hint={m.credential_source_ref_hint()}
+            onInput={(event) => setRef(event.currentTarget.value)}
+          />
+          <Show when={active()?.description}>
+            {(description) => <p class="text-muted-foreground">{local(description())}</p>}
+          </Show>
+          <Show when={active()?.readme}>
+            {(readme) => (
+              <details class="rounded-lg border border-border px-4 py-3">
+                <summary class="cursor-pointer font-medium">{m.requirements()}</summary>
+                <Markdown text={readme()} class="mt-3 text-muted-foreground" />
+              </details>
+            )}
+          </Show>
+        </Show>
+      </LoadingArea>
+    </div>
+  );
+};
+
+/** Wahl „gespeichert“ oder „aus einer Quelle“ für Rezepte mit automatischer Anmeldung. */
+const CredentialFields = (props: { account: Account | null; recipe: Recipe | undefined }) => {
+  const [mode, setMode] = createSignal<"stored" | "source">(
+    props.account?.credentialMode ?? "stored",
+  );
+  const savedHint = (name: string) =>
+    props.account?.secretNames.includes(name) ? m.saved_deletable() : undefined;
+  return (
+    <>
+      <Select
+        label={m.credential_mode_label()}
+        name="credentialMode"
+        onChange={(e) => setMode(e.currentTarget.value === "source" ? "source" : "stored")}
+      >
+        <option value="stored" selected={mode() === "stored"}>
+          {m.credential_mode_stored()}
+        </option>
+        <option value="source" selected={mode() === "source"}>
+          {m.credential_mode_source()}
+        </option>
+      </Select>
+      <Show when={mode() === "source"} fallback={<AutoLogin savedHint={savedHint} />}>
+        <SourceTemplates account={props.account} recipe={props.recipe} />
+      </Show>
+    </>
+  );
+};
+
 /** Tag als YYYY-MM-DD in Ortszeit, `daysBack` Tage vor heute */
 function localDay(daysBack = 0) {
   const d = new Date();
@@ -55,6 +140,17 @@ function startDateFrom(form: FormData) {
   if (choice === "today") return localDay();
   if (choice === "date") return String(form.get("startDate"));
   return localDay(365);
+}
+
+/** Zugangsdaten-Felder der Änderung aus dem Formular; nur für Rezepte mit automatischer Anmeldung. */
+function credentialFrom(form: FormData, autoLogin: boolean) {
+  if (!autoLogin) return {};
+  if (form.get("credentialMode") !== "source") return { credentialMode: "stored" as const };
+  return {
+    credentialMode: "source" as const,
+    credentialTemplate: String(form.get("credentialTemplate") ?? ""),
+    credentialRef: String(form.get("credentialRef") ?? "").trim(),
+  };
 }
 
 /**
@@ -110,8 +206,6 @@ export const AccountForm = (props: {
   const recipe = () => props.recipes.find((r) => r.id === recipeId());
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const save = createAction();
-  const savedHint = (name: string) =>
-    props.account?.secretNames.includes(name) ? m.saved_deletable() : undefined;
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -122,13 +216,15 @@ export const AccountForm = (props: {
         .map(([k, v]) => [k.slice("secret:".length), String(v)]),
     );
     const name = String(form.get("name")).trim();
+    const credential = credentialFrom(form, recipe()?.autoLogin === true);
     const ok = await save.run(() =>
       props.account
-        ? api.updateAccount(props.account.id, { name, secrets })
+        ? api.updateAccount(props.account.id, { name, secrets, ...credential })
         : api.createAccount({
             recipeId: recipeId(),
             name,
             secrets,
+            ...credential,
             startDate: startDateFrom(form),
           }),
     );
@@ -187,7 +283,7 @@ export const AccountForm = (props: {
           <p class="text-muted-foreground">{m.browser_hint()}</p>
         </Show>
         <Show when={recipe()?.autoLogin}>
-          <AutoLogin savedHint={savedHint} />
+          <CredentialFields account={props.account} recipe={recipe()} />
         </Show>
         <For each={recipe()?.secrets ?? []}>
           {(s) => (

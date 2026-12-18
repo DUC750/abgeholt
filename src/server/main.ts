@@ -4,7 +4,8 @@
  * `abgeholt uninstall`, `abgeholt --version`.
  *
  * ABGEHOLT_DATA (Vorgabe: ./data im Repo, in der App der Datenordner des Systems), ABGEHOLT_RECIPES (./recipes),
- * ABGEHOLT_TARGETS (./targets, Ziel-Vorlagen),
+ * ABGEHOLT_TARGETS (./targets, Ziel-Vorlagen), ABGEHOLT_CREDENTIAL_SOURCES (./credential-sources,
+ * Zugangsdaten-Vorlagen),
  * ABGEHOLT_PORT (4317), ABGEHOLT_HOST (127.0.0.1 – nur lokal),
  * ABGEHOLT_BROWSER (Pfad zu Chrome, Edge, Brave; Vorgabe: ein installierter, sonst Chromium von Playwright),
  * ABGEHOLT_HEADFUL=1 (Abrufe mit Fenster, zur Fehlersuche),
@@ -16,6 +17,7 @@ import { findBrowser } from "../recipe/find-browser.ts";
 import { recipesFromModules } from "../recipe/loader.ts";
 import { setPlaywrightFolder } from "../recipe/playwright.ts";
 import { type AppConfig, createApp } from "./app.ts";
+import { credentialSourcesFrom } from "./credential-sources.ts";
 import { getEmbedded, unpackMigrations, unpackPlaywright } from "./embedded.ts";
 import { install, uninstall } from "./install.ts";
 import { showNotification } from "./notify.ts";
@@ -74,6 +76,7 @@ async function loadConfig(): Promise<AppConfig> {
       recipesDir: "",
       recipes: recipesFromModules(embedded.recipes),
       targets: targetTemplatesFrom(embedded.targets),
+      credentialSources: credentialSourcesFrom(embedded.credentialSources),
       uiFiles: new Map(Object.entries(embedded.ui)),
       migrationsFolder: await unpackMigrations(embedded, dataDir),
       browser,
@@ -85,6 +88,8 @@ async function loadConfig(): Promise<AppConfig> {
     dataDir,
     recipesDir: process.env.ABGEHOLT_RECIPES ?? join(root, "recipes"),
     targetsDir: process.env.ABGEHOLT_TARGETS ?? join(root, "targets"),
+    credentialSourcesDir:
+      process.env.ABGEHOLT_CREDENTIAL_SOURCES ?? join(root, "credential-sources"),
     uiDir: existsSync(join(uiDir, "index.html")) ? uiDir : undefined,
     browser,
   };

@@ -12,6 +12,8 @@ export interface Embedded {
   recipes: { id: string; mod: { default?: unknown }; readme: string | null; source: string }[];
   /** Ziel-Vorlagen: Ordnername, Text von target.json und README.md; geprüft wird beim Start (src/server/targets.ts) */
   targets: { id: string; json: string; readme: string | null }[];
+  /** Zugangsdaten-Vorlagen: Ordnername, Text von source.json und README.md; geprüft beim Start (src/server/credential-sources.ts) */
+  credentialSources: { id: string; json: string; readme: string | null }[];
   /** Text von src/recipe/contract.ts: eigene Rezepte im Datenordner importieren ihn wie im Repo */
   contract: string;
   /** Pfad der Oberfläche („/index.html“, „/assets/…“) → eingebettete Datei */

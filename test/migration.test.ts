@@ -265,6 +265,35 @@ describe("Migration target_accounts: Konten je Ziel (#64)", () => {
   });
 });
 
+describe("Migration credential_sources: bestehende Konten nutzen gespeicherte Zugangsdaten", () => {
+  it("bekommen Modus stored und leere Vorlage/Verweis, damit alles wie vorher weitergeht", async () => {
+    const { dir, cleanup } = await testDir("migration-credential-sources");
+    try {
+      const file = join(dir, "abgeholt.db");
+      const journal = JSON.parse(
+        await readFile(join(migrationsDir, "meta/_journal.json"), "utf8"),
+      ) as { entries: { idx: number; tag: string }[] };
+      const own = journal.entries.find((e) => e.tag.endsWith("_credential_sources"));
+      expect(own, "Migration *_credential_sources fehlt").toBeDefined();
+      await migrationsUpTo(join(dir, "alt"), own!.idx - 1);
+      openDb(file, join(dir, "alt"));
+      const old = new Database(file, { strict: true });
+      old.run("INSERT INTO accounts (id, recipe_id, name) VALUES ('a1', 'github', 'GitHub')");
+      old.close();
+      openDb(file);
+      const reopened = new Database(file, { strict: true });
+      expect(
+        reopened
+          .query("SELECT credential_mode, credential_template, credential_ref FROM accounts")
+          .all(),
+      ).toEqual([{ credential_mode: "stored", credential_template: null, credential_ref: null }]);
+      reopened.close();
+    } finally {
+      await cleanup();
+    }
+  });
+});
+
 describe("Migration account_released: bestehende Konten sind freigegeben (#84)", () => {
   it("bestehende Konten, auch ohne erfolgreichen Abruf, bekommen keine Frage und stellen neue Rechnungen wie vorher zu, damit das Update niemanden mit einer Frage überrascht", async () => {
     const { dir, cleanup } = await testDir("migration-account-released");

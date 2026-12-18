@@ -73,6 +73,21 @@ export const Account = z
     recipeId: z.string(),
     name: z.string(),
     secretNames: z.array(z.string()),
+    credentialMode: z
+      .enum(["stored", "source"])
+      .describe(
+        "Zugangsdaten im Konto gespeichert oder aus einer Vorlage (credential-sources/) geholt",
+      ),
+    credentialTemplate: z
+      .string()
+      .nullable()
+      .describe("Kennung der Zugangsdaten-Vorlage bei credentialMode source; sonst null"),
+    credentialRef: z
+      .string()
+      .nullable()
+      .describe(
+        "Vom Nutzer bestätigter Verweis für die Vorlage (Domain oder Eintrags-ID), kein Geheimnis",
+      ),
     sessionSavedAt: z.string().nullable(),
     startDate: z
       .string()
@@ -116,13 +131,34 @@ const secrets = z
   .record(z.string(), z.string().max(4000))
   .optional()
   .describe(
-    "Geheimnisse des Rezepts und Zugangsdaten (login.username, login.password, login.totp); leer behält, - löscht",
+    "Geheimnisse des Rezepts und Zugangsdaten (login.username, login.password, login.totp); leer behält, - löscht. Bei credentialMode source werden login.* nicht gespeichert",
   );
+const credentialSource = {
+  credentialMode: z
+    .enum(["stored", "source"])
+    .optional()
+    .describe(
+      "stored: Zugangsdaten verschlüsselt am Konto (wie bisher). source: Vorlage und Verweis, kein Befehl und keine Zugangsdaten am Konto",
+    ),
+  credentialTemplate: z
+    .string()
+    .max(100)
+    .optional()
+    .describe("Kennung einer Vorlage aus GET /credential-sources (nur bei credentialMode source)"),
+  credentialRef: z
+    .string()
+    .max(200)
+    .optional()
+    .describe(
+      "Vom Nutzer bestätigter Verweis für die Vorlage, etwa Domain oder Eintrags-ID; nur Buchstaben, Ziffern und . _ : -, nicht mit -, höchstens 200 Zeichen",
+    ),
+};
 export const AccountCreate = z
   .object({
     recipeId: z.string(),
     name: z.string().min(1).max(100),
     secrets,
+    ...credentialSource,
     startDate: z
       .string()
       .date()
@@ -137,9 +173,22 @@ export const AccountUpdate = z
   .object({
     name: z.string().min(1).max(100).optional(),
     secrets,
+    ...credentialSource,
   })
   .strict()
   .openapi("AccountUpdate");
+
+export const CredentialSource = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z
+      .object({ de: z.string(), en: z.string() })
+      .nullable()
+      .describe("Beschreibung der Vorlage in beiden Sprachen; null, wenn keine hinterlegt ist"),
+    readme: z.string().nullable(),
+  })
+  .openapi("CredentialSource");
 
 const Delivery = z.object({
   id: z.string(),

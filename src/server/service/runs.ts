@@ -8,6 +8,7 @@ import { imapSource } from "../mail.ts";
 import { storeInvoiceFile } from "../storage.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, LOGIN_KEYS, runView, ServiceError } from "./context.ts";
+import { resolveAccountCredentials } from "./credential-sources.ts";
 import { processDueDeliveries } from "./deliveries.ts";
 import { accountsWithQuestion, holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
 import { mailboxForUse } from "./mail.ts";
@@ -84,7 +85,15 @@ export async function startRun(c: Ctx, accountId: string, input: { since?: strin
 /** Führt das Rezept aus und schreibt das Ergebnis an den Abruf. */
 async function executeRun(c: Ctx, scope: Scope) {
   const { account, accountId, recipe } = scope;
-  const { secrets, credentials } = await readAccess(c, account);
+  const loaded = await readAccess(c, account).then(
+    (access) => ({ ok: true as const, access }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  if (!loaded.ok) {
+    finishRun(c, scope, failedResult(loaded.error, runTexts(scope.recipe.id)));
+    return;
+  }
+  const { secrets, credentials } = loaded.access;
   const known = knownInvoiceIds(c, recipe.id);
   const result = await executeRecipe({
     recipe,
@@ -110,6 +119,17 @@ export async function readAccess(c: Ctx, account: AccountRow) {
   const secrets = Object.fromEntries(
     Object.entries(stored).filter(([k]) => !k.startsWith("login.")),
   );
+  if (account.credentialMode === "source") {
+    const resolved = await resolveAccountCredentials(c, account);
+    return {
+      secrets,
+      credentials: {
+        username: resolved.username,
+        password: resolved.password,
+        totpSecret: resolved.totpSecret,
+      },
+    };
+  }
   const credentials = stored[LOGIN_KEYS.username]
     ? {
         username: stored[LOGIN_KEYS.username]!,

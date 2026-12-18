@@ -6,6 +6,7 @@ import type { TargetTemplate } from "./target-template.ts";
 
 export type Recipe = ReturnType<Service["listRecipes"]>[number];
 export type Account = Awaited<ReturnType<Service["listAccounts"]>>[number];
+export type CredentialSource = ReturnType<Service["listCredentialSources"]>[number];
 export type Run = ReturnType<Service["getRun"]>;
 export type Invoice = ReturnType<Service["getInvoice"]>;
 export type Webhook = Awaited<ReturnType<Service["listWebhooks"]>>[number];
@@ -94,6 +95,8 @@ export const api = {
     }),
   deleteRecipe: (id: string) => call<void>("DELETE", `/recipes/${encodeURIComponent(id)}`),
   accounts: () => call<{ data: Account[] }>("GET", "/accounts").then((r) => r.data),
+  credentialSources: () =>
+    call<{ data: CredentialSource[] }>("GET", "/credential-sources").then((r) => r.data),
   createAccount: (body: unknown) => call<Account>("POST", "/accounts", body),
   updateAccount: (id: string, body: unknown) => call<Account>("PATCH", `/accounts/${id}`, body),
   deleteAccount: (id: string) => call<void>("DELETE", `/accounts/${id}`),
