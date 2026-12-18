@@ -20,7 +20,9 @@
   <launchable type="desktop-id">org.speicherstadt.abgeholt.desktop</launchable>
   <url type="homepage">https://speicherstadt.org/abgeholt/</url>
   <url type="bugtracker">https://github.com/Speicherstadt/abgeholt/issues</url>
-  <developer_name>Tristan Teufel</developer_name>
+  <developer id="org.speicherstadt">
+    <name>Tristan Teufel</name>
+  </developer>
   <screenshots>
     <screenshot type="default">
       <caption>Invoices from several portals with search, filters and forwarding status</caption>
@@ -31,6 +33,23 @@
       <image>https://raw.githubusercontent.com/Speicherstadt/abgeholt/main/docs/assets/screenshots/konten-hell.png</image>
     </screenshot>
   </screenshots>
+  <keywords>
+    <keyword>invoices</keyword>
+    <keyword>receipts</keyword>
+    <keyword>bookkeeping</keyword>
+    <keyword>portal</keyword>
+    <keyword>accounting</keyword>
+    <keyword>Amazon</keyword>
+    <keyword>eBay</keyword>
+    <keyword>Cloudflare</keyword>
+    <keyword>GitHub</keyword>
+    <keyword>Google</keyword>
+    <keyword>webhook</keyword>
+    <keyword>GetMyInvoices alternative</keyword>
+    <keyword>Rechnungen</keyword>
+    <keyword>Belege</keyword>
+    <keyword>Buchhaltung</keyword>
+  </keywords>
   <categories>
     <category>Office</category>
     <category>Finance</category>
