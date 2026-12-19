@@ -133,3 +133,47 @@ describe("attemptDelivery", () => {
     expect(received).toBe("\u00e2\u0082\u00ac".repeat(1_000_000));
   });
 });
+
+describe("Platzhalter als Pfadsegment (GHSA-vj9w-wgmv-jvpw)", () => {
+  it("„.“ und „..“ aus dem Portal lenken die Zustellung samt Headern nicht auf einen anderen Pfad", async () => {
+    for (const title of ["..", "."]) {
+      let sent: Request | undefined;
+      const result = await attemptDelivery(
+        { ...target, url: "https://ziel.example/kunden/{{title}}/upload" },
+        file,
+        { ...values, title },
+        {
+          fetch: fakeFetch(201, (r) => {
+            sent = r;
+          }),
+        },
+      );
+      expect(sent).toBeUndefined();
+      expect(result).toMatchObject({
+        outcome: "failed",
+        messageCode: "delivery_preparation_failed",
+      });
+    }
+  });
+
+  it("„..“ in der Abfrage und Punkte in einem längeren Wert bleiben erlaubt, ebenso Punkt-Segmente der Vorlage selbst", async () => {
+    const urls: string[] = [];
+    const capture = fakeFetch(201, (r) => urls.push(r.url));
+    await attemptDelivery(
+      { ...target, url: "https://ziel.example/kunden/{{title}}/upload?t={{date}}" },
+      file,
+      { ...values, title: "a..b", date: ".." },
+      { fetch: capture },
+    );
+    await attemptDelivery(
+      { ...target, url: "https://ziel.example/a/../kunden/{{title}}" },
+      file,
+      { ...values, title: "x.pdf" },
+      { fetch: capture },
+    );
+    expect(urls).toEqual([
+      "https://ziel.example/kunden/a..b/upload?t=..",
+      "https://ziel.example/kunden/x.pdf",
+    ]);
+  });
+});

@@ -75,9 +75,31 @@ function headerValue(value: string): string {
   return utf8;
 }
 
+/** Pfadsegmente „.“ und „..“, auch prozentkodiert, wie sie der URL-Parser auflöst */
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
+function dotSegments(url: string): number {
+  const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").split(/[?#]/)[0] ?? "";
+  return path.split("/").filter((segment) => DOT_SEGMENT.test(segment)).length;
+}
+
+/**
+ * Die Adresse mit eingesetzten Werten. encodeURIComponent lässt „.“ stehen, und auch „%2E“ löst der URL-Parser als
+ * Punkt-Segment auf: Ein Wert, der genau „.“ oder „..“ ist, würde die Zustellung samt Headern auf einen anderen Pfad
+ * lenken. Ergibt ein Platzhalter so ein Segment, scheitert die Zustellung, statt dorthin zu gehen
+ * (GHSA-vj9w-wgmv-jvpw).
+ */
+function targetUrl(template: string, values: PlaceholderValues): string {
+  const url = render(template, values, encodeURIComponent);
+  if (dotSegments(url) > dotSegments(template)) {
+    throw new Error("Ein Platzhalter ergibt „.“ oder „..“ als Teil des Pfads");
+  }
+  return url;
+}
+
 /** Adresse, Header und Formular einer Zustellung; wirft, wenn sich daraus keine Anfrage bauen lässt */
 function buildRequest(target: WebhookTarget, file: DeliveryFile, values: PlaceholderValues) {
-  const url = render(target.url, values, encodeURIComponent);
+  const url = targetUrl(target.url, values);
   const headers = new Headers();
   for (const [name, value] of Object.entries(target.headers)) {
     headers.set(name, headerValue(render(value, values)));
