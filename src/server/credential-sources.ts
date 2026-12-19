@@ -12,7 +12,7 @@ import { z } from "zod";
 export const CREDENTIAL_SOURCE_COMMANDS = ["aac", "bw", "op", "keepassxc-cli", "kennwort"] as const;
 
 export const CREDENTIAL_REF_MAX_LENGTH = 200;
-const CREDENTIAL_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const CREDENTIAL_REF_PATTERN = /^[A-Za-z0-9._:][A-Za-z0-9._:-]*$/;
 
 const text = z.object({ de: z.string().min(1), en: z.string().min(1) }).strict();
 
