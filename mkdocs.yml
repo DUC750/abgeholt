@@ -74,7 +74,7 @@ nav:
   - Abgeholt: index.md
   - Quick start: schnellstart.md
   - Signing in: anmelden.md
-  - Zugangsdaten-Quellen: zugangsdaten-quellen.md
+  - Credential sources: zugangsdaten-quellen.md
   - Recipes: rezepte.md
   - Forwarding: weitergabe.md
   - Developing recipes: rezepte-entwickeln.md

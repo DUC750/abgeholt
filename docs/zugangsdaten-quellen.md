@@ -1,37 +1,61 @@
 ---
-description: Zugangsdaten aus einer Quelle wie Bitwarden CLI oder Agent Access: Vorlage wählen, Verweis eintragen, Abgeholt holt Benutzername, Passwort und TOTP nur für die Anmeldung.
+description: Credential sources such as Bitwarden CLI or Agent Access: pick a template, enter a reference, and Abgeholt fetches user name, password and TOTP only for signing in.
 ---
 
-# Zugangsdaten aus einer Quelle
+# Credentials from a source
 
-Statt Benutzername, Passwort und TOTP-Secret am Konto zu speichern, kann Abgeholt die Zugangsdaten bei jedem Abruf
-aus einer Quelle holen. Die Quelle ist eine Vorlage im Repository unter `credential-sources/<name>/` mit
-`source.json` und `README.md`. Abgeholt startet das dort beschriebene Programm mit fester Argumentliste, ohne Shell,
-mit Zeitlimit und schmaler Umgebung und reicht die Felder nur an den automatischen Login weiter.
+Instead of storing user name, password and TOTP secret on the account, Abgeholt can fetch the credentials from a
+source for every fetch. A source is a template in the repository under `credential-sources/<name>/` with a
+`source.json` and a `README.md`; the README describes the program, its setup and its environment.
 
-## Im Konto wählen
+## Choosing in the account
 
-Unter **Konten › Bearbeiten** (oder beim Anlegen) bei einem Rezept mit automatischer Anmeldung:
+Under **Accounts › Edit** (or when adding an account), for a recipe with automatic sign-in:
 
-1. **Zugangsdaten:** „Aus einer Quelle“.
-2. **Vorlage:** etwa *Bitwarden CLI* oder *Agent Access*.
-3. **Verweis:** Domain oder Eintrags-ID, aus der die Quelle den Eintrag holt. Ist am Rezept eine Domain hinterlegt,
-   ist sie nur als Vorschlag eingetragen; gespeichert und verwendet wird der von dir bestätigte Verweis.
+1. **Credentials:** “From a source”.
+2. **Template:** for example *Bitwarden CLI* or *Agent Access*.
+3. **Reference:** domain or entry ID from which the source fetches the entry. If the recipe specifies a domain, it
+   is only a suggestion; the reference you confirm is what gets stored and used.
 
-Abgeholt speichert nur Vorlage und Verweis, keine Zugangsdaten. Die Felder erscheinen weder in der Datenbank noch
-im Protokoll noch in API-Antworten oder Fehlermeldungen. Beim Abruf erzeugt Abgeholt das Programm nur aus der Vorlage;
-Oberfläche, REST-API und MCP können keinen Befehl eintragen oder ändern.
+Abgeholt stores only the template and the reference, never the credentials themselves. They appear neither in the
+database nor in logs, API responses or error messages. On each fetch, Abgeholt builds the program from the template
+only; the interface, REST API and MCP cannot enter or change a command.
 
-## Mitgelieferte Vorlagen
+## What a template contains
 
-- **Bitwarden CLI (`bw`)**: `bw get item {{ref}}`; braucht `bw` im `PATH` und `BW_SESSION` in der Umgebung von
-  Abgeholt (melde dich vorher mit `bw login` an und entsperre mit `bw unlock --raw`). Selbst gehostete Server:
-  `bw config server https://bitwarden.example.com`.
-- **Agent Access (`aac`)**: `aac connect --domain {{ref}} --output json`; braucht `aac` im `PATH`. `aac listen` ist
-  eine TUI zur Freigabe je Anfrage; Auto-Approve gilt nur wenige Minuten. Standard-Proxy ist
-  `wss://ap.lesspassword.dev`.
+`source.json` is plain JSON without code. Every template has these fields:
 
-Die README der jeweiligen Vorlage beschreibt Einrichtung und Verweis. Weitere Vorlagen lassen sich als Ordner unter
-`credential-sources/<name>/` ergänzen; erlaubt sind nur die Programme `aac`, `bw`, `op`, `keepassxc-cli` und
-`kennwort`, der Verweis nur aus Buchstaben, Ziffern und `. _ : -` (nicht mit `-` beginnend, höchstens 200 Zeichen).
-Eine Vorlage bekommt nur `PATH`, `HOME` und die in `source.json` genannten Umgebungsvariablen.
+- `name`: display name in the interface.
+- `description` (optional): text for the interface in German and English (`de`, `en`).
+- `command`: the fixed program as the first entry and its arguments. The program must be one of `aac`, `bw`, `op`,
+  `keepassxc-cli` or `kennwort`; `{{ref}}` must appear exactly once as its own argument, and there are no other
+  placeholders.
+- `fields`: JSON paths in the program's output for `username`, `password` and optionally `totp`.
+- `success` (optional): JSON path of a field; Abgeholt uses the output only if its value is `true`.
+- `env` (optional): names of environment variables from Abgeholt's environment that the program receives in
+  addition to its minimal environment.
+
+## How a fetch works
+
+For an account that uses a source, Abgeholt starts the template's program with its fixed argument list and the
+reference, without a shell, with a time limit, an output limit and a narrow environment. It reads the JSON output,
+checks the optional `success` field and reads user name, password and optionally TOTP from the configured paths.
+Abgeholt passes them only to the automatic sign-in and never stores them.
+
+## Limits
+
+- Credential sources are available only for browser recipes with automatic sign-in (`login`).
+- The program must finish on its own and print JSON to standard output; interactive prompts do not work.
+- An invalid reference (only letters, digits and `. _ : -`, not starting with `-`, at most 200 characters), a
+  failed or timed-out program, or invalid output aborts the fetch. Error messages contain neither output nor
+  credentials.
+- Allowed programs and the reference format are fixed in code; extending them is a code change, not a setting.
+  A template in `credential-sources/<name>/` is ready once it has a valid `source.json` and a README; invalid
+  templates are skipped with a message at startup.
+
+## Included templates
+
+- [Bitwarden CLI (`bw`)](https://github.com/Speicherstadt/abgeholt/blob/main/credential-sources/bw/README.md)
+- [Agent Access (`aac`)](https://github.com/Speicherstadt/abgeholt/blob/main/credential-sources/agent-access/README.md)
+
+Commands, setup and required environment variables are described in each template's README.
