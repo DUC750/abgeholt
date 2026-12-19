@@ -3,6 +3,7 @@
  * Ausgabegrenze, Fehler ohne Zugangsdaten; im Dienst landen die Felder nur beim Login, nie in DB, Protokoll oder
  * Antwort. Die Fake-Programme sind synthetische Skripte in einem Testordner.
  */
+import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -384,5 +385,72 @@ describe("Zugangsdaten aus einer Quelle im Dienst", () => {
     expect(failed.status).toBe("failed");
     expect(failed.errors[0]?.message).toContain("kein gültiges JSON");
     expect(JSON.stringify(failed)).not.toContain("s3cr3t-in-fehlerausgabe");
+  });
+});
+
+describe("Zugangsdaten-Quelle nur, wenn ein Login nötig ist", () => {
+  let cleanup: () => Promise<void>;
+  let close: () => void;
+
+  afterEach(async () => {
+    close();
+    await cleanup();
+  });
+
+  // Beschluss in Issue #65: „Abgeholt startet das Programm direkt vor login()“. Ist die gespeicherte Sitzung noch
+  // gültig, braucht der Abruf keine Zugangsdaten; ein gesperrter Tresor darf ihn dann nicht scheitern lassen.
+  it("startet das Programm nicht und scheitert nicht, wenn die Sitzung noch gilt", async () => {
+    const t = await testDir("credential-source-session");
+    cleanup = t.cleanup;
+    const marker = join(t.dir, "programm-gestartet");
+    const bin = await fakeBin(
+      t.dir,
+      "bw",
+      `
+        await Bun.write(${JSON.stringify(marker)}, "ja");
+        process.exit(1);
+      `,
+    );
+    const recipe = defineBrowserRecipe({
+      id: "sitzung-de",
+      name: "Sitzung",
+      version: "1.0.0",
+      loginUrl: "https://example.invalid/login",
+      hosts: ["example.com"],
+      async isLoggedIn() {
+        return true;
+      },
+      async login() {
+        throw new Error("Login darf nicht nötig sein");
+      },
+      async listInvoices() {
+        return [];
+      },
+      async download() {
+        throw new Error("nicht gebraucht");
+      },
+    });
+    const db = openDb(join(t.dir, "abgeholt.db"));
+    close = () => db.$client.close();
+    const service = createService({
+      db,
+      dataDir: t.dir,
+      recipes: new Map([["sitzung-de", { recipe, readme: null }]]),
+      cipher: await loadCipher(t.dir),
+      credentialSources: [template(["bw", "get", "item", "{{ref}}"])],
+      credentialSourceEnv: envFor(bin),
+      credentialSourceTimeoutMs: 2000,
+    });
+    const account = await service.createAccount({
+      recipeId: "sitzung-de",
+      name: "Sitzung",
+      credentialMode: "source",
+      credentialTemplate: "bw",
+      credentialRef: "example.com",
+    });
+    const run = await service.startRun(account.id, { since: "2026-01-01" });
+    await service.idle();
+    expect(service.getRun(run.id)).toMatchObject({ status: "ok", errors: [] });
+    expect(existsSync(marker)).toBe(false);
   });
 });
