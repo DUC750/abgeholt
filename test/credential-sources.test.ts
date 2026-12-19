@@ -180,6 +180,12 @@ describe("Verweis prüfen", () => {
     }
   });
 
+  it("erlaubt laut Doku auch Verweise, die mit . _ oder : beginnen", () => {
+    for (const ref of [".eintrag", "_eintrag", ":eintrag"]) {
+      expect(credentialRefProblem(ref), ref).toBeNull();
+    }
+  });
+
   it("weist '-' am Anfang, Programme, Leerraum, Pfade, Steuerzeichen und zu lange Werte ab", () => {
     for (const ref of [
       "",
