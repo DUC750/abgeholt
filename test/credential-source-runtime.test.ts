@@ -453,4 +453,55 @@ describe("Zugangsdaten-Quelle nur, wenn ein Login nötig ist", () => {
     expect(service.getRun(run.id)).toMatchObject({ status: "ok", errors: [] });
     expect(existsSync(marker)).toBe(false);
   });
+
+  // Beschluss in Issue #65, Regel 3: „Scheitert das Programm …, scheitert der Schritt ‚Anmelden‘ mit verständlicher
+  // Meldung; das Login-Fenster bleibt als Ausweg.“ Wie ein gescheiterter login(): Anmeldung nötig, Schritt Anmelden.
+  it("lässt bei nötigem Login den Schritt Anmelden scheitern und bietet das Login-Fenster an", async () => {
+    const t = await testDir("credential-source-login");
+    cleanup = t.cleanup;
+    const bin = await fakeBin(t.dir, "bw", "process.exit(1);");
+    const recipe = defineBrowserRecipe({
+      id: "login-de",
+      name: "Login",
+      version: "1.0.0",
+      loginUrl: "https://example.invalid/login",
+      hosts: ["example.com"],
+      async isLoggedIn() {
+        return false;
+      },
+      async login() {
+        throw new Error("ohne Zugangsdaten nicht erreichbar");
+      },
+      async listInvoices() {
+        return [];
+      },
+      async download() {
+        throw new Error("nicht gebraucht");
+      },
+    });
+    const db = openDb(join(t.dir, "abgeholt.db"));
+    close = () => db.$client.close();
+    const service = createService({
+      db,
+      dataDir: t.dir,
+      recipes: new Map([["login-de", { recipe, readme: null }]]),
+      cipher: await loadCipher(t.dir),
+      credentialSources: [template(["bw", "get", "item", "{{ref}}"])],
+      credentialSourceEnv: envFor(bin),
+      credentialSourceTimeoutMs: 2000,
+    });
+    const account = await service.createAccount({
+      recipeId: "login-de",
+      name: "Login",
+      credentialMode: "source",
+      credentialTemplate: "bw",
+      credentialRef: "example.com",
+    });
+    const run = await service.startRun(account.id, { since: "2026-01-01" });
+    await service.idle();
+    expect(service.getRun(run.id)).toMatchObject({
+      status: "login_required",
+      errors: [{ step: "Anmelden", message: "Zugangsdaten-Programm ist gescheitert" }],
+    });
+  });
 });
