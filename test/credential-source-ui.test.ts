@@ -100,4 +100,33 @@ describe("Zugangsdaten-Quelle im Kontodialog", () => {
     await dialog.getByLabel("Rezept", { exact: true }).selectOption("setapp");
     await expect.poll(() => ref.inputValue(), { timeout: 5000 }).toBe("account.setapp.com");
   });
+  it("prüft den Verweis schon im Formular und nennt den Fehler am Feld", async () => {
+    const context = await uiContext(browser, {
+      locale: "de-DE",
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
+    await page.getByRole("button", { name: "Konto anlegen" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Konto anlegen" });
+    await dialog.waitFor();
+
+    await dialog.getByLabel("Rezept", { exact: true }).selectOption("github");
+    await dialog.getByLabel("Zugangsdaten", { exact: true }).selectOption("source");
+    const ref = dialog.getByLabel("Verweis", { exact: true });
+    await uiPoll(() => ref.inputValue()).toBe("github.com");
+    await ref.fill("-github.com");
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+
+    // Der Browser hält das Absenden an und zeigt die Meldung am Feld, nicht oben im Dialog außer Sicht
+    await uiPoll(() => ref.evaluate((e: HTMLInputElement) => e.validationMessage)).toBe(
+      "Verweis ist ungültig (nur Buchstaben, Ziffern und . _ : -, nicht mit -, höchstens 200 Zeichen)",
+    );
+    await expect(dialog.getByRole("alert").count()).resolves.toBe(0);
+
+    await ref.fill("github.com");
+    await expect(ref.evaluate((e: HTMLInputElement) => e.validity.valid)).resolves.toBe(true);
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await uiPoll(async () => (await app.service.listAccounts()).length).toBe(1);
+  });
 });

@@ -42,6 +42,12 @@ const AutoLogin = (props: { savedHint: (name: string) => string | undefined }) =
   </fieldset>
 );
 
+/**
+ * Wie CREDENTIAL_REF_PATTERN in src/server/credential-sources.ts, als pattern-Attribut (v-Flag: - maskiert);
+ * Leerzeichen am Rand erlaubt, weil credentialFrom den Verweis vor dem Senden kürzt.
+ */
+const CREDENTIAL_REF_PATTERN = "\\s*[A-Za-z0-9._:][A-Za-z0-9._:\\-]{0,199}\\s*";
+
 const local = (text: { de: string; en: string }) => (getLocale() === "en" ? text.en : text.de);
 
 /** Vorlage und Verweis für „Aus einer Quelle“; der Verweis wird aus den hosts des Rezepts nur vorgeschlagen. */
@@ -84,9 +90,18 @@ const SourceTemplates = (props: { account: Account | null; recipe: Recipe | unde
             name="credentialRef"
             required
             {...RAW_INPUT}
+            pattern={CREDENTIAL_REF_PATTERN}
             value={ref()}
             hint={m.credential_source_ref_hint()}
-            onInput={(event) => setRef(event.currentTarget.value)}
+            onInput={(event) => {
+              event.currentTarget.setCustomValidity("");
+              setRef(event.currentTarget.value);
+            }}
+            // Die Regel des Servers schon hier, damit die Meldung am Feld steht und nicht oben außer Sicht
+            onInvalid={(event) => {
+              if (event.currentTarget.validity.patternMismatch)
+                event.currentTarget.setCustomValidity(m.error_credential_ref_invalid());
+            }}
           />
           <Show when={active()?.description}>
             {(description) => <p class="text-muted-foreground">{local(description())}</p>}
