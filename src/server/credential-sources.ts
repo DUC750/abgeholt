@@ -87,6 +87,15 @@ function checkRules(t: z.infer<typeof templateSchema>) {
     throw new Error("env enthält einen Namen doppelt");
 }
 
+/** Liest die source.json als JSON; wirft mit einer lesbaren Meldung. */
+function parseTemplateJson(json: string): unknown {
+  try {
+    return JSON.parse(json) as unknown;
+  } catch (error) {
+    throw new Error(`source.json ist kein JSON: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
 /** Prüft den Inhalt einer source.json; wirft mit einer lesbaren Meldung. */
 export function parseCredentialSourceTemplate(
   id: string,
@@ -95,12 +104,7 @@ export function parseCredentialSourceTemplate(
 ): CredentialSourceTemplate {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
     throw new Error("Ordnername: nur Kleinbuchstaben, Ziffern und -");
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch (error) {
-    throw new Error(`source.json ist kein JSON: ${error instanceof Error ? error.message : error}`);
-  }
+  const raw = parseTemplateJson(json);
   const result = templateSchema.safeParse(raw);
   if (!result.success) {
     const issue = result.error.issues[0];
