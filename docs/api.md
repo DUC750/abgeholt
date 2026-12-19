@@ -49,6 +49,7 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 | `POST /accounts/{id}/login` | Open the login window; the user signs in there themselves |
 | `PUT /accounts/{id}/session` | Take over a session (Playwright `storageState`: `cookies`, `origins`) |
 | `DELETE /accounts/{id}/session` | Forget the stored session |
+| `GET /credential-sources` | [Credential sources](zugangsdaten-quellen.md) templates (from `credential-sources/<id>/`): name, description and README; never the command or credentials |
 | `POST /accounts/{id}/runs` | Start a fetch, optionally `{ "since": "YYYY-MM-DD" }`; runs in the background |
 | `POST /runs/all` | Fetch all accounts one after another |
 | `GET /overview` | What needs action: accounts needing sign-in, a code, an [answer](#erster-abruf) or with errors, failed deliveries |

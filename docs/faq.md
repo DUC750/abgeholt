@@ -13,7 +13,9 @@ fetching.
 
 No. The default is the [login window](anmelden.md): you sign in on the portal's real page, and Abgeholt only
 stores the session. Only if you want it to sign in again by itself after the session expires do you store
-credentials and the TOTP secret – encrypted, and the API never hands them out again.
+credentials and the TOTP secret – encrypted, and the API never hands them out again – or fetch them from a
+[credential source](zugangsdaten-quellen.md) such as the Bitwarden CLI, so Abgeholt stores only the template and the
+reference.
 
 ## What happens when a portal redesigns its page? { #was-passiert-wenn-ein-portal-seine-seite-umbaut }
 
@@ -24,7 +26,8 @@ less often; that's why they are the first choice.
 ## Does it also run on a server without a screen? { #lauft-das-auch-auf-einem-server-ohne-bildschirm }
 
 The fetches do, they run headless. Only the login window needs a screen: sign in on your own computer and transfer
-the session (`PUT /api/v1/accounts/{id}/session`), or store credentials for automatic login.
+the session (`PUT /api/v1/accounts/{id}/session`), or store credentials or use a
+[credential source](zugangsdaten-quellen.md) for automatic login.
 
 ## Is this allowed? { #ist-das-erlaubt }
 
