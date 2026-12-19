@@ -42,7 +42,7 @@ describe("Zugangsdaten-Vorlagen im Repo", () => {
 
   it("laden alle fehlerfrei, je mit README", () => {
     expect(templates.map((t) => t.id).sort()).toEqual(["agent-access", "bw"]);
-    for (const t of templates) expect(t.readme).toContain("Zuletzt geprüft:");
+    for (const t of templates) expect(t.readme).toContain("Last checked:");
     const bw = templates.find((t) => t.id === "bw");
     expect(bw).toMatchObject({
       name: "Bitwarden CLI",
