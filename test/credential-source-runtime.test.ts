@@ -365,7 +365,7 @@ describe("Zugangsdaten aus einer Quelle im Dienst", () => {
     }
   });
 
-  it("markiert einen Abruf als gescheitert, wenn die Quelle nicht liefert, und meldet keine Werte", async () => {
+  it("lässt die Anmeldung scheitern, wenn die Quelle nicht liefert, und meldet keine Werte", async () => {
     const account = await service.createAccount({
       recipeId: "quelle-de",
       name: "Quelle",
@@ -382,7 +382,9 @@ describe("Zugangsdaten aus einer Quelle im Dienst", () => {
     const run = await service.startRun(account.id, { since: "2026-01-01" });
     await service.idle();
     const failed = service.getRun(run.id);
-    expect(failed.status).toBe("failed");
+    // Issue #65, Regel 3: der Schritt Anmelden scheitert, das Login-Fenster bleibt als Ausweg
+    expect(failed.status).toBe("login_required");
+    expect(failed.errors[0]).toMatchObject({ step: "Anmelden" });
     expect(failed.errors[0]?.message).toContain("kein gültiges JSON");
     expect(JSON.stringify(failed)).not.toContain("s3cr3t-in-fehlerausgabe");
   });

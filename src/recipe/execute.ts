@@ -22,12 +22,17 @@ import { detectFileKind, type FileKind } from "./file-kind.ts";
 import { runTexts } from "./run-texts.ts";
 import { parseTotpSecret, totp } from "./totp.ts";
 
+type LoginCredentials = Credentials & { totpSecret?: string };
+
 export interface ExecuteOptions {
   recipe: Recipe;
   /** Geheimnisse des Rezepts (API-Token …) */
   secrets: Record<string, string>;
-  /** Zugangsdaten für den automatischen Login (Browser-Rezepte mit `login`) */
-  credentials?: (Credentials & { totpSecret?: string }) | null;
+  /**
+   * Zugangsdaten für den automatischen Login (Browser-Rezepte mit `login`); als Funktion erst geholt, wenn ein Login
+   * nötig ist (Zugangsdaten-Quelle, Issue #65)
+   */
+  credentials?: LoginCredentials | (() => Promise<LoginCredentials>) | null;
   /** Gespeicherte Sitzung des Kontos (Browser-Rezepte) */
   session?: Session | null;
   /**
@@ -72,6 +77,31 @@ function downloadTimeout(timeoutMs: unknown): number {
   return Math.min(timeoutMs, DOWNLOAD_TIMEOUT_MAX_MS);
 }
 
+/** hasTotp und totp() des Kontexts aus dem TOTP-Geheimnis der Zugangsdaten */
+function totpAccess(
+  totpSecret: string | undefined,
+  t: ReturnType<typeof runTexts>,
+): Pick<BaseContext, "hasTotp" | "totp"> {
+  const value = totpSecret?.trim();
+  return {
+    hasTotp: Boolean(value),
+    totp() {
+      if (!value) throw new Error(t.noTotpSecret);
+      let secret: Uint8Array;
+      try {
+        secret = parseTotpSecret(value);
+      } catch {
+        throw new Error(t.totpNotBase32);
+      }
+      return totp(secret);
+    },
+  };
+}
+
+/** Zugangsdaten vorhanden? Eine Funktion (Quelle) zählt, geholt wird erst im Schritt Anmelden. */
+const canLogIn = (credentials: ExecuteOptions["credentials"]) =>
+  typeof credentials === "function" || Boolean(credentials?.username && credentials.password);
+
 /** Kontext ohne Browser; Browser-Rezepte ergänzen page, context und die Downloads. */
 export function baseContext(
   recipe: Recipe,
@@ -83,7 +113,8 @@ export function baseContext(
   const t = runTexts(recipe.id);
   const log = options.log ?? (() => {});
   const signal = options.signal ?? new AbortController().signal;
-  const totpSecret = options.credentials?.totpSecret?.trim();
+  const totpSecret =
+    typeof options.credentials === "function" ? undefined : options.credentials?.totpSecret;
   const askCode = async (label: string) => {
     if (!options.askCode) throw new Error(t.noOneToAnswer(label));
     log(`? ${label}`);
@@ -93,17 +124,7 @@ export function baseContext(
     secrets: Object.freeze({ ...options.secrets }),
     signal,
     log,
-    hasTotp: Boolean(totpSecret),
-    totp() {
-      if (!totpSecret) throw new Error(t.noTotpSecret);
-      let secret: Uint8Array;
-      try {
-        secret = parseTotpSecret(totpSecret);
-      } catch {
-        throw new Error(t.totpNotBase32);
-      }
-      return totp(secret);
-    },
+    ...totpAccess(totpSecret, t),
     ask: { code: askCode },
     mail: {
       async code(mailOptions) {
@@ -212,17 +233,16 @@ async function runInBrowser(
 
     try {
       loggedIn = await ctx.step(t.checkLogin, () => recipe.isLoggedIn(ctx));
-      if (
-        !loggedIn &&
-        recipe.login &&
-        options.credentials?.username &&
-        options.credentials.password
-      ) {
-        const credentials = {
-          username: options.credentials.username,
-          password: options.credentials.password,
-        };
-        await ctx.step(t.logIn, () => recipe.login!(ctx, credentials));
+      const given = options.credentials;
+      if (!loggedIn && recipe.login && given && canLogIn(given)) {
+        // Erst hier geholt: eine Quelle startet ihr Programm nur, wenn wirklich ein Login nötig ist (Issue #65)
+        await ctx.step(t.logIn, async () => {
+          const credentials = typeof given === "function" ? await given() : given;
+          return recipe.login!(
+            { ...ctx, ...totpAccess(credentials.totpSecret, t) },
+            { username: credentials.username, password: credentials.password },
+          );
+        });
         loggedIn = await ctx.step(t.checkLogin, () => recipe.isLoggedIn(ctx));
         if (!loggedIn)
           throw new RecipeStepError(recipe.id, recipe.version, t.logIn, t.notLoggedInAfterLogin);
