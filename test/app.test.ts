@@ -59,17 +59,41 @@ describe("Zeitplan „Automatisch abrufen“", () => {
 });
 
 describe("Desktop-Meldung", () => {
-  it("nutzt die Bordmittel je System und maskiert Anführungszeichen", () => {
+  // Titel und Text können aus Portalen kommen und stehen nie im Skripttext (GHSA-qmj7-3p39-x7vm)
+  const evil = 'x\\" & (do shell script "touch /tmp/abgeholt-probe") & "’; Remove-Item C:\\ ‘';
+
+  it("nutzt die Bordmittel je System", () => {
     expect(notificationCommand("Abgeholt: Amazon", "Code nötig", "linux")).toEqual([
       "notify-send",
-      ["--app-name=Abgeholt", "Abgeholt: Amazon", "Code nötig"],
+      ["--app-name=Abgeholt", "--", "Abgeholt: Amazon", "Code nötig"],
     ]);
-    const [mac, macArgs] = notificationCommand('Ti"tel', "Text", "darwin");
+  });
+
+  it("macOS: Titel und Text nur als Argumente, nie im AppleScript", () => {
+    const [mac, macArgs, env] = notificationCommand(`Ti"tel ${evil}`, evil, "darwin");
     expect(mac).toBe("osascript");
-    expect(macArgs[1]).toContain('with title "Ti\\"tel"');
-    const [win, winArgs] = notificationCommand("Abgeholt", "Bob's Konto", "win32");
+    expect(env).toBeUndefined();
+    expect(macArgs.slice(-3)).toEqual(["abgeholt", `Ti"tel ${evil}`, evil]);
+    const scriptLines = macArgs.slice(0, -3).filter((_, i) => i % 2 === 1);
+    expect(
+      macArgs
+        .slice(0, -3)
+        .filter((_, i) => i % 2 === 0)
+        .every((a) => a === "-e"),
+    ).toBe(true);
+    expect(scriptLines.join("\n")).not.toContain("do shell script");
+    expect(scriptLines.join("\n")).not.toContain("Ti");
+  });
+
+  it("Windows: Titel und Text nur als Umgebungsvariablen, nie im PowerShell-Skript", () => {
+    const [win, winArgs, env] = notificationCommand("Bob’s Konto", `Bob's ${evil}`, "win32");
     expect(win).toBe("powershell");
-    expect(winArgs.at(-1)).toContain("Bob''s Konto");
+    expect(winArgs.join(" ")).not.toContain("Bob");
+    expect(winArgs.join(" ")).not.toContain("Remove-Item");
+    expect(env).toEqual({
+      ABGEHOLT_NOTIFY_TITLE: "Bob’s Konto",
+      ABGEHOLT_NOTIFY_TEXT: `Bob's ${evil}`,
+    });
   });
 });
 
