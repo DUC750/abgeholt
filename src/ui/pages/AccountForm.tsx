@@ -1,5 +1,5 @@
 /** Formular „Konto anlegen“ und „Konto bearbeiten“, mit Geheimnissen und Zugangsdaten. */
-import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { type Account, api, type Recipe } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
@@ -49,6 +49,13 @@ const SourceTemplates = (props: { account: Account | null; recipe: Recipe | unde
   const templates = createMemo(() => api.credentialSources());
   const [templateId, setTemplateId] = createSignal(props.account?.credentialTemplate ?? "");
   const [ref, setRef] = createSignal(props.account?.credentialRef ?? props.recipe?.hosts[0] ?? "");
+  // Beim Anlegen folgt der Vorschlag dem gewählten Rezept; beim Bearbeiten bleibt der bestätigte Verweis stehen
+  createEffect(
+    () => (props.account ? null : (props.recipe ?? null)),
+    (recipe) => {
+      if (recipe) setRef(recipe.hosts[0] ?? "");
+    },
+  );
   const activeId = () => templateId() || templates()[0]?.id || "";
   const active = () => templates().find((t) => t.id === activeId());
   return (
