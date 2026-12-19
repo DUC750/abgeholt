@@ -7,6 +7,13 @@
 export const serviceErrorCodes = [
   "account_already_released",
   "account_not_found",
+  "credential_ref_invalid",
+  "credential_source_failed",
+  "credential_source_invalid_output",
+  "credential_source_login_only",
+  "credential_source_output_limit",
+  "credential_source_timeout",
+  "credential_template_unknown",
   "delivery_already_sent",
   "delivery_not_found",
   "delivery_preparation_failed",

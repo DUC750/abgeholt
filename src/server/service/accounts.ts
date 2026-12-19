@@ -6,6 +6,7 @@ import { interactiveLogin, type LoginResult } from "../../recipe/login-window.ts
 import { parseTotpSecret } from "../../recipe/totp.ts";
 import { accounts, runs } from "../db/schema.ts";
 import { type Ctx, LOGIN_KEYS, type LoginState, runView, ServiceError } from "./context.ts";
+import { validateCredentialSource } from "./credential-sources.ts";
 import { heldInvoices } from "./held-invoices.ts";
 import { discardForDeletedAccount } from "./target-accounts.ts";
 
@@ -34,6 +35,10 @@ async function accountView(c: Ctx, row: typeof accounts.$inferSelect) {
     name: row.name,
     /** Nur die Namen; die Werte gibt die API nie heraus. */
     secretNames: Object.keys(secrets).filter((k) => secrets[k]),
+    /** Zugangsdaten gespeichert oder aus einer Quelle (Vorlage und Verweis, nie die Werte) */
+    credentialMode: row.credentialMode,
+    credentialTemplate: row.credentialTemplate,
+    credentialRef: row.credentialRef,
     /** Browser-Rezepte: gespeicherte Sitzung und wann */
     sessionSavedAt: row.sessionSavedAt,
     /** Erster Tag, ab dem Rechnungen geholt werden; null bei älteren Konten (dann ein Jahr zurück) */
@@ -79,12 +84,26 @@ export async function createAccount(
     secrets?: Record<string, string>;
     /** YYYY-MM-DD; lässt sich danach nicht mehr ändern */
     startDate?: string;
+    credentialMode?: "stored" | "source";
+    credentialTemplate?: string;
+    credentialRef?: string;
   },
 ) {
   const { db, cipher, recipeOrThrow } = c;
   const recipe = recipeOrThrow(input.recipeId);
   const id = crypto.randomUUID();
-  const secrets = onlyAllowed(allowedSecretNames(recipe), input.secrets);
+  const mode = input.credentialMode ?? "stored";
+  const source =
+    mode === "source"
+      ? validateCredentialSource(
+          c.options.credentialSources ?? [],
+          recipe,
+          input.credentialTemplate,
+          input.credentialRef,
+        )
+      : null;
+  const allowed = onlyAllowed(allowedSecretNames(recipe), input.secrets);
+  const secrets = source ? withoutLogin(allowed) : allowed;
   validateTotp(secrets);
   db.insert(accounts)
     .values({
@@ -92,6 +111,9 @@ export async function createAccount(
       recipeId: recipe.id,
       name: input.name,
       secretsCiphertext: await cipher.encrypt(secrets),
+      credentialMode: mode,
+      credentialTemplate: source?.templateId ?? null,
+      credentialRef: source?.ref ?? null,
       startDate: input.startDate ?? null,
     })
     .run();
@@ -101,21 +123,44 @@ export async function createAccount(
 export async function updateAccount(
   c: Ctx,
   id: string,
-  input: { name?: string; secrets?: Record<string, string> },
+  input: {
+    name?: string;
+    secrets?: Record<string, string>;
+    credentialMode?: "stored" | "source";
+    credentialTemplate?: string;
+    credentialRef?: string;
+  },
 ) {
   const { db, cipher, recipeOrThrow } = c;
   const row = accountRow(c, id);
   const recipe = recipeOrThrow(row.recipeId);
   const patch: Partial<typeof accounts.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
-  if (input.secrets) {
+  const mode = input.credentialMode ?? row.credentialMode;
+  const source =
+    mode === "source"
+      ? validateCredentialSource(
+          c.options.credentialSources ?? [],
+          recipe,
+          input.credentialTemplate ?? row.credentialTemplate ?? undefined,
+          input.credentialRef ?? row.credentialRef ?? undefined,
+        )
+      : null;
+  patch.credentialMode = mode;
+  patch.credentialTemplate = source?.templateId ?? null;
+  patch.credentialRef = source?.ref ?? null;
+  if (input.secrets !== undefined || mode !== row.credentialMode) {
     // Leere Werte behalten das gespeicherte Geheimnis; das Formular kennt es ja nicht.
     // "-" löscht es (etwa ein TOTP-Geheimnis, das nicht mehr gilt).
     const current = await cipher.decrypt(row.secretsCiphertext);
-    const next = { ...current };
-    for (const [k, v] of Object.entries(onlyAllowed(allowedSecretNames(recipe), input.secrets))) {
-      if (v === "-") delete next[k];
-      else if (v) next[k] = v;
+    // Bei einer Quelle gehören keine Zugangsdaten ans Konto; gespeicherte login.* entfallen.
+    const next = mode === "source" ? withoutLogin(current) : { ...current };
+    if (input.secrets) {
+      for (const [k, v] of Object.entries(onlyAllowed(allowedSecretNames(recipe), input.secrets))) {
+        if (mode === "source" && k.startsWith("login.")) continue;
+        if (v === "-") delete next[k];
+        else if (v) next[k] = v;
+      }
     }
     validateTotp(next);
     patch.secretsCiphertext = await cipher.encrypt(next);
@@ -237,6 +282,11 @@ function onlyAllowed(
   input: Record<string, string> | undefined,
 ): Record<string, string> {
   return Object.fromEntries(Object.entries(input ?? {}).filter(([k]) => names.has(k)));
+}
+
+/** Ohne Zugangsdaten-Schlüssel (login.*); die kommen bei einer Quelle nicht ans Konto. */
+function withoutLogin(secrets: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(secrets).filter(([k]) => !k.startsWith("login.")));
 }
 
 function validateTotp(secrets: Record<string, string>) {

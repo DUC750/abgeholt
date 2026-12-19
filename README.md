@@ -60,7 +60,7 @@ login, in the menu “Account › Billing › Receipts › Download”.
 | Area | What Abgeholt can do |
 |---|---|
 | 🔌 **Recipes** | One folder per portal. **API recipes** use the portal's interface with a token, **browser recipes** click through the portal with Playwright, headless in the background |
-| 🔐 **Sign-in** | Login window with the portal's real page (2FA, captcha, passkey – everything you would do anyway); Abgeholt remembers the session, not your password. Optional automatic login with stored credentials and TOTP; Abgeholt reads codes sent by email from your mailbox and asks for codes sent by SMS in a dialog |
+| 🔐 **Sign-in** | Login window with the portal's real page (2FA, captcha, passkey – everything you would do anyway); Abgeholt remembers the session, not your password. Optional automatic login with stored credentials or a [credential source](https://speicherstadt.org/abgeholt/zugangsdaten-quellen.html) such as Bitwarden CLI or Agent Access, and TOTP; Abgeholt reads codes sent by email from your mailbox and asks for codes sent by SMS in a dialog |
 | 👥 **Accounts** | Several accounts with the same portal (personal and business), each with its own session |
 | 📥 **Fetch** | One click fetches everything new; the first time one year back, after that from the last successful fetch with one month of overlap. Anything already fetched is never downloaded twice. If you like, daily on its own, with a desktop notification when an account needs you |
 | 💻 **App** | One file for Linux, Windows and macOS: run `install` once, then Abgeholt starts when you log in; the interface opens as its own window or in the browser |
@@ -107,8 +107,8 @@ flowchart LR
 
 1. You add an **account**: a recipe plus your access (token or sign-in in the login window).
 2. **Fetch** starts the recipe. Browser recipes run in a separate, invisible browser (Chrome, Edge, Brave or Chromium) with the account's
-   session. If it has expired, Abgeholt signs in again with stored credentials or asks you
-   to click “Sign in”. If the recipe notices in the middle of the fetch that the session has expired, the fetch ends
+   session. If it has expired, Abgeholt signs in again with stored credentials, credentials from a credential
+   source, or asks you to click “Sign in”. If the recipe notices in the middle of the fetch that the session has expired, the fetch ends
    with “sign-in required”, without signing in again on its own ([rule for recipes](https://speicherstadt.org/abgeholt/rezepte-entwickeln.html#von-hand)).
 3. Every new invoice lands as PDF or XML in your data folder and goes to every enabled destination that gets its
    account: all accounts, or only the accounts ticked for it. A new account asks before the invoices of its first fetch
@@ -201,7 +201,9 @@ yours “Write a recipe for netcup.” or “The Amazon recipe breaks in the ste
 
 No. The default is the login window: you sign in on the portal's real page, Abgeholt only stores
 the session. Only if you want it to sign in again by itself after the session expires do you store
-credentials and the TOTP secret – encrypted, and the API never hands them out again.
+credentials and the TOTP secret – encrypted, and the API never hands them out again – or fetch them
+from a [credential source](https://speicherstadt.org/abgeholt/zugangsdaten-quellen.html) such as the
+Bitwarden CLI, so Abgeholt stores only the template and the reference.
 </details>
 
 <details>
@@ -216,8 +218,9 @@ much less often; that is why they are always the first choice.
 <summary><b>Does this also run on a server without a screen?</b></summary>
 
 The fetches do, they run headless. Only the login window needs a screen: sign in on your computer
-and transfer the session (`PUT /api/v1/accounts/{id}/session`), or store credentials for the
-automatic login.
+and transfer the session (`PUT /api/v1/accounts/{id}/session`), or store credentials or use a
+[credential source](https://speicherstadt.org/abgeholt/zugangsdaten-quellen.html) for the automatic
+login.
 </details>
 
 <details>
@@ -233,7 +236,7 @@ portals you use.
 
 The code is open; there is no independent audit so far.
 
-- **Secured:** sessions, tokens, credentials and webhook headers are stored only encrypted (AES-256-GCM) in your
+- **Secured:** sessions, tokens, stored credentials and webhook headers are stored only encrypted (AES-256-GCM) in your
   data folder, the API never hands them out. Abgeholt only listens on 127.0.0.1 and rejects requests from other websites
   (different host or origin). Recipes may only import the recipe contract and types from playwright; CI and the app
   check this.

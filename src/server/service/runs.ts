@@ -8,6 +8,7 @@ import { imapSource } from "../mail.ts";
 import { storeInvoiceFile } from "../storage.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, LOGIN_KEYS, runView, ServiceError } from "./context.ts";
+import { resolveAccountCredentials } from "./credential-sources.ts";
 import { processDueDeliveries } from "./deliveries.ts";
 import { accountsWithQuestion, holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
 import { mailboxForUse } from "./mail.ts";
@@ -110,6 +111,9 @@ export async function readAccess(c: Ctx, account: AccountRow) {
   const secrets = Object.fromEntries(
     Object.entries(stored).filter(([k]) => !k.startsWith("login.")),
   );
+  // Quelle: das Programm startet erst im Schritt Anmelden, wenn die Sitzung nicht mehr gilt (Issue #65)
+  if (account.credentialMode === "source")
+    return { secrets, credentials: () => resolveAccountCredentials(c, account) };
   const credentials = stored[LOGIN_KEYS.username]
     ? {
         username: stored[LOGIN_KEYS.username]!,

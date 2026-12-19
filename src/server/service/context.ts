@@ -3,6 +3,7 @@ import type { BrowserSettings } from "../../recipe/browser.ts";
 import type { LoadedRecipe, RecipeLoadError } from "../../recipe/loader.ts";
 import type { interactiveLogin } from "../../recipe/login-window.ts";
 import type { MailSource } from "../../recipe/mail-code.ts";
+import type { CredentialSourceTemplate } from "../credential-sources.ts";
 import type { Db } from "../db/index.ts";
 import type { runs } from "../db/schema.ts";
 import type { MailSettings } from "../mail.ts";
@@ -50,6 +51,13 @@ export interface ServiceOptions {
   recipesDir?: string;
   /** Ziel-Vorlagen aus targets/, schon geprüft */
   targetTemplates?: TargetTemplate[];
+  /** Zugangsdaten-Vorlagen aus credential-sources/, schon geprüft */
+  credentialSources?: CredentialSourceTemplate[];
+  /** Umgebung für Zugangsdaten-Programme (Tests); Vorgabe process.env */
+  credentialSourceEnv?: Record<string, string | undefined>;
+  /** Zeitlimit und Ausgabegrenze je Programmstart; in Tests kleiner wählbar */
+  credentialSourceTimeoutMs?: number;
+  credentialSourceMaxOutputBytes?: number;
   cipher: Cipher;
   browser?: BrowserSettings;
   fetch?: typeof fetch;

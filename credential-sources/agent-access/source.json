@@ -1,0 +1,14 @@
+{
+  "name": "Agent Access",
+  "description": {
+    "de": "Holt Zugangsdaten über die Agent-Access-CLI (aac connect) für eine Domain.",
+    "en": "Fetches credentials for a domain through the Agent Access CLI (aac connect)."
+  },
+  "command": ["aac", "connect", "--domain", "{{ref}}", "--output", "json"],
+  "fields": {
+    "username": "credential.username",
+    "password": "credential.password",
+    "totp": "credential.totp"
+  },
+  "success": "success"
+}

@@ -15,8 +15,14 @@ export const accounts = sqliteTable("accounts", {
   id: text("id").primaryKey(),
   recipeId: text("recipe_id").notNull(),
   name: text("name").notNull(),
-  /** Geheimnisse und Zugangsdaten als AES-GCM-Chiffrat (secrets.ts), nie im Klartext. */
+  /** Geheimnisse des Rezepts als AES-GCM-Chiffrat (secrets.ts), nie im Klartext. */
   secretsCiphertext: text("secrets_ciphertext"),
+  /** Zugangsdaten: gespeichert (wie bisher, verschlüsselt) oder aus einer Vorlage in credential-sources/ */
+  credentialMode: text("credential_mode").$type<"stored" | "source">().notNull().default("stored"),
+  /** Kennung der Zugangsdaten-Vorlage bei Modus source; sonst leer */
+  credentialTemplate: text("credential_template"),
+  /** Vom Nutzer bestätigter Verweis für die Vorlage (Domain oder Eintrags-ID), kein Geheimnis */
+  credentialRef: text("credential_ref"),
   /** Browser-Rezepte: Sitzung (Playwright storageState) als Chiffrat */
   sessionCiphertext: text("session_ciphertext"),
   sessionSavedAt: text("session_saved_at"),

@@ -20,6 +20,13 @@ type Translate = (params: never, options?: { locale?: Locale }) => string;
 const texts: Record<ServiceErrorCode, Translate> = {
   account_already_released: m.error_account_already_released,
   account_not_found: m.error_account_not_found,
+  credential_ref_invalid: m.error_credential_ref_invalid,
+  credential_source_failed: m.error_credential_source_failed,
+  credential_source_invalid_output: m.error_credential_source_invalid_output,
+  credential_source_login_only: m.error_credential_source_login_only,
+  credential_source_output_limit: m.error_credential_source_output_limit,
+  credential_source_timeout: m.error_credential_source_timeout,
+  credential_template_unknown: m.error_credential_template_unknown,
   delivery_already_sent: m.error_delivery_already_sent,
   delivery_not_found: m.error_delivery_not_found,
   delivery_preparation_failed: m.error_delivery_preparation_failed,

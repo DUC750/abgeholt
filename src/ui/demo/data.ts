@@ -6,6 +6,7 @@
 import { countryOfRecipe, recipeIdFromPath } from "../../recipe/recipe-path.ts";
 import type {
   Account,
+  CredentialSource,
   Delivery,
   EmailTarget,
   Invoice,
@@ -131,6 +132,34 @@ export const targetTemplates: TargetTemplate[] = Object.entries(templateFiles)
   }))
   .sort((a, b) => a.name.localeCompare(b.name, "de"));
 
+// Die Zugangsdaten-Vorlagen (credential-sources/) wie GET /credential-sources sie liefert: ohne Befehl
+const credentialSourceFiles = import.meta.glob<string>(
+  "../../../credential-sources/*/source.json",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+);
+const credentialSourceReadmes = import.meta.glob<string>(
+  "../../../credential-sources/*/README.md",
+  { query: "?raw", import: "default", eager: true },
+);
+export const credentialSources: CredentialSource[] = Object.entries(credentialSourceFiles)
+  .map(([path, json]) => {
+    const source = JSON.parse(json) as {
+      name: string;
+      description?: { de: string; en: string };
+    };
+    return {
+      id: path.split("/").at(-2) ?? "",
+      name: source.name,
+      description: source.description ?? null,
+      readme: credentialSourceReadmes[path.replace(/source\.json$/, "README.md")] ?? null,
+    };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name, "de"));
+
 /**
  * Ein Ziel je Vorlage mit eigener Adresse, wie nach „Ziel hinzufügen“ mit den Beispielwerten der Vorlage. Das letzte
  * steht für eine Buchhaltung, die gerade nicht erreichbar ist (Zustellungen warten noch).
@@ -213,6 +242,9 @@ export function initialState(): DemoState {
       recipeId: sample.recipe,
       name: sample.name,
       secretNames: sample.recipe === "cloudflare" ? ["token"] : [],
+      credentialMode: "stored",
+      credentialTemplate: null,
+      credentialRef: null,
       // Die Sitzung des Handyvertrags ist älter als der Abruf: nächster Schritt „Anmelden“
       sessionSavedAt:
         sample.recipe === "cloudflare" ? null : daysAgo(sample.recipe === "smartmobil-de" ? 40 : 2),

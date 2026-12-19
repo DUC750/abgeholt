@@ -7,6 +7,11 @@ import type { BrowserSettings } from "../recipe/browser.ts";
 import { type LoadedRecipe, loadRecipes, type RecipeLoadError } from "../recipe/loader.ts";
 import { accessGuard } from "./access-guard.ts";
 import { createApi, localGuard } from "./api.ts";
+import {
+  type CredentialSourceError,
+  type CredentialSourceTemplate,
+  loadCredentialSources,
+} from "./credential-sources.ts";
 import { openDb } from "./db/index.ts";
 import { loadCipher } from "./secrets.ts";
 import { createService } from "./service.ts";
@@ -24,6 +29,13 @@ export interface AppConfig {
   targetsDir?: string;
   /** Statt targetsDir: schon geprüfte Ziel-Vorlagen (in der App eingebettet) */
   targets?: { templates: TargetTemplate[]; errors: TargetTemplateError[] };
+  /** Ordner der Zugangsdaten-Vorlagen (credential-sources/ im Repo); fehlt er, gibt es keine */
+  credentialSourcesDir?: string;
+  /** Statt credentialSourcesDir: schon geprüfte Zugangsdaten-Vorlagen (in der App eingebettet) */
+  credentialSources?: {
+    templates: CredentialSourceTemplate[];
+    errors: CredentialSourceError[];
+  };
   /** Statt recipesDir: schon geladene Rezepte (eingebaut) */
   recipes?: { recipes: Map<string, LoadedRecipe>; errors: RecipeLoadError[] };
   /** Ordner der Migrationen, falls nicht drizzle/ im Repo */
@@ -52,6 +64,13 @@ export async function createApp(config: AppConfig) {
       ? await loadTargetTemplates(resolve(config.targetsDir))
       : { templates: [], errors: [] });
   for (const e of targets.errors) console.warn(`Ziel-Vorlage ${e.id} nicht geladen: ${e.message}`);
+  const credentialSources =
+    config.credentialSources ??
+    (config.credentialSourcesDir
+      ? await loadCredentialSources(resolve(config.credentialSourcesDir))
+      : { templates: [], errors: [] });
+  for (const e of credentialSources.errors)
+    console.warn(`Zugangsdaten-Vorlage ${e.id} nicht geladen: ${e.message}`);
   const service = createService({
     db,
     dataDir,
@@ -59,6 +78,7 @@ export async function createApp(config: AppConfig) {
     recipeErrors: errors,
     recipesDir: config.recipesDir ? resolve(config.recipesDir) : undefined,
     targetTemplates: targets.templates,
+    credentialSources: credentialSources.templates,
     cipher,
     browser: config.browser,
     fetch: config.fetch,

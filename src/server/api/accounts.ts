@@ -4,6 +4,27 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Service } from "../service.ts";
 import { Account, AccountCreate, AccountUpdate, body, errors, idParam, json } from "./schemas.ts";
 
+const CredentialSource = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z
+      .object({ de: z.string(), en: z.string() })
+      .nullable()
+      .describe("Beschreibung der Vorlage in beiden Sprachen; null, wenn keine hinterlegt ist"),
+    readme: z.string().nullable(),
+  })
+  .openapi("CredentialSource");
+
+const getCredentialSources = createRoute({
+  method: "get",
+  path: "/credential-sources",
+  tags: ["Accounts"],
+  summary:
+    "Zugangsdaten-Vorlagen (credential-sources/<id>/): Name, Beschreibung und README; kein Befehl und keine Zugangsdaten",
+  responses: { 200: json(z.object({ data: z.array(CredentialSource) })) },
+});
+
 const getAccounts = createRoute({
   method: "get",
   path: "/accounts",
@@ -110,6 +131,7 @@ const deleteAccountsIdSession = createRoute({
 });
 
 export function registerAccounts(api: OpenAPIHono, service: Service) {
+  api.openapi(getCredentialSources, (c) => c.json({ data: service.listCredentialSources() }, 200));
   api.openapi(getAccounts, async (c) => c.json({ data: await service.listAccounts() }, 200));
   api.openapi(postAccounts, async (c) =>
     c.json(await service.createAccount(c.req.valid("json")), 201),

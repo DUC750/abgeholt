@@ -71,6 +71,13 @@
       "when": 1796768471954,
       "tag": "0009_account_released",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797624688072,
+      "tag": "0010_credential_sources",
+      "breakpoints": true
     }
   ]
 }

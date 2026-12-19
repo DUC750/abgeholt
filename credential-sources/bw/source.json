@@ -1,0 +1,14 @@
+{
+  "name": "Bitwarden CLI",
+  "description": {
+    "de": "Holt Benutzername, Passwort und TOTP-Secret eines Eintrags mit der Bitwarden-CLI (bw get item).",
+    "en": "Fetches user name, password and TOTP secret of an entry with the Bitwarden CLI (bw get item)."
+  },
+  "command": ["bw", "get", "item", "{{ref}}"],
+  "fields": {
+    "username": "login.username",
+    "password": "login.password",
+    "totp": "login.totp"
+  },
+  "env": ["BW_SESSION"]
+}

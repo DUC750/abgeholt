@@ -4,6 +4,7 @@
  * Pausen; GitHub fragt beim ersten Abruf einen Code ab, damit man den Dialog sieht. Neuladen setzt alles zurück.
  */
 import type { Account, Delivery, Run } from "../api.ts";
+import { credentialFields, credentialSourceRoutes, secretNamesOf } from "./credentials.ts";
 import { type DemoState, daysAgo, initialState, recipes, targetTemplates } from "./data.ts";
 import { releaseAccount } from "./held-invoices.ts";
 import { samplePdf } from "./pdf.ts";
@@ -277,6 +278,7 @@ const routes: Route[] = [
   ["GET", /^\/deliveries/, () => ({ data: [...state.deliveries].reverse().map(delivery) })],
   ["POST", /^\/deliveries\/([^/]+)\/retry$/, (m) => retry(m[1] ?? "")],
   ...settingsRoutes,
+  ...credentialSourceRoutes,
 ];
 
 function createAccount(b: Body) {
@@ -285,7 +287,8 @@ function createAccount(b: Body) {
     id,
     recipeId: String(b.recipeId),
     name: String(b.name),
-    secretNames: Object.entries(b.secrets ?? {}).flatMap(([k, v]) => (v ? [k] : [])),
+    secretNames: secretNamesOf(b),
+    ...credentialFields(b),
     sessionSavedAt: null,
     startDate: typeof b.startDate === "string" ? b.startDate : null,
     login: null,
@@ -309,6 +312,8 @@ function updateAccount(id: string, b: Body) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) throw new DemoError("Konto nicht gefunden");
   if (typeof b.name === "string") a.name = b.name;
+  if (b.credentialMode === "source" || b.credentialMode === "stored")
+    Object.assign(a, credentialFields(b));
   return account(id);
 }
 
