@@ -178,18 +178,6 @@ export const AccountUpdate = z
   .strict()
   .openapi("AccountUpdate");
 
-export const CredentialSource = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    description: z
-      .object({ de: z.string(), en: z.string() })
-      .nullable()
-      .describe("Beschreibung der Vorlage in beiden Sprachen; null, wenn keine hinterlegt ist"),
-    readme: z.string().nullable(),
-  })
-  .openapi("CredentialSource");
-
 const Delivery = z.object({
   id: z.string(),
   webhookId: z.string(),

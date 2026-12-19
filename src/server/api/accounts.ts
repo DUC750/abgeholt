@@ -2,16 +2,19 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 
 import type { Service } from "../service.ts";
-import {
-  Account,
-  AccountCreate,
-  AccountUpdate,
-  body,
-  CredentialSource,
-  errors,
-  idParam,
-  json,
-} from "./schemas.ts";
+import { Account, AccountCreate, AccountUpdate, body, errors, idParam, json } from "./schemas.ts";
+
+const CredentialSource = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z
+      .object({ de: z.string(), en: z.string() })
+      .nullable()
+      .describe("Beschreibung der Vorlage in beiden Sprachen; null, wenn keine hinterlegt ist"),
+    readme: z.string().nullable(),
+  })
+  .openapi("CredentialSource");
 
 const getCredentialSources = createRoute({
   method: "get",
