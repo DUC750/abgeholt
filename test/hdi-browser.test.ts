@@ -109,7 +109,7 @@ describe("Rezept hdi-de im Browser: Posteingang lesen", () => {
 
   it("bricht bei einem Dokument ohne Eingangsdatum ab, statt es zu überspringen", async () => {
     const all = docs(3);
-    all[1] = { ...all[1], dateOfReceipt: "" };
+    all[1] = { ...(all[1] as Doc), dateOfReceipt: "" };
     const { page, context } = await openFake(all);
     try {
       await expect(
