@@ -6,7 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { Recipe } from "./contract.ts";
-import { OWN_CONTRACT, recipeIdFromPath } from "./recipe-path.ts";
+import { OWN_CONTRACT, REPO_CONTRACT, recipeIdFromPath } from "./recipe-path.ts";
 
 const fn = z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", {
   message: "muss eine Funktion sein",
@@ -105,16 +105,39 @@ async function loadFolder(folder: string, id: string, fresh: boolean): Promise<L
 
 let loadCount = 0;
 
-async function loadRecipe(folder: string, id: string, fresh: boolean): Promise<Recipe> {
-  const file = join(folder, "recipe.ts");
-  if (!fresh) return checkRecipe((await import(file)) as { default?: unknown }, id);
-  const source = await readFile(file, "utf8");
-  checkSyntax(source);
-  const forbidden = forbiddenImports(source);
+/** Was außer recipe.ts und README.md in einem Ordner liegt (versteckte Dateien wie .DS_Store ausgenommen) */
+async function extraFiles(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, { withFileTypes: true });
+  return entries
+    .filter((e) => !e.name.startsWith(".") && !["recipe.ts", "README.md"].includes(e.name))
+    .map((e) => e.name)
+    .sort();
+}
+
+function checkImports(source: string, contract: string) {
+  const forbidden = forbiddenImports(source, contract);
   if (forbidden.length > 0)
     throw new Error(
-      `recipe.ts importiert ${forbidden.map((v) => `„${v}“`).join(", ")}; erlaubt sind nur der Vertrag (${OWN_CONTRACT}) und Typen aus playwright`,
+      `recipe.ts importiert ${forbidden.map((v) => `„${v}“`).join(", ")}; erlaubt sind nur der Vertrag (${contract}) und Typen aus playwright`,
     );
+}
+
+async function loadRecipe(folder: string, id: string, fresh: boolean): Promise<Recipe> {
+  const file = join(folder, "recipe.ts");
+  const source = await readFile(file, "utf8");
+  if (!fresh) {
+    // Auch eingebaute Rezepte nur mit dem Vertrag und ohne weiteren Code im Ordner, falls die CI etwas nicht sah,
+    // etwa auf einem Dateisystem ohne Unterschied von Groß- und Kleinschreibung (GHSA-grff-jm39-4mvf)
+    const extra = await extraFiles(folder);
+    if (extra.length > 0)
+      throw new Error(
+        `Im Rezeptordner liegt mehr als recipe.ts und README.md: ${extra.join(", ")}`,
+      );
+    checkImports(source, REPO_CONTRACT);
+    return checkRecipe((await import(file)) as { default?: unknown }, id);
+  }
+  checkSyntax(source);
+  checkImports(source, OWN_CONTRACT);
   // Jede Fassung unter eigener Adresse, auch zwei Speichern in derselben Millisekunde
   loadCount++;
   return checkRecipe(
@@ -140,7 +163,7 @@ function checkSyntax(source: string) {
 }
 
 /** Imports, die ein Rezept nicht haben darf (wie scripts/modulgrenzen.ts für recipes/) */
-function forbiddenImports(source: string): string[] {
+function forbiddenImports(source: string, contract: string): string[] {
   const pattern =
     /(?:^|\n)\s*(?:import|export)\s+(type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']|import\(\s*([^)]*)\)|\brequire\(\s*([^)]*)\)/g;
   const found: string[] = [];
@@ -150,7 +173,7 @@ function forbiddenImports(source: string): string[] {
       continue;
     }
     const target = m[2] ?? "";
-    if (target === OWN_CONTRACT) continue;
+    if (target === contract) continue;
     if (target === "playwright" && m[1]) continue;
     found.push(target);
   }

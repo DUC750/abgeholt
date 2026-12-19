@@ -9,6 +9,9 @@
  * - `src/ui/` holt vom Server nur Typen (`import type`), nie Code; einzige Ausnahme ist `src/recipe/recipe-path.ts`
  *   (Kennung und Ordner eines Rezepts, ohne Imports), damit Demo und Katalog dieselbe Regel nutzen wie der Server.
  *
+ * - Rezeptordner enthalten nur `recipe.ts` und `README.md`, und Rezepte laden keinen Code über `import()` ohne festen
+ *   Pfad oder `require()`.
+ *
  * Tests sind ausgenommen. Läuft mit `bun run lint`.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -66,7 +69,57 @@ export function pruefeDatei(datei: string, text: string): Fund[] {
       }
     }
   }
+  if (datei.startsWith("recipes/")) {
+    // Ein Import ohne festen Pfad (import(`./${x}.js`)) oder require lädt Code, den diese Prüfung nicht sieht
+    for (const m of text.matchAll(/\bimport\(\s*(?!["'][^"'`$]*["']\s*\))|\brequire\(/g)) {
+      funde.push({
+        datei,
+        zeile: text.slice(0, m.index).split("\n").length,
+        ziel: m[0],
+        regel: "Rezepte laden keinen Code über import() ohne festen Pfad oder require()",
+      });
+    }
+  }
   return funde;
+}
+
+/**
+ * Rezeptordner enthalten nur recipe.ts und README.md, damit kein Code darin liegt, den die übrigen Prüfungen nicht
+ * sehen (etwa eine .js-Datei); Groß- und Kleinschreibung zählen nicht, weil macOS und Windows sie nicht
+ * unterscheiden: Ein Ordner „Recipes/“ landet dort im selben Ordner wie „recipes/“ (GHSA-grff-jm39-4mvf).
+ * Pfade relativ zur Wurzel, mit „/“.
+ */
+export function pruefeRezeptdateien(pfade: string[]): Fund[] {
+  const funde: Fund[] = [];
+  for (const pfad of pfade) {
+    const teile = pfad.split("/");
+    if (teile[0]?.toLowerCase() !== "recipes") continue;
+    const fund = (regel: string) => funde.push({ datei: pfad, zeile: 1, ziel: pfad, regel });
+    if (teile[0] !== "recipes") {
+      fund("Rezepte liegen nur unter recipes/ in genau dieser Schreibung");
+      continue;
+    }
+    const name = teile.at(-1) ?? "";
+    const erlaubt = teile.length === 4 ? ["recipe.ts", "README.md"] : ["README.md"];
+    if (teile.length > 4 || !erlaubt.includes(name)) {
+      fund("In recipes/ liegen nur recipes/<land>/<name>/recipe.ts und README.md");
+    }
+  }
+  return funde;
+}
+
+/** Alle Dateien unter der Wurzel, deren erster Ordner „recipes“ in beliebiger Schreibung heißt */
+function rezeptdateien(wurzel: string): string[] {
+  const alle = (ordner: string): string[] =>
+    readdirSync(join(wurzel, ordner)).flatMap((name) => {
+      const pfad = `${ordner}/${name}`;
+      return statSync(join(wurzel, pfad)).isDirectory() ? alle(pfad) : [pfad];
+    });
+  return readdirSync(wurzel)
+    .filter(
+      (name) => name.toLowerCase() === "recipes" && statSync(join(wurzel, name)).isDirectory(),
+    )
+    .flatMap(alle);
 }
 
 const UEBERSPRUNGEN = new Set(["node_modules", "paraglide"]);
@@ -82,9 +135,12 @@ function dateien(ordner: string): string[] {
 
 if (import.meta.main) {
   const wurzel = process.cwd();
-  const funde = ["src", "recipes"]
-    .flatMap((o) => dateien(join(wurzel, o)))
-    .flatMap((d) => pruefeDatei(relative(wurzel, d), readFileSync(d, "utf8")));
+  const funde = [
+    ...["src", "recipes"]
+      .flatMap((o) => dateien(join(wurzel, o)))
+      .flatMap((d) => pruefeDatei(relative(wurzel, d), readFileSync(d, "utf8"))),
+    ...pruefeRezeptdateien(rezeptdateien(wurzel)),
+  ];
   for (const f of funde) console.error(`${f.datei}:${f.zeile}  ${f.ziel}: ${f.regel}`);
   if (funde.length > 0) {
     console.error(`\nModulgrenzen: ${funde.length} Verstoß/Verstöße (scripts/modulgrenzen.ts)`);

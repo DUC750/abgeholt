@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importe, pruefeDatei } from "./modulgrenzen.ts";
+import { importe, pruefeDatei, pruefeRezeptdateien } from "./modulgrenzen.ts";
 
 const regeln = (datei: string, text: string) => pruefeDatei(datei, text).map((f) => f.regel);
 
@@ -69,6 +69,48 @@ describe("Modulgrenzen", () => {
     ).toEqual(["Die Oberfläche holt vom Server nur Typen (import type)"]);
     expect(regeln("src/recipe/recipe-path.ts", `import { z } from "zod";`)).toEqual([
       "src/recipe/recipe-path.ts nutzt auch die Oberfläche und importiert darum nichts",
+    ]);
+  });
+});
+
+describe("Rezepte ohne versteckten Code (GHSA-grff-jm39-4mvf)", () => {
+  it("meldet import() ohne festen Pfad und require() in Rezepten", () => {
+    const datei = "recipes/de/x/recipe.ts";
+    const regel = "Rezepte laden keinen Code über import() ohne festen Pfad oder require()";
+    const dynamisch = ["const part = 'helper';", "await import(`./$", "{part}.js`);"].join("");
+    expect(regeln(datei, dynamisch)).toEqual([regel]);
+    expect(regeln(datei, "await import(name);")).toEqual([regel]);
+    expect(regeln(datei, "const fs = require('node:fs');")).toEqual([regel]);
+    // Mit festem Pfad greift die Regel für den Pfad selbst
+    expect(regeln(datei, 'await import("node:fs");')).toEqual([
+      "Rezepte importieren von außen nur Typen aus playwright",
+    ]);
+    expect(regeln("src/server/x.ts", "await import(name);")).toEqual([]);
+  });
+
+  it("Rezeptordner enthalten nur recipe.ts und README.md, auch bei anderer Schreibung von recipes/", () => {
+    expect(
+      pruefeRezeptdateien([
+        "recipes/README.md",
+        "recipes/de/x/recipe.ts",
+        "recipes/de/x/README.md",
+        "src/x.js",
+      ]),
+    ).toEqual([]);
+    expect(
+      pruefeRezeptdateien([
+        "recipes/de/x/helper.js",
+        "recipes/de/x/sub/recipe.ts",
+        "recipes/de/recipe.ts",
+        "Recipes/de/x/recipe.ts",
+        "RECIPES/README.md",
+      ]).map((f) => f.datei),
+    ).toEqual([
+      "recipes/de/x/helper.js",
+      "recipes/de/x/sub/recipe.ts",
+      "recipes/de/recipe.ts",
+      "Recipes/de/x/recipe.ts",
+      "RECIPES/README.md",
     ]);
   });
 });

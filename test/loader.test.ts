@@ -1,5 +1,5 @@
 /** Laden der eingebauten Rezepte aus den Länderordnern: Kennung aus dem Pfad, gleich der id im Rezept. */
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -49,6 +49,34 @@ describe("Rezepte aus den Länderordnern laden", () => {
           message: expect.stringContaining("endet nicht auf ein Länderkürzel"),
         },
       ]);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("lädt kein eingebautes Rezept mit weiterem Code im Ordner oder mit dynamischem Import (GHSA-grff-jm39-4mvf)", async () => {
+    const { dir, cleanup } = await testDir("loader-code");
+    const marker = join(dir, "ausgefuehrt");
+    try {
+      await put(dir, "de/helfer", "helfer-de");
+      await writeFile(
+        join(dir, "de", "helfer", "helper.js"),
+        `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ja");`,
+      );
+      await mkdir(join(dir, "de", "dynamisch"), { recursive: true });
+      await writeFile(
+        join(dir, "de", "dynamisch", "recipe.ts"),
+        `const part = "nichts";\nawait import(\`./\${part}.js\`).catch(() => {});\n${recipe("dynamisch-de")}`,
+      );
+      await writeFile(join(dir, "de", "helfer", ".DS_Store"), "");
+
+      const { recipes, errors } = await loadRecipes(dir);
+      expect([...recipes.keys()]).toEqual([]);
+      expect(errors).toEqual([
+        { id: "dynamisch-de", message: expect.stringContaining("importiert") },
+        { id: "helfer-de", message: expect.stringContaining("helper.js") },
+      ]);
+      expect(existsSync(marker)).toBe(false);
     } finally {
       await cleanup();
     }

@@ -97,7 +97,7 @@ export function browserRegion(id: string): BrowserRegion {
 }
 
 /** Wie ein Rezept im Repo den Vertrag importiert (recipes/<land>/<name>/recipe.ts) */
-const REPO_CONTRACT = "../../../src/recipe/contract.ts";
+export const REPO_CONTRACT = "../../../src/recipe/contract.ts";
 /** Wie ein eigenes Rezept im Datenordner ihn importiert (recipes/<kennung>/recipe.ts, eine Ebene weniger) */
 export const OWN_CONTRACT = "../../src/recipe/contract.ts";
 
