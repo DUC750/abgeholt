@@ -6,7 +6,7 @@ description: >-
 # Credentials from a source
 
 Instead of storing user name, password and TOTP secret on the account, Abgeholt can fetch the credentials from a
-source for every fetch. A source is a template in the repository under `credential-sources/<name>/` with a
+source whenever it has to sign in. A source is a template in the repository under `credential-sources/<name>/` with a
 `source.json` and a `README.md`; the README describes the program, its setup and its environment.
 
 ## Choosing in the account
@@ -19,8 +19,7 @@ Under **Accounts › Edit** (or when adding an account), for a recipe with autom
    is only a suggestion; the reference you confirm is what gets stored and used.
 
 Abgeholt stores only the template and the reference, never the credentials themselves. They appear neither in the
-database nor in logs, API responses or error messages. On each fetch, Abgeholt builds the program from the template
-only; the interface, REST API and MCP cannot enter or change a command.
+database nor in logs, API responses or error messages. Abgeholt builds the program from the template only; the interface, REST API and MCP cannot enter or change a command.
 
 ## What a template contains
 
@@ -38,8 +37,8 @@ only; the interface, REST API and MCP cannot enter or change a command.
 
 ## How a fetch works
 
-For an account that uses a source, Abgeholt starts the template's program with its fixed argument list and the
-reference, without a shell, with a time limit, an output limit and a narrow environment. It reads the JSON output,
+For an account that uses a source, Abgeholt first checks the saved session. Only if it no longer works does it start
+the template's program, in the step “Log in”, with its fixed argument list and the reference, without a shell, with a time limit, an output limit and a narrow environment. It reads the JSON output,
 checks the optional `success` field and reads user name, password and optionally TOTP from the configured paths.
 Abgeholt passes them only to the automatic sign-in and never stores them.
 
@@ -48,8 +47,8 @@ Abgeholt passes them only to the automatic sign-in and never stores them.
 - Credential sources are available only for browser recipes with automatic sign-in (`login`).
 - The program must finish on its own and print JSON to standard output; interactive prompts do not work.
 - An invalid reference (only letters, digits and `. _ : -`, not starting with `-`, at most 200 characters), a
-  failed or timed-out program, or invalid output aborts the fetch. Error messages contain neither output nor
-  credentials.
+  failed or timed-out program, or invalid output makes the step “Log in” fail; the account then needs signing in,
+  and the login window remains the way out. Error messages contain neither output nor credentials.
 - Allowed programs and the reference format are fixed in code; extending them is a code change, not a setting.
   A template in `credential-sources/<name>/` is ready once it has a valid `source.json` and a README; invalid
   templates are skipped with a message at startup.

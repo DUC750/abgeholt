@@ -30,8 +30,8 @@ Under **Accounts › Edit › Sign in automatically**, for recipes that support 
   authenticator app, that is the text behind the QR code (Base32) or the `otpauth://` link. Everything is stored
   encrypted; the API only returns *that* something is stored. Leaving a field empty keeps the stored value, `-`
   deletes it.
-- **From a source:** choose a **Template** and enter a **Reference**. On each fetch Abgeholt fetches user name,
-  password and TOTP from that source, for example the Bitwarden CLI, and stores only template and reference. See
+- **From a source:** choose a **Template** and enter a **Reference**. When it has to sign in, Abgeholt fetches user
+  name, password and TOTP from that source, for example the Bitwarden CLI, and stores only template and reference. See
   [Credentials from a source](zugangsdaten-quellen.md).
 
 ## Codes during a fetch { #codes-wahrend-eines-abrufs }
