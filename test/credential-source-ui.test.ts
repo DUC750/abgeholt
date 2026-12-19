@@ -81,4 +81,23 @@ describe("Zugangsdaten-Quelle im Kontodialog", () => {
       secretNames: [],
     });
   });
+
+  it("aktualisiert den Verweis-Vorschlag beim Rezeptwechsel", async () => {
+    const context = await uiContext(browser, {
+      locale: "de-DE",
+      viewport: { width: 1400, height: 900 },
+    });
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${server.port}/#accounts`);
+    await page.getByRole("button", { name: "Konto anlegen" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Konto anlegen" });
+    await dialog.waitFor();
+
+    await dialog.getByLabel("Rezept", { exact: true }).selectOption("github");
+    await dialog.getByLabel("Zugangsdaten", { exact: true }).selectOption("source");
+    const ref = dialog.getByLabel("Verweis", { exact: true });
+    await uiPoll(() => ref.inputValue()).toBe("github.com");
+    await dialog.getByLabel("Rezept", { exact: true }).selectOption("setapp");
+    await expect.poll(() => ref.inputValue(), { timeout: 5000 }).toBe("account.setapp.com");
+  });
 });
