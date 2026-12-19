@@ -1,17 +1,18 @@
 # Bitwarden CLI
 
-Holt die Zugangsdaten eines Eintrags mit der Bitwarden-CLI (`bw get item {{ref}}`). Die CLI liefert JSON mit
-`login.username`, `login.password` und `login.totp`.
+Fetches the credentials of an entry with the Bitwarden CLI (`bw get item {{ref}}`). The CLI returns JSON with
+`login.username`, `login.password` and `login.totp`.
 
-- **Voraussetzung:** `bw` ist installiert und im `PATH` der Umgebung, in der Abgeholt läuft.
-- **Anmelden/Entsperren:** Abgeholt selbst kennt dein Bitwarden-Passwort nicht. Melde dich vorher mit der CLI an
-  (`bw login`) und entsperre den Tresor (`bw unlock`). Die Sitzung (`BW_SESSION`) setzt du als Umgebungsvariable für
-  Abgeholt; die Vorlage reicht nur `BW_SESSION` an `bw` weiter, nicht die übrige Umgebung.
-- **Verweis:** Eintrags-ID aus Bitwarden (oder ein Name ohne Leerzeichen). Die Domain aus dem Rezept ist nur ein
-  Vorschlag beim Einrichten; gespeichert wird der von dir bestätigte Verweis.
-- **Selbst gehosteter Server:** Einmal `bw config server https://bitwarden.example.com` (eigene Adresse einsetzen)
-  ausführen, damit die CLI den richtigen Server nutzt.
-- **TOTP:** Fehlt am Eintrag ein TOTP-Secret, bleibt `login.totp` leer; Abgeholt nutzt dann nur Benutzername und
-  Passwort.
+- **Requirement:** `bw` is installed and on the `PATH` of the environment Abgeholt runs in.
+- **Signing in and unlocking:** Abgeholt does not know your Bitwarden password. Sign in with the CLI beforehand
+  (`bw login`) and unlock the vault with `bw unlock --raw`; set the printed session key as `BW_SESSION` in
+  Abgeholt's environment. The program receives only `PATH`, `HOME` and the variables named in the template
+  (`BW_SESSION`), not the rest of the environment.
+- **Reference:** entry ID from Bitwarden (or a name without spaces). The domain from the recipe is only a
+  suggestion during setup; the reference you confirm is what gets stored.
+- **Self-hosted server:** run `bw config server https://bitwarden.example.com` once (with your own address) so the
+  CLI uses the right server.
+- **TOTP:** If the entry has no TOTP secret, `login.totp` stays empty; Abgeholt then uses only user name and
+  password.
 
-Zuletzt geprüft: 2026-12-18
+Last checked: 2026-12-18
