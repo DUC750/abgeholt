@@ -1,5 +1,6 @@
 ---
-description: Credential sources such as Bitwarden CLI or Agent Access: pick a template, enter a reference, and Abgeholt fetches user name, password and TOTP only for signing in.
+description: >-
+  Credential sources such as Bitwarden CLI or Agent Access: pick a template, enter a reference, and Abgeholt fetches user name, password and TOTP only for signing in.
 ---
 
 # Credentials from a source
