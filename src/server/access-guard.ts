@@ -33,7 +33,9 @@ const deny = (c: Context, status: 401 | 403, message: string) =>
 
 export function accessGuard(service: Service, localGuard: MiddlewareHandler): MiddlewareHandler {
   return async (c, next) => {
-    const path = new URL(c.req.url).pathname;
+    // Derselbe (dekodierte) Pfad, nach dem Hono routet; der rohe Pfad aus c.req.url ließe sich prozentkodiert an
+    // der Rechteprüfung vorbeiführen (GHSA-cjhc-v3hv-rm57)
+    const path = c.req.path;
     if (path === "/api/mcp") return handleMcpRequest(service, c.req.raw);
     const authorization = c.req.header("authorization");
     if (!authorization) return localGuard(c, next);

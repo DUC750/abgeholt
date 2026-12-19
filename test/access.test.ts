@@ -113,6 +113,17 @@ describe("Zugang mit API-Token", () => {
     expect(calls[0]).toMatchObject({ action: "GET /api/v1/invoices", ok: true });
   });
 
+  it("prozentkodierte Pfade führen nicht an der Rechteprüfung vorbei", async () => {
+    // Hono routet den dekodierten Pfad; die Prüfung muss denselben sehen (GHSA-cjhc-v3hv-rm57)
+    const readToken = await newToken(["read"]);
+    expect((await withToken(readToken, "GET", "/api/v1/%73ettings/access")).status).toBe(403);
+    expect((await withToken(readToken, "GET", "/api/v1/settings%2Faccess")).status).not.toBe(200);
+    expect((await withToken(readToken, "GET", "/api/v1/%2573ettings/access")).status).not.toBe(200);
+    expect(
+      (await withToken(readToken, "GET", "/api/v1/recipes/cloudflare/%73ubmission")).status,
+    ).toBe(403);
+  });
+
   it("MCP: Werkzeuge je nach Recht, Aufrufe mit Antwort und Protokoll", async () => {
     const readToken = await newToken(["read"]);
     const bothToken = await newToken(["read", "fetch"]);
