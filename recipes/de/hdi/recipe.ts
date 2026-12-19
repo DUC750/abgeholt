@@ -66,7 +66,7 @@ export default defineBrowserRecipe({
           id,
           date,
           title: "HDI Rechnung zum Vertrag",
-          data: { contract: row.contractInfo },
+          data: { contract: row.contractInfo, page: n },
         });
       }
       if (rows.length < PAGE_SIZE) break;
@@ -77,12 +77,15 @@ export default defineBrowserRecipe({
   async download({ page, step }, invoice) {
     return step("Rechnung öffnen", async () => {
       const date = invoice.date.split("-").reverse().join(".");
-      await page.goto(HOME);
+      const { contract, page: inboxPage = 1 } = invoice.data as { contract: string; page?: number };
+      // Die Seite des Posteingangs, auf der die Liste die Rechnung fand, Knopf für Knopf wie in listInvoices
+      for (let n = 1; n <= inboxPage; n++)
+        if ((await openInboxPage(page, n)) === null) throw new Error(`Seite ${n} fehlt`);
       const row = page
         .getByRole("row")
         .filter({ hasText: date })
         .filter({ hasText: "Rechnung zum Vertrag" })
-        .filter({ hasText: (invoice.data as { contract: string }).contract });
+        .filter({ hasText: contract });
       const pdf = page
         .waitForResponse(
           (r) => r.url().startsWith(HOME) && r.headers()["content-type"]?.includes("pdf") === true,
