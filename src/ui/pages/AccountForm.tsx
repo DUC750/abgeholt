@@ -85,6 +85,9 @@ const SourceTemplates = (props: { account: Account | null; recipe: Recipe | unde
               )}
             </For>
           </Select>
+          <Show when={active()?.description}>
+            {(description) => <p class="text-muted-foreground">{local(description())}</p>}
+          </Show>
           <Input
             label={m.credential_source_ref()}
             name="credentialRef"
@@ -103,13 +106,12 @@ const SourceTemplates = (props: { account: Account | null; recipe: Recipe | unde
                 event.currentTarget.setCustomValidity(m.error_credential_ref_invalid());
             }}
           />
-          <Show when={active()?.description}>
-            {(description) => <p class="text-muted-foreground">{local(description())}</p>}
-          </Show>
           <Show when={active()?.readme}>
             {(readme) => (
               <details class="rounded-lg border border-border px-4 py-3">
-                <summary class="cursor-pointer font-medium">{m.requirements()}</summary>
+                <summary class="cursor-pointer font-medium">
+                  {m.credential_source_requirements()}
+                </summary>
                 <Markdown text={readme()} class="mt-3 text-muted-foreground" />
               </details>
             )}

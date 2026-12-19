@@ -57,6 +57,7 @@
   "credential_source_ref_hint": "Domain or entry ID. A suggestion from the recipe is filled in if available; Abgeholt stores only the reference you confirm.",
   "credential_source_hint": "On each fetch Abgeholt calls the source and passes user name, password and TOTP only to the sign-in; they are not stored. The command comes from the template in the repository.",
   "credential_source_none": "No credential source templates found.",
+  "credential_source_requirements": "Template requirements",
   "start_label": "Fetch invoices",
   "start_today": "Only new from today",
   "start_year": "1 year",

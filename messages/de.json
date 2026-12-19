@@ -57,6 +57,7 @@
   "credential_source_ref_hint": "Domain oder Eintrags-ID. Ein Vorschlag aus dem Rezept ist eingetragen, wenn vorhanden; Abgeholt speichert nur den von dir bestätigten Verweis.",
   "credential_source_hint": "Abgeholt ruft die Quelle beim Abruf auf und reicht Benutzername, Passwort und TOTP nur an die Anmeldung weiter; gespeichert werden sie nicht. Der Befehl kommt aus der Vorlage im Repo.",
   "credential_source_none": "Keine Zugangsdaten-Vorlagen gefunden.",
+  "credential_source_requirements": "Voraussetzungen der Vorlage",
   "start_label": "Rechnungen abholen",
   "start_today": "Nur neue ab heute",
   "start_year": "1 Jahr",
