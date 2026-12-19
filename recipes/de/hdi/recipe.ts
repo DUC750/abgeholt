@@ -1,10 +1,17 @@
 import type { Page } from "playwright";
-import type { InvoiceRef } from "../../../src/recipe/contract.ts";
+import type { BaseContext, InvoiceRef } from "../../../src/recipe/contract.ts";
 import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
 
 const HOME = "https://www.hdi.de/kundenwelt/postfach/";
 const API = HOME + "api/inbox";
 const PAGE_SIZE = 50;
+
+interface InboxRow {
+  documentReferenceId?: string;
+  dateOfReceipt?: string;
+  subject?: string;
+  contractInfo?: string;
+}
 
 /**
  * Öffnet Seite n des Posteingangs (1 über die Adresse, sonst über den Knopf mit der Zahl) und liefert die Antwort
@@ -28,6 +35,25 @@ async function openInboxPage(page: Page, n: number): Promise<unknown> {
   return res.json();
 }
 
+/** Liest Seite n und die folgenden; jeder Eintrag mit der Seite, auf der er steht (für download). */
+async function readInbox(
+  step: BaseContext["step"],
+  page: Page,
+  n = 1,
+): Promise<{ row: InboxRow; n: number }[]> {
+  const rows = await step("Posteingang lesen", () => openInboxPage(page, n));
+  if (rows === null) return [];
+  if (!Array.isArray(rows)) throw new Error("Dokumentliste fehlt");
+  const here = rows.map((row: InboxRow) => ({ row, n }));
+  return rows.length < PAGE_SIZE ? here : [...here, ...(await readInbox(step, page, n + 1))];
+}
+
+/** Blättert Knopf für Knopf wie readInbox bis zur Seite target. */
+async function goToInboxPage(page: Page, target: number, n = 1): Promise<void> {
+  if ((await openInboxPage(page, n)) === null) throw new Error(`Seite ${n} fehlt`);
+  if (n < target) await goToInboxPage(page, target, n + 1);
+}
+
 export default defineBrowserRecipe({
   id: "hdi-de",
   name: "HDI",
@@ -46,31 +72,20 @@ export default defineBrowserRecipe({
   },
 
   async listInvoices({ page, step }, { since }) {
-    const invoices: InvoiceRef[] = [];
-    const seen = new Set<string>();
-    for (let n = 1; ; n++) {
-      const rows = await step("Posteingang lesen", () => openInboxPage(page, n));
-      if (rows === null) break;
-      if (!Array.isArray(rows)) throw new Error("Dokumentliste fehlt");
-      for (const row of rows) {
-        const { documentReferenceId: id, dateOfReceipt, subject } = row;
-        if (!subject || !dateOfReceipt || !Number.isFinite(Date.parse(dateOfReceipt)))
-          throw new Error("Betreff oder Eingangsdatum fehlt");
-        const date = new Date(dateOfReceipt).toLocaleDateString("sv-SE", {
-          timeZone: "Europe/Berlin",
-        });
-        if (date < since || !/^Rechnung zum Vertrag$/i.test(subject)) continue;
-        if (!id || seen.has(id)) throw new Error("Dokumentkennung fehlt oder doppelt");
-        seen.add(id);
-        invoices.push({
-          id,
-          date,
-          title: "HDI Rechnung zum Vertrag",
-          data: { contract: row.contractInfo, page: n },
-        });
-      }
-      if (rows.length < PAGE_SIZE) break;
-    }
+    const invoices = (await readInbox(step, page)).flatMap(({ row, n }): InvoiceRef[] => {
+      const { documentReferenceId: id, dateOfReceipt, subject } = row;
+      if (!subject || !dateOfReceipt || !Number.isFinite(Date.parse(dateOfReceipt)))
+        throw new Error("Betreff oder Eingangsdatum fehlt");
+      const date = new Date(dateOfReceipt).toLocaleDateString("sv-SE", {
+        timeZone: "Europe/Berlin",
+      });
+      if (date < since || !/^Rechnung zum Vertrag$/i.test(subject)) return [];
+      if (!id) throw new Error("Dokumentkennung fehlt oder doppelt");
+      const title = "HDI Rechnung zum Vertrag";
+      return [{ id, date, title, data: { contract: row.contractInfo, page: n } }];
+    });
+    if (new Set(invoices.map((i) => i.id)).size < invoices.length)
+      throw new Error("Dokumentkennung fehlt oder doppelt");
     return invoices;
   },
 
@@ -78,9 +93,8 @@ export default defineBrowserRecipe({
     return step("Rechnung öffnen", async () => {
       const date = invoice.date.split("-").reverse().join(".");
       const { contract, page: inboxPage = 1 } = invoice.data as { contract: string; page?: number };
-      // Die Seite des Posteingangs, auf der die Liste die Rechnung fand, Knopf für Knopf wie in listInvoices
-      for (let n = 1; n <= inboxPage; n++)
-        if ((await openInboxPage(page, n)) === null) throw new Error(`Seite ${n} fehlt`);
+      // Die Seite des Posteingangs, auf der listInvoices die Rechnung fand
+      await goToInboxPage(page, inboxPage);
       const row = page
         .getByRole("row")
         .filter({ hasText: date })
