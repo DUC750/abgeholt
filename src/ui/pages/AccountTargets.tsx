@@ -1,17 +1,18 @@
 /**
- * Die Ziele in der Kontenliste (#64): am Computer je Ziel eine Spalte hinter „Letzter Abruf“ mit einem Haken je Konto,
- * oben der Haken mit drei Zuständen und unten „Ziel bekommt“; am Handy unter jedem Konto „Geht an“ und einmal oben
- * „Alle Konten an dieses Ziel“. Ein Klick speichert sofort. Fielen dabei wartende oder gescheiterte Zustellungen weg,
- * fragt erst eine Rückfrage mit der Anzahl (der Server antwortet dann mit 409).
+ * Welches Konto an welches Ziel geht (#64), von beiden Seiten: „Geht an“ in der Kontenliste öffnet die Ziele eines
+ * Kontos, „ändern“ unter Weitergabe die Konten eines Ziels. Ein Klick speichert sofort. Fielen dabei wartende oder
+ * gescheiterte Zustellungen weg, fragt erst eine Rückfrage mit der Anzahl (der Server antwortet dann mit 409).
  */
+import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import { type Account, api, type Webhook } from "../api.ts";
-import { Badge } from "../components/badge.tsx";
+import { Button } from "../components/button.tsx";
+import { Dialog } from "../components/dialog.tsx";
 import { type Discard, discardText } from "../discard-text.ts";
 import { m } from "../paraglide/messages.js";
-import { afterAllClick, receives, type Tri, triState } from "../target-selection.ts";
-import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
-import { selectionCount, TriCheckbox } from "./TargetAccounts.tsx";
+import { afterAllClick, receives, triState } from "../target-selection.ts";
+import { ConfirmDialog, createAction, ErrorMessage, StatusMessage } from "./Shared.tsx";
+import { TriCheckbox } from "./TargetAccounts.tsx";
 
 type Save = (discardOpen: boolean) => Promise<unknown>;
 
@@ -24,34 +25,46 @@ const discardOf = (error: unknown): Discard | null => {
 
 /**
  * Speichern der Haken. Solange ein Klick gespeichert wird oder die Rückfrage offen ist, sind die Haken gesperrt:
- * schnelle Klicks hintereinander gehen so nicht durcheinander.
+ * schnelle Klicks hintereinander gehen so nicht durcheinander. Gesperrt bleibt es, bis der neue Stand geladen ist:
+ * Der nächste Klick rechnet sonst mit den alten Haken.
  */
-export function createTargetSelection(onSaved: () => void) {
+function createTargetSelection(onSaved: Data["onSaved"]) {
+  // Scheitert nur das Neuladen, ist trotzdem gespeichert; den Ladefehler zeigt die Seite
+  const reload = () => onSaved().catch(() => undefined);
   const action = createAction();
+  const [saved, setSaved] = createSignal(false);
   const [confirm, setConfirm] = createSignal<{
     target: Webhook;
     discard: Discard;
     save: Save;
   } | null>(null);
-  const run = (target: Webhook, save: Save) =>
-    void action
-      .run(async () => {
-        try {
-          await save(false);
-        } catch (error) {
-          const discard = discardOf(error);
-          if (discard === null) throw error;
-          setConfirm({ target, discard, save });
-          return;
+  const run = (target: Webhook, save: Save) => {
+    setSaved(false);
+    void action.run(async () => {
+      try {
+        await save(false);
+      } catch (error) {
+        const discard = discardOf(error);
+        if (discard === null) {
+          await reload();
+          throw error;
         }
-        onSaved();
-      })
-      .then((ok) => {
-        if (!ok) onSaved();
-      });
+        setConfirm({ target, discard, save });
+        return;
+      }
+      await reload();
+      setSaved(true);
+    });
+  };
   return {
     locked: () => action.running() || confirm() !== null,
     error: action.error,
+    saved,
+    /** Beim Öffnen eines Dialogs: die Rückmeldung des vorigen vergessen */
+    reset: () => {
+      setSaved(false);
+      action.setError(null);
+    },
     // Dieselben Regeln wie im Dialog (target-selection.ts). Ein einzelnes Konto geht als Paar-Aufruf an den Server,
     // der daraus mit derselben Regel die neue Auswahl macht: so bleibt der Klick atomar
     toggleAll: (target: Webhook) =>
@@ -75,13 +88,14 @@ export function createTargetSelection(onSaved: () => void) {
             onCancel={() => {
               setConfirm(null);
               // Nach einem Fehler beim Verwerfen kann sich etwas geändert haben (etwa das Ziel gelöscht)
-              onSaved();
+              void reload();
             }}
             onConfirm={async () => {
               // Schlägt es fehl, bleibt die Rückfrage offen und zeigt den Fehler (ConfirmDialog)
               await c().save(true);
+              await reload();
               setConfirm(null);
-              onSaved();
+              setSaved(true);
             }}
           />
         )}
@@ -90,163 +104,182 @@ export function createTargetSelection(onSaved: () => void) {
   };
 }
 
-export type TargetSelection = ReturnType<typeof createTargetSelection>;
+type TargetSelection = ReturnType<typeof createTargetSelection>;
 
-const kindLabel = (t: Webhook) =>
-  [t.kind === "email" ? m.target_kind_email() : m.target_kind_webhook()]
-    .concat(t.enabled ? [] : [m.target_off()])
-    .join(" · ");
-
-/** Kopf der Ziel-Spalten: Name, Art, Haken „alle“ */
-export const TargetHeads = (props: { targets: Webhook[]; selection: TargetSelection }) => (
-  <For each={props.targets} keyed={(t) => t.id}>
-    {(t) => (
-      <span class="flex min-w-0 flex-col items-center px-2 text-center">
-        <span class="max-w-full truncate font-medium text-foreground" title={t().name}>
-          {t().name}
-        </span>
-        <span>{kindLabel(t())}</span>
-        <TriCheckbox
-          state={triState(t().accounts)}
-          label={m.target_accounts_all_for({ target: t().name })}
-          class="mt-1 flex items-center gap-1.5 text-foreground"
-          disabled={props.selection.locked()}
-          onToggle={(e) => {
-            e.preventDefault();
-            props.selection.toggleAll(t());
-          }}
-        >
-          <span aria-hidden="true">{m.target_accounts_all()}</span>
-        </TriCheckbox>
-      </span>
-    )}
-  </For>
+/** Rahmen beider Dialoge: Hinweis, Haken, Rückmeldung; jeder Klick ist schon gespeichert, darum nur „Schließen“ */
+const SelectionDialog = (props: {
+  title: string;
+  hint: string;
+  selection: TargetSelection;
+  onClose: () => void;
+  children: JSX.Element;
+}) => (
+  <Dialog
+    open
+    title={props.title}
+    onClose={props.onClose}
+    actions={
+      <Button variant="outline" onClick={props.onClose}>
+        {m.close()}
+      </Button>
+    }
+  >
+    <div class="flex flex-col gap-3">
+      <p class="text-muted-foreground">{props.hint}</p>
+      <ErrorMessage text={props.selection.error()} />
+      <div class="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
+        {props.children}
+      </div>
+      <StatusMessage text={props.selection.saved() ? m.selection_saved() : null} />
+    </div>
+  </Dialog>
 );
 
-/** Ein Haken je Ziel in der Zeile eines Kontos (nur am Computer) */
-export const TargetCells = (props: {
+const ROW = "flex min-h-9 items-center gap-2 px-3 max-md:min-h-11";
+
+/** Die Ziele eines Kontos, je Ziel ein Haken */
+const AccountTargetsDialog = (props: {
   account: Account;
   targets: Webhook[];
   selection: TargetSelection;
+  onClose: () => void;
 }) => (
-  <For each={props.targets} keyed={(t) => t.id}>
-    {(t) => (
-      <div class="hidden self-stretch items-center justify-center md:flex">
-        <input
-          type="checkbox"
-          class="size-4 accent-primary"
-          aria-label={m.target_account_for({ account: props.account.name, target: t().name })}
-          checked={receives(t().accounts, props.account.id)}
-          disabled={props.selection.locked()}
-          onClick={(e) => {
+  <SelectionDialog
+    title={m.account_targets_title({ account: props.account.name })}
+    hint={m.account_targets_hint()}
+    selection={props.selection}
+    onClose={props.onClose}
+  >
+    <For each={props.targets} keyed={(t) => t.id}>
+      {(t) => (
+        <TriCheckbox
+          state={receives(t().accounts, props.account.id) ? "all" : "none"}
+          class={ROW}
+          locked={props.selection.locked()}
+          onToggle={(e) => {
             e.preventDefault();
             props.selection.toggleAccount(t(), props.account.id);
           }}
-        />
-      </div>
-    )}
-  </For>
-);
-
-/** Was ein Ziel bekommt, kurz; „kein Konto“ als Hinweis */
-const ReceivesText = (props: { target: Webhook }) => (
-  <Show
-    when={triState(props.target.accounts) !== "none"}
-    fallback={<Badge tone="warning">{m.target_accounts_none()}</Badge>}
-  >
-    <span>{selectionCount(props.target.accounts)}</span>
-  </Show>
-);
-
-/** Fußzeile „Ziel bekommt“ (nur am Computer) */
-export const TargetFooter = (props: { targets: Webhook[] }) => (
-  <div class="hidden gap-x-6 border-t border-border py-2 text-meta text-muted-foreground md:col-span-full md:grid md:grid-cols-subgrid">
-    <span class="sticky start-0 z-[1] bg-background ps-4">{m.target_accounts_receives()}</span>
-    <span />
-    <span />
-    <For each={props.targets} keyed={(t) => t.id}>
-      {(t) => (
-        <span class="flex justify-center">
-          <ReceivesText target={t()} />
-        </span>
+        >
+          <span class="min-w-0 flex-1 truncate">{t().name}</span>
+          <Show when={!t().enabled}>
+            <span class="text-meta text-muted-foreground">{m.target_off()}</span>
+          </Show>
+        </TriCheckbox>
       )}
     </For>
-    <span />
-  </div>
+  </SelectionDialog>
 );
 
-/** Ein Haken je Ziel mit großer Fläche zum Tippen, rechts ein kurzer Hinweis (aus, einige) */
-const MobileRow = (props: {
+/** Die Konten eines Ziels: der Haken „alle“ mit drei Zuständen und je Konto ein Haken */
+const TargetAccountsDialog = (props: {
   target: Webhook;
-  state: Tri;
-  hint: string;
-  ariaLabel?: string;
-  locked: boolean;
-  onToggle: () => void;
-}) => (
-  <TriCheckbox
-    state={props.state}
-    label={props.ariaLabel}
-    class="flex min-h-11 items-center gap-3 border-t border-border first-of-type:border-t-0"
-    disabled={props.locked}
-    onToggle={(e) => {
-      e.preventDefault();
-      props.onToggle();
-    }}
-  >
-    <span class="min-w-0 flex-1 truncate">{props.target.name}</span>
-    <span class="text-meta text-muted-foreground">{props.hint}</span>
-  </TriCheckbox>
-);
-
-/** Handy: unter einem Konto „Geht an“ mit einem Haken je Ziel */
-export const MobileTargets = (props: {
-  account: Account;
-  targets: Webhook[];
+  accounts: Account[];
   selection: TargetSelection;
+  onClose: () => void;
 }) => (
-  <div class="rounded-md bg-muted px-3 py-2 md:hidden">
-    <span class="text-meta font-medium">{m.target_accounts_goes_to()}</span>
-    <For each={props.targets} keyed={(t) => t.id}>
-      {(t) => (
-        <MobileRow
-          target={t()}
-          state={receives(t().accounts, props.account.id) ? "all" : "none"}
-          hint={t().enabled ? "" : m.target_off()}
+  <SelectionDialog
+    title={m.target_accounts_dialog_title({ target: props.target.name })}
+    hint={m.target_accounts_dialog_hint()}
+    selection={props.selection}
+    onClose={props.onClose}
+  >
+    <TriCheckbox
+      state={triState(props.target.accounts)}
+      class={ROW}
+      locked={props.selection.locked()}
+      onToggle={(e) => {
+        e.preventDefault();
+        props.selection.toggleAll(props.target);
+      }}
+    >
+      {m.target_accounts_field_all()}
+    </TriCheckbox>
+    <For each={props.accounts} keyed={(a) => a.id}>
+      {(a) => (
+        <TriCheckbox
+          state={receives(props.target.accounts, a().id) ? "all" : "none"}
+          class={`${ROW} ps-9`}
           locked={props.selection.locked()}
-          onToggle={() => props.selection.toggleAccount(t(), props.account.id)}
-        />
+          onToggle={(e) => {
+            e.preventDefault();
+            props.selection.toggleAccount(props.target, a().id);
+          }}
+        >
+          <span class="min-w-0 truncate">{a().name}</span>
+        </TriCheckbox>
       )}
     </For>
-  </div>
+  </SelectionDialog>
 );
 
-const allHint = (t: Webhook) => {
-  const state = triState(t.accounts);
-  if (state === "some") return m.target_accounts_some();
-  if (state === "none") return m.target_accounts_none();
-  return t.enabled ? "" : m.target_off();
+type Data = {
+  accounts: () => Account[];
+  targets: () => Webhook[];
+  /** Lädt neu; fertig, wenn der neue Stand da ist */
+  onSaved: () => Promise<unknown>;
 };
 
-/** Handy: einmal über der Liste „Alle Konten an dieses Ziel“ mit den drei Zuständen */
-export const MobileAllTargets = (props: { targets: Webhook[]; selection: TargetSelection }) => (
-  <div class="rounded-md bg-muted px-3 py-2 md:hidden">
-    <span class="text-meta font-medium">{m.target_accounts_mobile_all()}</span>
-    <For each={props.targets} keyed={(t) => t.id}>
-      {(t) => (
-        <MobileRow
-          target={t()}
-          state={triState(t().accounts)}
-          hint={allHint(t())}
-          ariaLabel={m.target_accounts_all_for({ target: t().name })}
-          locked={props.selection.locked()}
-          onToggle={() => props.selection.toggleAll(t())}
+/** Offen ist eine Kennung, damit der Dialog nach jedem Haken den neuen Stand zeigt */
+function createSelectionDialog(
+  data: Data,
+  entries: () => { id: string }[],
+  Content: (props: { id: string; selection: TargetSelection; onClose: () => void }) => JSX.Element,
+) {
+  const selection = createTargetSelection(data.onSaved);
+  const [openId, setOpenId] = createSignal<string | null>(null);
+  const close = () => {
+    // Was im Dialog schon zu lesen war, muss nicht noch auf die Seite; ein laufendes Speichern meldet sich dort
+    if (!selection.locked()) selection.reset();
+    setOpenId(null);
+  };
+  return {
+    open: (id: string) => {
+      selection.reset();
+      setOpenId(id);
+    },
+    /** Für die Seite: ein Fehler, den kein Dialog zeigt (schon geschlossen, oder sein Eintrag anderswo gelöscht) */
+    error: () => {
+      const error = selection.error();
+      return error !== null && entries().some((e) => e.id === openId()) ? null : error;
+    },
+    Dialogs: () => (
+      <>
+        <Show when={openId()}>
+          {(id) => <Content id={id()} selection={selection} onClose={close} />}
+        </Show>
+        <selection.Confirm />
+      </>
+    ),
+  };
+}
+
+/** Die Ziele eines Kontos zum Öffnen */
+export const createAccountTargets = (data: Data) =>
+  createSelectionDialog(data, data.accounts, (props) => (
+    <Show when={data.accounts().find((a) => a.id === props.id)}>
+      {(account) => (
+        <AccountTargetsDialog
+          account={account()}
+          targets={data.targets()}
+          selection={props.selection}
+          onClose={props.onClose}
         />
       )}
-    </For>
-  </div>
-);
+    </Show>
+  ));
 
-export const SelectionError = (props: { selection: TargetSelection }) => (
-  <ErrorMessage text={props.selection.error()} />
-);
+/** Die Konten eines Ziels zum Öffnen */
+export const createTargetAccounts = (data: Data) =>
+  createSelectionDialog(data, data.targets, (props) => (
+    <Show when={data.targets().find((t) => t.id === props.id)}>
+      {(target) => (
+        <TargetAccountsDialog
+          target={target()}
+          accounts={data.accounts()}
+          selection={props.selection}
+          onClose={props.onClose}
+        />
+      )}
+    </Show>
+  ));

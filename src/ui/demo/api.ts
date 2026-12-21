@@ -3,9 +3,10 @@
  * der Server aus einem Zustand im Speicher. Abrufe, Anmeldung und Zustellung laufen nur zum Schein, mit kurzen
  * Pausen; GitHub fragt beim ersten Abruf einen Code ab, damit man den Dialog sieht. Neuladen setzt alles zurück.
  */
-import type { Account, Delivery, Run } from "../api.ts";
+import type { Account, Run } from "../api.ts";
 import { credentialFields, credentialSourceRoutes, secretNamesOf } from "./credentials.ts";
 import { type DemoState, daysAgo, initialState, recipes, targetTemplates } from "./data.ts";
+import { delivery, deliveryList } from "./deliveries.ts";
 import { releaseAccount } from "./held-invoices.ts";
 import { samplePdf } from "./pdf.ts";
 import { type Body, DemoError, type Route } from "./route.ts";
@@ -50,17 +51,6 @@ const invoice = (i: DemoState["invoices"][number]) => ({
       lastError,
     })),
 });
-
-function delivery(d: DemoState["deliveries"][number]): Delivery {
-  const i = state.invoices.find((x) => x.id === d.invoiceId);
-  return {
-    ...d,
-    recipeId: i?.recipeId ?? "",
-    externalInvoiceId: i?.invoiceId ?? "",
-    date: i?.date ?? "",
-    accountName: state.accounts.find((a) => a.id === i?.accountId)?.name ?? null,
-  };
-}
 
 const webhook = (w: DemoTarget) => {
   const counts: Record<string, number> = {};
@@ -275,7 +265,7 @@ const routes: Route[] = [
   ],
   ["GET", /^\/webhooks\/([^/]+)\/send-existing$/, (m) => countExisting(m[1] ?? "")],
   ["POST", /^\/webhooks\/([^/]+)\/send-existing$/, (m) => sendExisting(m[1] ?? "")],
-  ["GET", /^\/deliveries/, () => ({ data: [...state.deliveries].reverse().map(delivery) })],
+  ["GET", /^\/deliveries(?:\?status=(\w+))?/, (m) => ({ data: deliveryList(state, m[1]) })],
   ["POST", /^\/deliveries\/([^/]+)\/retry$/, (m) => retry(m[1] ?? "")],
   ...settingsRoutes,
   ...credentialSourceRoutes,
@@ -362,7 +352,7 @@ function retry(id: string) {
   const d = state.deliveries.find((x) => x.id === id);
   if (!d) throw new DemoError("Zustellung nicht gefunden");
   deliver(d);
-  return delivery(d);
+  return delivery(state, d);
 }
 
 /** Antwort auf einen Aufruf von /api/v1…, wie vom Server; ein Fehler mit der Meldung, die der Server gäbe */

@@ -1,6 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createUniqueId, Show } from "solid-js";
+import { X } from "lucide";
+import { createEffect, createUniqueId, onCleanup, Show } from "solid-js";
+import { Button } from "./button.tsx";
 import { cn } from "./cn.ts";
+import { Icon } from "./icon.tsx";
 
 export type DialogProps = {
   open: boolean;
@@ -11,6 +14,34 @@ export type DialogProps = {
   children: JSX.Element;
   /** Buttons at the foot, the main action last */
   actions?: JSX.Element;
+  /** Name of a close button at the top. It takes the first focus: from inside a PDF, Esc would not reach the dialog */
+  closeLabel?: string;
+};
+
+/**
+ * What had the focus when a dialog opened. Between the removal of a dialog and the next task, <body>
+ * stands for it: a dialog opened in its place (a form chosen from a list) takes over its opener.
+ */
+const openers = new WeakMap<Element, Element>();
+
+const rememberOpener = (dialog: Element) => {
+  const active = document.activeElement ?? document.body;
+  openers.set(dialog, active === document.body ? (openers.get(active) ?? active) : active);
+};
+
+/**
+ * Focus back to where the dialog was opened from. The browser does that on close(), but not when the
+ * dialog is simply removed ("Cancel" takes it out of the page).
+ */
+const restoreFocusAfterRemoval = (dialog: Element) => {
+  const opener = openers.get(dialog);
+  if (!opener) return;
+  openers.set(document.body, opener);
+  setTimeout(() => {
+    openers.delete(document.body);
+    if (document.activeElement === document.body && opener.isConnected)
+      (opener as HTMLElement).focus();
+  });
 };
 
 /**
@@ -26,10 +57,16 @@ export const Dialog = (props: DialogProps) => {
     () => props.open,
     (open) => {
       if (!element) return;
-      if (open && !element.open) element.showModal();
+      if (open && !element.open) {
+        rememberOpener(element);
+        element.showModal();
+      }
       if (!open && element.open) element.close();
     },
   );
+  onCleanup(() => {
+    if (element) restoreFocusAfterRemoval(element);
+  });
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the click is on the backdrop; Esc, its keyboard twin, is the browser's own
     <dialog
@@ -53,9 +90,25 @@ export const Dialog = (props: DialogProps) => {
       )}
     >
       <div class="flex flex-col gap-4 p-5">
-        <h2 id={id} class="font-semibold text-title">
-          {props.title}
-        </h2>
+        <div class="flex items-start justify-between gap-4">
+          <h2 id={id} class="min-w-0 break-words font-semibold text-title">
+            {props.title}
+          </h2>
+          <Show when={props.closeLabel}>
+            {(label) => (
+              <Button
+                size="sm"
+                variant="icon"
+                class="-my-1.5 shrink-0"
+                aria-label={label()}
+                title={label()}
+                onClick={() => element?.close()}
+              >
+                <Icon icon={X} />
+              </Button>
+            )}
+          </Show>
+        </div>
         <div>{props.children}</div>
         <Show when={props.actions}>
           <div class="flex flex-wrap justify-end gap-2">{props.actions}</div>

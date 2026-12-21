@@ -1,23 +1,17 @@
 /**
- * Die Kontenliste: je Konto eine Zeile mit Name, Anmeldung, letztem Abruf und Aktionen; gibt es Ziele, dahinter je
- * Ziel eine Spalte mit Haken (AccountTargets.tsx). Am Handy stapeln sich die Zeilen.
+ * Die Kontenliste: je Konto eine Zeile mit Name, Anmeldung, Zielen, letztem Abruf und Aktionen. Ist die Liste schmal
+ * (Handy, Tablet), stapeln sich die Angaben; seitlich scrollen muss man nie.
  */
-import type { JSX } from "@solidjs/web";
 import { History, KeyRound, LogIn, Pencil, RefreshCw } from "lucide";
 import { type Accessor, For, Show } from "solid-js";
 import type { Account, Recipe, Webhook } from "../api.ts";
 import { formatDateTime } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Icon } from "../components/icon.tsx";
+import { Menu, MenuItem } from "../components/menu.tsx";
 import { m } from "../paraglide/messages.js";
+import { receives } from "../target-selection.ts";
 import { LoginState, RunSummary } from "./AccountDialogs.tsx";
-import {
-  MobileTargets,
-  TargetCells,
-  TargetFooter,
-  TargetHeads,
-  type TargetSelection,
-} from "./AccountTargets.tsx";
 import { HeldInvoices } from "./HeldInvoices.tsx";
 import { Panel, RunBadge } from "./Shared.tsx";
 /** Läuft für das Konto gerade etwas, das ein zweites Abrufen stören würde? */
@@ -53,132 +47,175 @@ const STEP_TEXT: Record<Step, () => string> = {
 const STEP_ICON = { code: KeyRound, login: LogIn, retry: RefreshCw, fetch: RefreshCw };
 
 /**
- * Fokusrahmen der Zeile (nach einer Antwort auf die Frage, #84), am sichtbaren Ausschnitt gezeichnet: Die Hülle liegt
- * über der ganzen Zeile samt Frage, darin steht der Rahmen sticky am linken Rand der Liste und ist höchstens so breit
- * wie ihr sichtbarer Teil (die Liste ist Container, 100cqw). So bleibt er beim seitlichen Scrollen auf allen vier
- * Seiten geschlossen, über der stehenden Spalte und unabhängig von Innenabständen. Die Hülle füllt den Kasten der
- * Zeile samt ihrer Trennlinie unten: divide-y an der Liste gibt jeder Zeile außer der letzten eine 1-px-Linie
- * (border-bottom), die außerhalb des Innenkastens liegt.
+ * Fokusrahmen der Zeile (nach einer Antwort auf die Frage, #84), als eigenes Element über der ganzen Zeile samt Frage
+ * und Trennlinie: divide-y gibt jeder Zeile außer der letzten eine 1-px-Linie (border-bottom), die außerhalb des
+ * Innenkastens liegt.
  */
 const FocusRing = () => (
   <span
+    data-focus-ring
     aria-hidden="true"
-    class="pointer-events-none absolute inset-0 z-[2] hidden group-focus-visible:block [li:not(:last-child)>&]:-bottom-px"
-  >
-    <span
-      data-focus-ring
-      class="sticky start-0 block h-full w-[min(100%,100cqw)] border-2 border-foreground"
-    />
-  </span>
+    class="pointer-events-none absolute inset-0 hidden border-2 border-foreground group-focus-visible:block [li:not(:last-child)>&]:-bottom-px"
+  />
 );
 
-const AccountRow = (props: {
-  account: Accessor<Account>;
-  recipe: Recipe | undefined;
-  locked: boolean;
+type RowActions = {
   onStep: (s: Step) => void;
-  onLogin: () => void;
   onShowLog: () => void;
   onEdit: () => void;
-  onRelease: (send: boolean) => void;
-  /** Haken je Ziel: Zellen am Computer, „Geht an“ am Handy */
-  targets?: JSX.Element;
-  mobileTargets?: JSX.Element;
-}) => {
+};
+
+/** Der nächste Schritt als Knopf mit Wort, alles Seltene dahinter im Menü */
+const AccountActions = (
+  props: { account: Account; browser: boolean; locked: boolean } & RowActions,
+) => {
+  const step = () => nextStep(props.account, props.browser);
+  return (
+    <div class="flex items-center gap-1 @md:col-start-2 @md:row-span-4 @md:row-start-1 @4xl:col-auto @4xl:row-auto @4xl:justify-end">
+      <Button
+        size="sm"
+        variant={step() === "fetch" ? "outline" : "attention"}
+        class="min-w-36"
+        aria-label={m.step_for({ step: STEP_TEXT[step()](), name: props.account.name })}
+        locked={props.locked || (step() !== "code" && isBusy(props.account))}
+        onClick={() => props.onStep(step())}
+      >
+        <Icon
+          icon={STEP_ICON[step()]}
+          class={props.account.lastRun?.status === "running" ? "animate-spin" : undefined}
+        />
+        {STEP_TEXT[step()]()}
+      </Button>
+      <Menu label={m.more_for({ name: props.account.name })}>
+        <Show when={props.browser && step() !== "login"}>
+          <MenuItem
+            icon={LogIn}
+            label={m.sign_in_again_for({ name: props.account.name })}
+            disabled={props.locked || isBusy(props.account)}
+            onSelect={() => props.onStep("login")}
+          >
+            {m.sign_in_again()}
+          </MenuItem>
+        </Show>
+        <MenuItem
+          icon={History}
+          label={m.log_for({ name: props.account.name })}
+          onSelect={props.onShowLog}
+        >
+          {m.log()}
+        </MenuItem>
+        <MenuItem
+          icon={Pencil}
+          label={m.edit_for({ name: props.account.name })}
+          onSelect={props.onEdit}
+        >
+          {m.edit()}
+        </MenuItem>
+      </Menu>
+    </div>
+  );
+};
+
+/** „Geht an“: die Ziele des Kontos als Knopf, der ihre Auswahl öffnet; kein Ziel fällt auf */
+const GoesTo = (props: { account: Account; targets: Webhook[]; onEdit: () => void }) => {
+  const names = () =>
+    props.targets
+      .filter((t) => receives(t.accounts, props.account.id))
+      .map((t) => (t.enabled ? t.name : `${t.name} (${m.target_off()})`))
+      .join(", ");
+  return (
+    <div class="min-w-0 @md:col-start-1 @4xl:col-auto">
+      <button
+        type="button"
+        class="max-w-full text-start max-md:-my-2.5 max-md:min-h-11"
+        aria-label={m.goes_to_change({
+          targets: names() || m.goes_to_none(),
+          account: props.account.name,
+        })}
+        title={m.target_accounts_change()}
+        onClick={props.onEdit}
+      >
+        <span class="text-muted-foreground @4xl:hidden">{m.target_accounts_goes_to()}: </span>
+        <span
+          class={[
+            "break-words underline decoration-control-border decoration-dotted underline-offset-4 hover:decoration-solid",
+            { "text-warning": names() === "" },
+          ]}
+        >
+          {names() || m.goes_to_none()}
+        </span>
+      </button>
+    </div>
+  );
+};
+
+const LastRun = (props: { account: Account }) => (
+  <div class="flex min-w-0 flex-col gap-0.5 @md:col-start-1 @4xl:col-auto">
+    <span class="sr-only">{m.column_last_fetch()}:</span>
+    <Show
+      when={props.account.lastRun}
+      fallback={<span class="text-muted-foreground">{m.never_fetched()}</span>}
+    >
+      {(run) => (
+        <>
+          <span class="flex flex-wrap items-center gap-x-2">
+            <RunBadge status={run().status} />
+            <span class="text-meta text-muted-foreground tabular-nums">
+              {formatDateTime(run().startedAt)}
+            </span>
+          </span>
+          <span class="break-words">
+            <RunSummary run={run()} />
+          </span>
+        </>
+      )}
+    </Show>
+  </div>
+);
+
+const AccountRow = (
+  props: {
+    account: Accessor<Account>;
+    recipe: Recipe | undefined;
+    targets: Webhook[];
+    locked: boolean;
+    onEditTargets: () => void;
+    onRelease: (send: boolean) => void;
+  } & RowActions,
+) => {
   const a = () => props.account();
   const browser = () => props.recipe?.kind === "browser";
-  const step = () => nextStep(a(), browser());
   return (
     <li
       id={accountRowId(a().id)}
       tabindex={-1}
-      class="group relative grid gap-x-6 gap-y-2 px-4 py-3 outline-none md:col-span-full md:grid-cols-subgrid md:items-center"
+      class="group relative grid gap-x-4 gap-y-1.5 px-4 py-3 outline-none @md:grid-cols-[minmax(0,1fr)_auto] @4xl:col-span-full @4xl:grid-cols-subgrid @4xl:items-center"
     >
-      <div class="flex min-w-0 flex-col md:sticky md:start-0 md:z-[1] md:-ms-4 md:self-stretch md:justify-center md:bg-background md:ps-4">
-        <span class="truncate font-medium">{a().name}</span>
+      <div class="flex min-w-0 flex-col @md:col-start-1 @4xl:col-auto">
+        <span class="truncate font-medium" title={a().name}>
+          {a().name}
+        </span>
         <span class="truncate text-meta text-muted-foreground">
           {props.recipe?.name ?? a().recipeId} ·{" "}
           {props.recipe?.kind === "api" ? m.kind_api() : m.kind_browser()}
         </span>
       </div>
-      <div class="min-w-0">
+      <div class="min-w-0 @md:col-start-1 @4xl:col-auto">
+        <span class="sr-only">{m.column_sign_in()}: </span>
         <LoginState account={a()} browser={browser()} />
       </div>
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <Show
-          when={a().lastRun}
-          fallback={<span class="text-muted-foreground">{m.never_fetched()}</span>}
-        >
-          {(run) => (
-            <>
-              <span class="flex flex-wrap items-center gap-2">
-                <RunBadge status={run().status} />
-                <span class="text-meta text-muted-foreground tabular-nums">
-                  {formatDateTime(run().startedAt)}
-                </span>
-              </span>
-              <span class="line-clamp-2 break-words">
-                <RunSummary run={run()} />
-              </span>
-            </>
-          )}
-        </Show>
-      </div>
-      {props.targets}
-      {/* Vier feste Plätze für Symbole: in jeder Zeile stehen die Knöpfe genau untereinander */}
-      <div class="grid grid-cols-[repeat(4,auto)] justify-start gap-1 md:justify-end">
-        <Button
-          size="sm"
-          variant="icon"
-          aria-label={m.step_for({ step: STEP_TEXT[step()](), name: a().name })}
-          title={STEP_TEXT[step()]()}
-          class={
-            step() === "fetch"
-              ? undefined
-              : "bg-warning-surface text-warning hover:bg-warning-surface hover:opacity-80"
-          }
-          disabled={props.locked || (step() !== "code" && isBusy(a()))}
-          onClick={() => props.onStep(step())}
-        >
-          <Icon
-            icon={STEP_ICON[step()]}
-            class={a().lastRun?.status === "running" ? "animate-spin" : undefined}
-          />
-        </Button>
-        <Show
-          when={browser() && step() !== "login"}
-          fallback={<span aria-hidden="true" class="size-8 max-md:size-11" />}
-        >
-          <Button
-            size="sm"
-            variant="icon"
-            aria-label={m.sign_in_again_for({ name: a().name })}
-            title={m.sign_in_again()}
-            disabled={props.locked || isBusy(a())}
-            onClick={props.onLogin}
-          >
-            <Icon icon={LogIn} />
-          </Button>
-        </Show>
-        <Button
-          size="sm"
-          variant="icon"
-          aria-label={m.log_for({ name: a().name })}
-          title={m.log()}
-          onClick={props.onShowLog}
-        >
-          <Icon icon={History} />
-        </Button>
-        <Button
-          size="sm"
-          variant="icon"
-          aria-label={m.edit_for({ name: a().name })}
-          title={m.edit()}
-          onClick={props.onEdit}
-        >
-          <Icon icon={Pencil} />
-        </Button>
-      </div>
+      <Show when={props.targets.length > 0}>
+        <GoesTo account={a()} targets={props.targets} onEdit={props.onEditTargets} />
+      </Show>
+      <LastRun account={a()} />
+      <AccountActions
+        account={a()}
+        browser={browser()}
+        locked={props.locked}
+        onStep={props.onStep}
+        onShowLog={props.onShowLog}
+        onEdit={props.onEdit}
+      />
       <Show when={a().heldInvoices}>
         {(question) => (
           <HeldInvoices
@@ -189,88 +226,68 @@ const AccountRow = (props: {
           />
         )}
       </Show>
-      {props.mobileTargets}
       <FocusRing />
     </li>
   );
 };
 
-/** Spalten am Computer; mit Zielen feste Mindestbreiten, damit die Liste seitlich scrollt statt zu quetschen */
-const columns = (targets: number) =>
-  targets === 0
-    ? undefined
-    : `minmax(11rem,1.2fr) minmax(9rem,1fr) minmax(13rem,1.6fr) repeat(${targets},minmax(8rem,auto)) auto`;
+/** Spalten, sobald die Liste breit genug ist (@4xl); „Geht an“ nur, wenn es Ziele gibt */
+const COLUMNS = {
+  withTargets: "@4xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.7fr)_auto]",
+  plain: "@4xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.7fr)_auto]",
+};
 
 export const AccountList = (props: {
   accounts: Accessor<Account[]>;
   recipes: Recipe[];
   targets: Webhook[];
-  selection: TargetSelection;
   locked: boolean;
   onStep: (a: Account, s: Step) => void;
   onShowLog: (a: Account) => void;
   onEdit: (a: Account) => void;
+  onEditTargets: (a: Account) => void;
   onRelease: (a: Account, send: boolean) => void;
 }) => (
-  <Panel
-    class={
-      props.targets.length > 0
-        ? "@container md:grid md:overflow-x-auto"
-        : "@container md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]"
-    }
-    style={{ "grid-template-columns": columns(props.targets.length) }}
-  >
-    <div class="hidden items-end gap-x-6 border-b border-border px-4 py-2 text-meta text-muted-foreground md:col-span-full md:grid md:grid-cols-subgrid">
-      <span
-        aria-hidden="true"
-        class="sticky start-0 z-[1] -ms-4 flex items-end self-stretch bg-background ps-4"
-      >
-        {m.column_name()}
-      </span>
-      <span aria-hidden="true">{m.column_sign_in()}</span>
-      <span aria-hidden="true">{m.column_last_fetch()}</span>
-      <TargetHeads targets={props.targets} selection={props.selection} />
-      <span aria-hidden="true" class="text-end">
-        {m.column_actions()}
-      </span>
-    </div>
-    <ul
-      class="divide-y divide-border md:col-span-full md:grid md:grid-cols-subgrid"
-      aria-label={m.accounts_title()}
+  <Panel class="@container">
+    <div
+      class={[
+        "@4xl:grid @4xl:gap-x-4",
+        props.targets.length > 0 ? COLUMNS.withTargets : COLUMNS.plain,
+      ]}
     >
-      <For each={props.accounts()} keyed={(a) => a.id}>
-        {(account) => (
-          <AccountRow
-            account={account}
-            recipe={props.recipes.find((r) => r.id === account().recipeId)}
-            locked={props.locked}
-            onStep={(s) => props.onStep(account(), s)}
-            onLogin={() => props.onStep(account(), "login")}
-            onShowLog={() => props.onShowLog(account())}
-            onEdit={() => props.onEdit(account())}
-            onRelease={(send) => props.onRelease(account(), send)}
-            targets={
-              <TargetCells
-                account={account()}
-                targets={props.targets}
-                selection={props.selection}
-              />
-            }
-            mobileTargets={
-              <Show when={props.targets.length > 0}>
-                <MobileTargets
-                  account={account()}
-                  targets={props.targets}
-                  selection={props.selection}
-                />
-              </Show>
-            }
-          />
-        )}
-      </For>
-    </ul>
-    <Show when={props.targets.length > 0}>
-      <TargetFooter targets={props.targets} />
-    </Show>
+      {/* Für Screenreader steht die Bezeichnung in jeder Zeile am Wert */}
+      <div
+        aria-hidden="true"
+        class="hidden border-b border-border px-4 py-2 text-meta text-muted-foreground @4xl:col-span-full @4xl:grid @4xl:grid-cols-subgrid"
+      >
+        <span>{m.column_name()}</span>
+        <span>{m.column_sign_in()}</span>
+        <Show when={props.targets.length > 0}>
+          <span>{m.target_accounts_goes_to()}</span>
+        </Show>
+        <span>{m.column_last_fetch()}</span>
+        <span class="text-end">{m.column_actions()}</span>
+      </div>
+      <ul
+        class="divide-y divide-border @4xl:col-span-full @4xl:grid @4xl:grid-cols-subgrid"
+        aria-label={m.accounts_title()}
+      >
+        <For each={props.accounts()} keyed={(a) => a.id}>
+          {(account) => (
+            <AccountRow
+              account={account}
+              recipe={props.recipes.find((r) => r.id === account().recipeId)}
+              targets={props.targets}
+              locked={props.locked}
+              onStep={(s) => props.onStep(account(), s)}
+              onShowLog={() => props.onShowLog(account())}
+              onEdit={() => props.onEdit(account())}
+              onEditTargets={() => props.onEditTargets(account())}
+              onRelease={(send) => props.onRelease(account(), send)}
+            />
+          )}
+        </For>
+      </ul>
+    </div>
   </Panel>
 );

@@ -98,7 +98,8 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
       accounts: [],
     });
     const page = await openFrozen();
-    const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
+    await page.getByRole("button", { name: /Ziele von Telekom ändern/ }).click();
+    const tick = page.getByRole("checkbox", { name: "Steuerberatung" });
     await uiPoll(() => tick.count()).toBe(1);
     expect(await navAccounts(page).textContent()).not.toContain("(braucht dich)");
 
@@ -117,7 +118,8 @@ describe("Nachprüfung 4 #84 (TDD): Punkt in der Navigation nach einem Haken", (
     });
     const page = await openFrozen();
     await uiPoll(() => navAccounts(page).textContent()).toContain("(braucht dich)");
-    const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
+    await page.getByRole("button", { name: /Ziele von Telekom ändern/ }).click();
+    const tick = page.getByRole("checkbox", { name: "Steuerberatung" });
 
     await tick.click();
     await uiPoll(() => page.getByRole("button", { name: "Senden", exact: true }).count()).toBe(0);

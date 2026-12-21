@@ -9,9 +9,9 @@ Datei. Eine neue Regel kommt im selben Pull Request hierher wie die Änderung, d
 
 - **Stand auf einen Blick**: Je Konto steht in einer Zeile, ob es angemeldet ist, wann zuletzt abgerufen wurde und
   mit welchem Ergebnis. Was Handeln braucht („Anmeldung nötig“, „wartet auf dich“, gescheiterte Zustellung), fällt
-  auf; alles andere ist ruhig.
+  auf und steht zuerst; alles andere ist ruhig.
 - **Fehler mit Ort**: Ein Fehler nennt den Schritt des Rezepts und die Meldung des Portals („Schritt ‚Bestellungen
-  lesen‘: …“), nie nur „fehlgeschlagen“. Der nächste Schritt (Anmelden, Erneut senden) steht daneben.
+  lesen‘: …“), nie nur „fehlgeschlagen“. Der nächste Schritt (Anmelden, Jetzt senden) steht daneben.
 - **Vertrauen bei Zugängen**: Gespeicherte Geheimnisse erscheinen nie, nur „Gespeichert“; was Abgeholt mit
   Passwort, Postfach und Sitzung tut, steht in einem Satz am Feld.
 - **Ruhig und dicht**: viel Information auf wenig Platz; keine Verläufe, keine Schatten außer bei schwebenden
@@ -70,14 +70,17 @@ Kein Rot/Grün als einziges Merkmal: dazu immer Text. Text auf `--warning-surfac
 - **Inhalt** höchstens 72 rem breit, mittig; Listen in einer umrandeten Fläche, Abschnitte mit Titel links und
   Aktion rechts. Ein Link „Zum Inhalt springen“ steht als erstes im Tab-Ablauf.
 - **Leer**: gestrichelter Kasten mit einem Satz, was hier erscheint und wie es dahin kommt.
-- **Handy (unter `md`)**: Zeilen der Kontenliste stapeln sich, Aktionen brechen um; Tabellen scrollen waagerecht in
-  ihrem Rahmen, die Seite nie. Berührungsziele mindestens 44 px.
+- **Wenig Platz (Handy, Tablet)**: Auf Konten, Rechnungen und Weitergabe scrollt nichts seitlich; Listen stapeln
+  ihre Zeilen, sobald die Liste selbst zu schmal ist (Container-Abfrage, nicht `md`: am Tablet nimmt die Seitenleiste Platz),
+  und Rechnungen werden unter 1100 px zur Liste. Eine Tabelle, die
+  trotzdem zu breit ist, scrollt in ihrem Rahmen, die Seite nie.
+  Berührungsziele am Handy mindestens 44 px.
 
 | Bereich | Inhalt |
 | --- | --- |
-| Konten | Liste: Name mit Rezept, Anmeldung, letzter Abruf mit Ergebnis; je Zeile der nächste Schritt als Knopf (Abrufen, Erneut abrufen, Anmelden, Code eingeben), dazu Icons für Neu anmelden, Protokoll, Bearbeiten; „Alle abrufen“ und Hauptaktion „Konto anlegen“. Gibt es Ziele, je Ziel eine Spalte hinter „Letzter Abruf“: Kopf mit Name, Art und Haken „alle“ (drei Zustände), je Konto ein Haken, Klick speichert sofort, Fußzeile „Ziel bekommt“, Legende über der Liste; die Spalte Name bleibt beim seitlichen Scrollen stehen (feste Mindestbreiten, die Aktionen können bei vielen Zielen hinter dem Scrollen liegen). Am Handy unter jedem Konto „Geht an“ mit einem Haken je Ziel und einmal oben „Alle Konten an dieses Ziel“. Nach dem ersten Abruf eines neuen Kontos unter seiner Zeile die Frage „N Rechnungen von <Konto> abgeholt. An <Ziele> senden?“ als Fläche in `--warning-surface` über die volle Breite, mit „Senden“ und „Nicht senden, nur künftige“ (beide `outline`, keine Antwort ist voreingestellt); danach Fokus auf die Zeile und eine Rückmeldung in der Live-Region |
-| Rechnungen | Suche, Filter nach Konto und Monat, Anzahl und Summe je Währung; Tabelle neueste zuerst: Datum, Konto, Nummer, Titel, Betrag, Weitergabe, Herunterladen; Klick öffnet die Vorschau im breiten Dialog; 100 Zeilen, dann „weitere anzeigen“ |
-| Weitergabe | Eine Hauptaktion „Ziel hinzufügen“: Dialog mit einer Liste aller Wege, je Symbol, Name und Satz, zuerst die Ziel-Vorlagen aus `targets/`, dann „Anderes Ziel (Webhook)“ und „E-Mail“; der Dialog einer Vorlage fragt deren Felder ab und zeigt vor dem Speichern die fertige Adresse; jeder Dialog zum Anlegen fragt die Konten (Haken „alle“, Vorgabe voll, ohne Haken kein Speichern), „Ziel bearbeiten“ zeigt sie nur mit Verweis „in Konten ändern“; Ziele als Liste mit URL oder Adresse und „Konten: …“ (oder „Kein Konto ausgewählt“ in Warnfarbe), E-Mail-Ziele mit Badge, darunter die Zustellungen, Gescheiterte und Wartende zuerst; „Vorhandene senden“ an ein E-Mail-Ziel fragt vorher mit der Anzahl nach |
+| Konten | Liste: Name mit Rezept, Anmeldung, „Geht an“ (nur wenn es Ziele gibt), letzter Abruf mit Ergebnis; je Zeile der nächste Schritt als Knopf mit Wort (Abrufen; in Warnfarbe Erneut abrufen, Anmelden, Code eingeben), dahinter das Menü „Mehr“ mit Neu anmelden, Protokoll, Bearbeiten; „Alle abrufen“ und Hauptaktion „Konto anlegen“. Beim Öffnen stehen Konten mit Fehler, nötiger Anmeldung, Code oder offener Frage oben (dieselben wie beim Punkt in der Navigation); danach behält jede Zeile ihren Platz. „Geht an“ nennt die Ziele des Kontos (oder „kein Ziel“ in Warnfarbe), Klick öffnet einen Dialog mit einem Haken je Ziel, der sofort speichert. Nach dem ersten Abruf eines neuen Kontos unter seiner Zeile die Frage „N Rechnungen von <Konto> abgeholt. An <Ziele> senden?“ als Fläche in `--warning-surface` über die volle Breite, mit „Senden“ und „Nicht senden, nur künftige“ (beide `outline`, keine Antwort ist voreingestellt); danach Fokus auf die Zeile und eine Rückmeldung in der Live-Region |
+| Rechnungen | Suche, Filter nach Konto und Monat, Anzahl und Summe je Währung; Tabelle neueste zuerst, je Monat eine Zwischenzeile mit Summe: Datum, Konto, Titel, Nummer, Betrag, Weitergabe, Herunterladen; Konto und Betrag sind betont, der Rest ist Nebentext. Ohne Platz für die Tabelle je Rechnung Konto und Betrag, darunter Titel, Datum, Nummer und Weitergabe. Klick öffnet die Vorschau im breiten Dialog; 100 Zeilen, dann „weitere anzeigen“ |
+| Weitergabe | Eine Hauptaktion „Ziel hinzufügen“: Dialog mit einer Liste aller Wege, je Symbol, Name und Satz, zuerst die Ziel-Vorlagen aus `targets/`, dann „Anderes Ziel (Webhook)“ und „E-Mail“; der Dialog einer Vorlage fragt deren Felder ab und zeigt vor dem Speichern die fertige Adresse; jeder Dialog zum Anlegen fragt die Konten (Haken „alle“, Vorgabe voll, ohne Haken kein Speichern). Ziele als Liste: Name, wenn es zutrifft mit Badge „E-Mail“ oder „aus“, und Stand der Zustellungen (nur was nicht null ist), „Konten: …“ (oder „Kein Konto ausgewählt“ in Warnfarbe) mit „ändern“, zuletzt URL oder Adresse; „ändern“ öffnet die Haken des Ziels (alle, je Konto), die sofort speichern. Darunter die Zustellungen: Gescheiterte und Wartende offen mit ganzer Meldung und „Jetzt senden“, Zugestellte eingeklappt als „Verlauf“; „Vorhandene senden“ an ein E-Mail-Ziel fragt vorher mit der Anzahl nach |
 | Rezepte | Suche, Auswahl „Land“ (nur Länder mit Rezepten, „Global“ zuletzt) und Filter als Knopfleiste; Karten je Rezept mit Art (API, Browser), Land (Name in der Sprache der Oberfläche), Version und README als Text mit Listen und Links (eigene kleine Darstellung, kein HTML); Ladefehler oben |
 | Einstellungen | Tabs Abrufen, Weitergabe, KI und API, Über; je Bereich Erklärung links, Formular rechts: Postfach für Einmalcodes mit Anbieter-Vorlagen und „Verbindung testen“, Versand per E-Mail (Zugang des Postfachs oder eigener, SMTP-Server aus der Vorlage, „Testmail senden“), Sprache |
 
@@ -87,20 +90,22 @@ Eigene Komponenten in `src/ui/components/`, ohne Bibliothek, auf nativen Element
 
 | Komponente | Grundlage | Hinweise |
 | --- | --- | --- |
-| Button | `<button>` | Varianten `primary`, `outline`, `ghost`, `icon`; Größen `sm`, `md`, `lg` |
-| Badge | `<span>` | Ton `neutral`, `success`, `warning`, `danger`, immer mit Wort |
+| Button | `<button>` | Varianten `primary`, `outline`, `ghost`, `icon`, `danger` und `attention` (der Schritt, auf den eine Zeile wartet); Größen `sm`, `md`, `lg`; `locked` für Knöpfe in Listen und „Alle abrufen“, solange eine Aktion läuft: anders als bei `disabled` (Formulare, Rückfragen) bleibt der Tastaturfokus |
+| Menü „Mehr“ | Popover-API (`components/menu.tsx`) | seltene Aktionen einer Zeile, je Icon und Wort; der wichtigste Schritt steht nie nur im Menü |
+| Badge | `<span>` | Ton `neutral`, `success`, `warning`, `danger`, immer mit Wort; `success` ohne Fläche, mit Häkchen |
 | Eingabe, Auswahl | `<input>`, `<select>` mit `<label>` | Hinweis und Fehler darunter, per `aria-describedby` verbunden |
-| Dialog | `<dialog>` mit `showModal()` | Fokusfalle und Esc vom Browser; Hauptaktion rechts unten, Löschen links; `width="wide"` für Vorschau und Protokoll |
+| Dialog | `<dialog>` mit `showModal()` | Fokusfalle und Esc vom Browser; Hauptaktion rechts unten, Löschen links; `width="wide"` für Vorschau und Protokoll; `closeLabel` für die Vorschau: „Schließen“ oben mit dem ersten Fokus, weil Esc aus einem PDF den Dialog nicht erreicht; der Fokus geht danach dorthin zurück, wo der Dialog geöffnet wurde |
 | Rückfrage | Dialog `ConfirmDialog` | vor Löschen und Entfernen (Knopf `danger`), vor dem Verwerfen offener Zustellungen beim Abwählen eines Kontos (Knopf `danger`, mit Anzahl) und vor vielen Mails auf einmal (`primary`), nie `confirm()` |
-| Haken mit drei Zuständen | `<input type="checkbox">` mit `indeterminate` (`TriCheckbox` in `pages/TargetAccounts.tsx`) | voll = alle, Strich = einige, leer = keins; in der Legende `inert` statt `disabled`, damit es aussieht wie der echte Haken |
+| Haken mit drei Zuständen | `<input type="checkbox">` mit `indeterminate` (`TriCheckbox` in `pages/TargetAccounts.tsx`) | voll = alle, Strich = einige, leer = keins |
 | Mehrzeiliges Feld | `<textarea>` mit `<label>` | Mono, ohne Rechtschreibprüfung; für Header und Parameter |
 | Tabelle | `<table>` mit `<caption>` (unsichtbar) | dicht, Zeilen mit Linie, waagerecht scrollbar |
 
 Aktionen sperren sich, solange sie laufen (kein doppelter Klick), und melden Erfolg in einer bleibenden
-Live-Region (`role="status"`), Fehler mit `role="alert"`. In den Formularen der
+Live-Region (`role="status"`), Fehler mit `role="alert"`; über einer Liste ist die Zeile für die
+Erfolgsmeldung freigehalten (`reserve`), damit nichts springt; ein Fehler schiebt die Liste nach unten. In den Formularen der
 Einstellungen (Postfach, Versand, Zeitplan) steht die Rückmeldung nach Speichern oder Testen bei den Knöpfen.
 
-Zustände eines Abrufs und einer Zustellung als Badge, jeder Ton mit Fläche: läuft (`warning`), wartet auf dich (`warning`), erfolgreich
+Zustände eines Abrufs und einer Zustellung als Badge; eine Fläche haben nur Warnung und Fehler, damit sie auffallen: läuft (`warning`), wartet auf dich (`warning`), erfolgreich
 (`success`), Anmeldung nötig (`warning`), fehlgeschlagen (`danger`); wartet, zugestellt, gescheitert.
 
 ## Texte

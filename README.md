@@ -6,7 +6,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/rechnungen-dunkel.png">
-  <img src="docs/assets/screenshots/rechnungen-hell.png" alt="Abgeholt: invoices from Amazon, Cloudflare, GitHub, eBay and smartmobil with search, filters, amount and status of forwarding to Haben" width="900">
+  <img src="docs/assets/screenshots/rechnungen-hell.png" alt="Abgeholt: invoices from Amazon, Cloudflare, GitHub, eBay and smartmobil by month, with search, filters, amount and forwarding status" width="900">
 </picture>
 
 Abgeholt fetches your invoices from online portals, from Amazon to your mobile provider, and hands them on,
@@ -83,11 +83,11 @@ Your portal is missing? Under **Recipes › Create recipe** your agent builds it
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/assets/screenshots/konten-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/konten-dunkel.png"><img src="docs/assets/screenshots/konten-hell.png" alt="Accounts in Abgeholt: Amazon, Cloudflare, GitHub, mobile contract and eBay with sign-in, last fetch and result, icons for the next step on each row and a tick per destination for which accounts it gets"></picture></a><br><sub><b>Accounts</b>: sign-in, last fetch, the next step per portal and which destination gets which account</sub></td>
+    <td width="50%"><a href="docs/assets/screenshots/konten-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/konten-dunkel.png"><img src="docs/assets/screenshots/konten-hell.png" alt="Accounts in Abgeholt: Amazon, Cloudflare, GitHub, mobile contract and eBay with sign-in, the destinations each one goes to, last fetch and a button for the next step"></picture></a><br><sub><b>Accounts</b>: sign-in, last fetch, the next step per portal and which destination gets which account</sub></td>
     <td width="50%"><a href="docs/assets/screenshots/rezept-erstellen-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/rezept-erstellen-dunkel.png"><img src="docs/assets/screenshots/rezept-erstellen-hell.png" alt="Create recipe in Abgeholt: enter the portal and hand the task to your own agent"></picture></a><br><sub><b>Create recipe</b>: your agent builds the recipe for a missing portal</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/assets/screenshots/weitergabe-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/weitergabe-dunkel.png"><img src="docs/assets/screenshots/weitergabe-hell.png" alt="Forwarding in Abgeholt: destinations Belegt and Haben with the accounts each one gets and the deliveries with state and last response"></picture></a><br><sub><b>Forwarding</b>: forward to Belegt, Haben or other apps, keep an eye on deliveries</sub></td>
+    <td width="50%"><a href="docs/assets/screenshots/weitergabe-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/weitergabe-dunkel.png"><img src="docs/assets/screenshots/weitergabe-hell.png" alt="Forwarding in Abgeholt: destinations Belegt and Haben with the accounts each one gets and the delivery that is still waiting"></picture></a><br><sub><b>Forwarding</b>: forward to Belegt, Haben or other apps, keep an eye on deliveries</sub></td>
     <td width="50%"><a href="docs/assets/screenshots/rezepte-hell.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/rezepte-dunkel.png"><img src="docs/assets/screenshots/rezepte-hell.png" alt="Recipes in Abgeholt as a catalog: search, filter and one card per portal"></picture></a><br><sub><b>Recipes</b>: catalog with search and filter</sub></td>
   </tr>
 </table>

@@ -102,6 +102,7 @@ export const WebhookForm = (props: {
   webhook: WebhookTarget | null;
   draft: Draft;
   placeholders: Record<string, string>;
+  onChangeAccounts: () => void;
   onDone: () => void;
 }) => {
   const save = createAction();
@@ -196,7 +197,7 @@ export const WebhookForm = (props: {
         />
         <EnabledField checked={props.webhook?.enabled ?? true} />
         <Show when={props.webhook} fallback={<accounts.Field />}>
-          {(w) => <AccountsSummary selection={w().accounts} />}
+          {(w) => <AccountsSummary selection={w().accounts} onChange={props.onChangeAccounts} />}
         </Show>
         <PlaceholderList placeholders={props.placeholders} />
       </form>

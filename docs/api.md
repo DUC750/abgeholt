@@ -158,8 +158,8 @@ A list stays a list even if it names every account.
   `validation_failed` (for an unknown or duplicate ID, `messageCode` is `target_account_unknown` or
   `target_account_duplicate`, the ID in `params.id`), and nothing is saved, not even the other fields of the same
   request. An account deleted at the same moment counts as unknown.
-- `PUT /webhooks/{id}/accounts/{accountId}` with `{ "selected": true }` or `false` changes one account, as a click in
-  the account list does: unticking one from `"all"` keeps all other accounts, and ticking the last missing one turns
+- `PUT /webhooks/{id}/accounts/{accountId}` with `{ "selected": true }` or `false` changes one account, as a click on
+  its tick does: unticking one from `"all"` keeps all other accounts, and ticking the last missing one turns
   the list into `"all"`. An unknown account gives `400` as above, an unknown destination `404` (`not_found`).
 - If a new choice drops deliveries that are waiting or failed, the answer is `409` with `code` `conflict`,
   `messageCode` `target_discards_open_deliveries`, their number in `params.count` and, of these, the number of

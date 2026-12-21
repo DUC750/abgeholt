@@ -5,25 +5,23 @@ import {
   api,
   type Delivery,
   type EmailTarget,
-  formatDate,
-  formatDateTime,
   type Webhook,
   type WebhookTarget,
 } from "../api.ts";
 import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
 import { Icon } from "../components/icon.tsx";
-import { Table, Tbody, Td, Th, Thead, Tr } from "../components/table.tsx";
 import { deliveryErrorText } from "../errors.ts";
 import { refreshOverview } from "../overview.ts";
 import { m } from "../paraglide/messages.js";
 import { triState } from "../target-selection.ts";
 import type { TargetTemplate } from "../target-template.ts";
+import { createTargetAccounts } from "./AccountTargets.tsx";
+import { Deliveries } from "./Deliveries.tsx";
 import { EmailTargetForm } from "./EmailDialogs.tsx";
 import {
   ConfirmDialog,
   createAction,
-  DeliveryBadge,
   Empty,
   ErrorMessage,
   LoadingArea,
@@ -37,60 +35,102 @@ import { selectionNames } from "./TargetAccounts.tsx";
 import { AddTargetDialog, type TargetChoice, TemplateDialog } from "./TargetDialogs.tsx";
 import { type Draft, draftFrom, emptyDraft, WebhookForm } from "./WebhookDialogs.tsx";
 
-/** Was Handeln braucht zuerst (gescheitert, wartend), dann die neuesten */
-const RANK = { failed: 0, pending: 1, sent: 2 } as const;
-const sorted = (list: Delivery[]) =>
-  [...list].sort(
-    (a, b) => RANK[a.status] - RANK[b.status] || b.createdAt.localeCompare(a.createdAt),
-  );
-
 type FormState =
   | { kind: "add" }
   | { kind: "template"; template: TargetTemplate }
   | { kind: "target"; webhook: WebhookTarget | null; draft: Draft }
   | { kind: "email"; target: EmailTarget | null };
 
+/** Überschrift der Zustellungen; sie bekommt den Fokus, wenn „Jetzt senden“ seine Zeile entfernt */
+const DELIVERIES_ID = "deliveries";
+
 const editForm = (target: Webhook): FormState =>
   target.kind === "email"
     ? { kind: "email", target }
     : { kind: "target", webhook: target, draft: draftFrom(target) };
+
+/** „Vorhandene senden“ und „Jetzt senden“ mit Rückmeldung und Rückfrage */
+function createSending(targetName: (id: string) => string, reload: () => void) {
+  const action = createAction();
+  const [notice, setNotice] = createSignal<string | null>(null);
+  /** Rückfrage vor „Vorhandene senden“ an ein E-Mail-Ziel: jede Rechnung wird eine Mail */
+  const [confirm, setConfirm] = createSignal<{ target: Webhook; count: number } | null>(null);
+  const run = (fn: () => Promise<unknown>) => {
+    setNotice(null);
+    void action.run(fn).then(reload);
+  };
+  const sendExisting = async (target: Webhook) => {
+    const { queued } = await api.sendExisting(target.id);
+    setNotice(m.existing_queued({ count: queued, target: target.name }));
+  };
+  return {
+    running: action.running,
+    error: action.error,
+    notice,
+    askExisting: (target: Webhook) =>
+      run(async () => {
+        if (target.kind !== "email") return sendExisting(target);
+        const { count } = await api.countExisting(target.id);
+        if (count === 0) return sendExisting(target);
+        setConfirm({ target, count });
+      }),
+    retry: (d: Delivery) =>
+      run(async () => {
+        const after = await api.retryDelivery(d.id);
+        const names = { number: d.externalInvoiceId, target: targetName(d.webhookId) };
+        // Wie ein Fehler der Aktion zeigen: Der Versuch lief, aber die Rechnung ist nicht angekommen
+        if (after.status !== "sent")
+          throw new Error(m.delivery_not_sent({ ...names, error: deliveryErrorText(after) }));
+        setNotice(m.delivery_sent_now(names));
+        document.getElementById(DELIVERIES_ID)?.focus();
+      }),
+    Confirm: () => (
+      <Show when={confirm()}>
+        {(c) => (
+          <ConfirmDialog
+            title={m.existing_send()}
+            text={m.existing_email_question({ count: c().count, target: c().target.name })}
+            confirmLabel={m.existing_email_confirm({ count: c().count })}
+            confirmVariant="primary"
+            onCancel={() => setConfirm(null)}
+            onConfirm={async () => {
+              await sendExisting(c().target);
+              setConfirm(null);
+              reload();
+            }}
+          />
+        )}
+      </Show>
+    ),
+  };
+}
 
 export const Forwarding = () => {
   const webhooks = createMemo(() => api.webhooks());
   const deliveries = createMemo(() => api.deliveries());
   const accounts = createMemo(() => api.accounts());
   const [form, setForm] = createSignal<FormState | null>(null);
-  const [notice, setNotice] = createSignal<string | null>(null);
-  /** Rückfrage vor „Vorhandene senden“ an ein E-Mail-Ziel: jede Rechnung wird eine Mail */
-  const [confirmSend, setConfirmSend] = createSignal<{ target: Webhook; count: number } | null>(
-    null,
-  );
-  const action = createAction();
-
   const reload = () => {
-    refresh(webhooks);
-    refresh(deliveries);
     void refreshOverview();
+    return Promise.all([refresh(webhooks), refresh(deliveries)]);
   };
-  const runAction = (fn: () => Promise<unknown>) => {
-    setNotice(null);
-    void action.run(fn).then(reload);
+  /** Aus den Zählern der Ziele: Die Liste endet an der Grenze der Abfrage */
+  const sentTotal = () => webhooks().data.reduce((sum, w) => sum + (w.deliveries.sent ?? 0), 0);
+  const targetName = (id: string) => webhooks().data.find((w) => w.id === id)?.name ?? "–";
+  const sending = createSending(targetName, reload);
+  const targetAccounts = createTargetAccounts({
+    accounts,
+    targets: () => webhooks().data,
+    onSaved: reload,
+  });
+  const changeAccounts = (targetId: string) => {
+    setForm(null);
+    targetAccounts.open(targetId);
   };
   const done = () => {
     setForm(null);
     reload();
   };
-  const sendExisting = (target: Webhook) => async () => {
-    const { queued } = await api.sendExisting(target.id);
-    setNotice(m.existing_queued({ count: queued, target: target.name }));
-  };
-  const askSend = (target: Webhook) =>
-    runAction(async () => {
-      if (target.kind !== "email") return sendExisting(target)();
-      const { count } = await api.countExisting(target.id);
-      if (count === 0) return sendExisting(target)();
-      setConfirmSend({ target, count });
-    });
 
   return (
     <>
@@ -104,21 +144,22 @@ export const Forwarding = () => {
           </Button>
         }
       />
-      <ErrorMessage text={action.error()} />
-      <StatusMessage text={notice()} />
+      <ErrorMessage text={sending.error() ?? targetAccounts.error()} />
+      <StatusMessage text={sending.notice()} reserve />
       <LoadingArea fallback={<LoadingText />}>
         <Section title={m.targets_title()}>
           <Show when={webhooks().data.length > 0} fallback={<Empty>{m.webhooks_empty()}</Empty>}>
-            <Panel>
+            <Panel class="@container">
               <ul class="divide-y divide-border" aria-label={m.targets_title()}>
-                <For each={webhooks().data}>
+                <For each={webhooks().data} keyed={(w) => w.id}>
                   {(webhook) => (
                     <Target
-                      webhook={webhook}
+                      webhook={webhook()}
                       accounts={accounts()}
-                      locked={action.running()}
-                      onSend={() => askSend(webhook)}
-                      onEdit={() => setForm(editForm(webhook))}
+                      locked={sending.running()}
+                      onSend={() => sending.askExisting(webhook())}
+                      onEdit={() => setForm(editForm(webhook()))}
+                      onChangeAccounts={() => changeAccounts(webhook().id)}
                     />
                   )}
                 </For>
@@ -128,64 +169,35 @@ export const Forwarding = () => {
         </Section>
         <Section
           title={m.deliveries_title()}
+          id={DELIVERIES_ID}
           action={
-            <Button size="sm" variant="outline" onClick={reload}>
+            // Ohne Rahmen und um den Innenabstand der Liste eingerückt: So endet der Text über dem von „Jetzt senden“
+            <Button size="sm" variant="ghost" class="me-4" onClick={reload}>
               <Icon icon={RefreshCw} />
               {m.refresh()}
             </Button>
           }
         >
-          <Show when={deliveries().length > 0} fallback={<Empty>{m.deliveries_empty()}</Empty>}>
-            <div class="rounded-lg border border-border">
-              <Table caption={m.deliveries_title()}>
-                <Thead>
-                  <Tr>
-                    <Th class="ps-4">{m.column_invoice()}</Th>
-                    <Th>{m.column_target()}</Th>
-                    <Th>{m.column_state()}</Th>
-                    <Th class="text-end">{m.column_attempts()}</Th>
-                    <Th>{m.column_response()}</Th>
-                    <Th class="pe-4 text-end">
-                      <span class="sr-only">{m.column_action()}</span>
-                    </Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  <For each={sorted(deliveries())}>
-                    {(d) => (
-                      <DeliveryRow
-                        delivery={d}
-                        target={webhooks().data.find((w) => w.id === d.webhookId)?.name ?? "–"}
-                        locked={action.running()}
-                        onSend={() => runAction(() => api.retryDelivery(d.id))}
-                      />
-                    )}
-                  </For>
-                </Tbody>
-              </Table>
-            </div>
+          <Show
+            when={Object.values(deliveries()).some((list) => list.length > 0)}
+            fallback={<Empty>{m.deliveries_empty()}</Empty>}
+          >
+            <Deliveries
+              open={[...deliveries().failed, ...deliveries().pending]}
+              sent={deliveries().sent}
+              sentTotal={sentTotal()}
+              targetName={targetName}
+              locked={sending.running()}
+              onSend={sending.retry}
+            />
           </Show>
         </Section>
         {/* keyed: der Wechsel von der Liste der Wege zum gewählten Formular baut den Dialog neu */}
         <Show when={form()} keyed>
-          {(f) => formDialog(f, webhooks().placeholders, setForm, done)}
+          {(f) => formDialog(f, webhooks().placeholders, { setForm, changeAccounts, done })}
         </Show>
-        <Show when={confirmSend()}>
-          {(c) => (
-            <ConfirmDialog
-              title={m.existing_send()}
-              text={m.existing_email_question({ count: c().count, target: c().target.name })}
-              confirmLabel={m.existing_email_confirm({ count: c().count })}
-              confirmVariant="primary"
-              onCancel={() => setConfirmSend(null)}
-              onConfirm={async () => {
-                await sendExisting(c().target)();
-                setConfirmSend(null);
-                reload();
-              }}
-            />
-          )}
-        </Show>
+        <targetAccounts.Dialogs />
+        <sending.Confirm />
       </LoadingArea>
     </>
   );
@@ -202,28 +214,59 @@ const formFor = (choice: TargetChoice): FormState => {
 const formDialog = (
   form: FormState,
   placeholders: Record<string, string>,
-  onForm: (form: FormState | null) => void,
-  onDone: () => void,
+  on: {
+    setForm: (form: FormState | null) => void;
+    changeAccounts: (targetId: string) => void;
+    done: () => void;
+  },
 ) => {
   if (form.kind === "add") {
     return (
       <AddTargetDialog
-        onChoose={(choice) => onForm(formFor(choice))}
-        onClose={() => onForm(null)}
+        onChoose={(choice) => on.setForm(formFor(choice))}
+        onClose={() => on.setForm(null)}
       />
     );
   }
   if (form.kind === "email") {
-    return <EmailTargetForm target={form.target} placeholders={placeholders} onDone={onDone} />;
+    return (
+      <EmailTargetForm
+        target={form.target}
+        placeholders={placeholders}
+        onChangeAccounts={() => form.target && on.changeAccounts(form.target.id)}
+        onDone={on.done}
+      />
+    );
   }
-  if (form.kind === "template") return <TemplateDialog template={form.template} onDone={onDone} />;
+  if (form.kind === "template") return <TemplateDialog template={form.template} onDone={on.done} />;
   return (
     <WebhookForm
       webhook={form.webhook}
       draft={form.draft}
       placeholders={placeholders}
-      onDone={onDone}
+      onChangeAccounts={() => form.webhook && on.changeAccounts(form.webhook.id)}
+      onDone={on.done}
     />
+  );
+};
+
+/** Stand der Zustellungen eines Ziels: was offen ist als Badge, sonst ruhig „alles zugestellt“ */
+const TargetState = (props: { counts: Webhook["deliveries"] }) => {
+  const failed = () => props.counts.failed ?? 0;
+  const pending = () => props.counts.pending ?? 0;
+  const sent = () => props.counts.sent ?? 0;
+  return (
+    <>
+      <Show when={failed() > 0}>
+        <Badge tone="danger">{m.count_failed({ count: failed() })}</Badge>
+      </Show>
+      <Show when={pending() > 0}>
+        <Badge tone="warning">{m.count_pending({ count: pending() })}</Badge>
+      </Show>
+      <Show when={sent() > 0}>
+        <Badge tone="success">{m.count_delivered({ count: sent() })}</Badge>
+      </Show>
+    </>
   );
 };
 
@@ -233,9 +276,10 @@ const Target = (props: {
   locked: boolean;
   onSend: () => void;
   onEdit: () => void;
+  onChangeAccounts: () => void;
 }) => (
-  <li class="grid gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-    <div class="flex min-w-0 flex-col gap-0.5">
+  <li class="grid gap-x-4 gap-y-2 px-4 py-3 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center">
+    <div class="flex min-w-0 flex-col gap-1">
       <span class="flex flex-wrap items-center gap-2">
         <span class="font-medium">{props.webhook.name}</span>
         <Show when={props.webhook.kind === "email"}>
@@ -244,28 +288,38 @@ const Target = (props: {
         <Show when={!props.webhook.enabled}>
           <Badge>{m.target_off()}</Badge>
         </Show>
+        <TargetState counts={props.webhook.deliveries} />
+      </span>
+      <span class="flex flex-wrap items-center gap-x-2">
+        <Show
+          when={triState(props.webhook.accounts) !== "none"}
+          fallback={<span class="text-warning">{m.target_accounts_none_selected()}</span>}
+        >
+          <span class="min-w-0 break-words">
+            {m.target_accounts_label({
+              accounts: selectionNames(props.webhook.accounts, props.accounts),
+            })}
+          </span>
+        </Show>
+        <button
+          type="button"
+          class="text-muted-foreground underline underline-offset-4 hover:text-foreground max-md:-my-2.5 max-md:min-h-11 max-md:min-w-11"
+          aria-label={m.target_accounts_change_for({ target: props.webhook.name })}
+          onClick={props.onChangeAccounts}
+        >
+          {m.target_accounts_change()}
+        </button>
       </span>
       <TargetAddress target={props.webhook} />
-      <Show
-        when={triState(props.webhook.accounts) !== "none"}
-        fallback={<span class="text-meta text-warning">{m.target_accounts_none_selected()}</span>}
-      >
-        <span class="text-meta text-muted-foreground">
-          {m.target_accounts_label({
-            accounts: selectionNames(props.webhook.accounts, props.accounts),
-          })}
-        </span>
-      </Show>
-      <span class="text-meta text-muted-foreground">
-        {m.deliveries_counts({
-          delivered: props.webhook.deliveries.sent ?? 0,
-          pending: props.webhook.deliveries.pending ?? 0,
-          failed: props.webhook.deliveries.failed ?? 0,
-        })}
-      </span>
     </div>
-    <div class="flex flex-wrap items-center gap-1">
-      <Button size="sm" variant="outline" disabled={props.locked} onClick={props.onSend}>
+    <div class="flex flex-wrap items-center gap-1 @max-md:-ms-4">
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-label={m.existing_send_for({ target: props.webhook.name })}
+        locked={props.locked}
+        onClick={props.onSend}
+      >
         {m.existing_send()}
       </Button>
       <Button
@@ -291,56 +345,6 @@ const TargetAddress = (props: { target: Webhook }) => {
       translate="no"
     >
       {address()}
-    </span>
-  );
-};
-
-const DeliveryRow = (props: {
-  delivery: Delivery;
-  target: string;
-  locked: boolean;
-  onSend: () => void;
-}) => (
-  <Tr>
-    <Td class="ps-4">
-      <span class="flex flex-col">
-        <span class="font-mono text-meta font-medium whitespace-nowrap" translate="no">
-          {props.delivery.externalInvoiceId}
-        </span>
-        <span class="text-meta text-muted-foreground whitespace-nowrap">
-          {props.delivery.accountName ?? props.delivery.recipeId} ·{" "}
-          {formatDate(props.delivery.date)}
-        </span>
-      </span>
-    </Td>
-    <Td class="whitespace-nowrap">{props.target}</Td>
-    <Td>
-      <DeliveryBadge status={props.delivery.status} />
-    </Td>
-    <Td class="text-end">{props.delivery.attempts}</Td>
-    <Td class="min-w-56 max-w-96 text-muted-foreground">
-      <DeliveryResponse delivery={props.delivery} />
-    </Td>
-    <Td class="pe-4 text-end">
-      <Show when={props.delivery.status !== "sent"}>
-        <Button size="sm" variant="outline" disabled={props.locked} onClick={props.onSend}>
-          {m.send_now()}
-        </Button>
-      </Show>
-    </Td>
-  </Tr>
-);
-
-const DeliveryResponse = (props: { delivery: Delivery }) => {
-  const d = () => props.delivery;
-  const nextAttempt = () => m.next_attempt({ time: formatDateTime(d().nextAttemptAt) });
-  return (
-    <span class="line-clamp-2 break-words" title={deliveryErrorText(d()) || undefined}>
-      {d().status === "sent"
-        ? m.accepted_at({ time: formatDateTime(d().deliveredAt) })
-        : [deliveryErrorText(d()), d().status === "pending" ? nextAttempt() : null]
-            .filter(Boolean)
-            .join(" · ")}
     </span>
   );
 };

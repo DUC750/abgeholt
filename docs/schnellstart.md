@@ -62,21 +62,21 @@ bun run start                      # http://localhost:4317
    later; older invoices can still be fetched through the [API](api.md#startdatum).
 4. **Fetch.** The first fetch starts at the start date, even if it runs later or a first attempt failed. Every later
    one starts from the last successful fetch (with 31 days of overlap, for late invoices), but never before the
-   start date. Under **Log** you see every step.
+   start date. Under **Log** in the menu **⋯** of the account you see every step.
 
    Two things to know about the start date: it is compared with the date the recipe reports for an invoice, not
    with when it was fetched; Amazon reports the order date, so the invoice for an older order doesn't come along.
    And an invoice that appears late with a date before the start date is never fetched.
 5. Under **Invoices** you can then view and download them; under **Forwarding** you send them
    [to Haben or another app](weitergabe.md). A new account goes to every destination with all accounts; which
-   accounts a destination gets, you tick in the account list ([Forwarding](weitergabe.md#konten-je-ziel)). The
+   accounts a destination gets, you choose at the account under **Goes to** or at the destination ([Forwarding](weitergabe.md#konten-je-ziel)). The
    first fetch of a new account sends nothing yet: the account asks whether to send the invoices fetched to its
    destinations, with **Send** and **Don't send, only future ones** ([first fetch](weitergabe.md#erster-abruf)).
 6. Under **Settings › Fetching › Fetch automatically**, Abgeholt fetches all accounts daily at the time you choose,
    as long as it is running, and catches up on a missed fetch at the next start. If an account needs you
    (sign-in, code, error, the question after the first fetch), it notifies you on the desktop.
 
-![Accounts in Abgeholt: Amazon, Cloudflare, GitHub, mobile contract and eBay with sign-in, last fetch, result and a tick per destination](assets/screenshots/konten-hell.png#only-light)
+![Accounts in Abgeholt: Amazon, Cloudflare, GitHub, mobile contract and eBay with sign-in, destinations, last fetch and the next step](assets/screenshots/konten-hell.png#only-light)
 ![Accounts in Abgeholt, dark theme](assets/screenshots/konten-dunkel.png#only-dark)
 
 ## Data and security { #daten-und-sicherheit }

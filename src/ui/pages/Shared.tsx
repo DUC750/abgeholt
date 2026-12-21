@@ -18,9 +18,12 @@ export const ErrorMessage = (props: { text: string | null }) => (
   </Show>
 );
 
-/** Rückmeldung nach einer Aktion; die Live-Region bleibt stehen, nur der Text wechselt */
-export const StatusMessage = (props: { text: string | null }) => (
-  <p role="status" class="text-success empty:hidden">
+/**
+ * Rückmeldung nach einer Aktion; die Live-Region bleibt stehen, nur der Text wechselt. `reserve` hält über einer Liste
+ * die Zeile frei, damit sie nicht springt, wenn der Text kommt
+ */
+export const StatusMessage = (props: { text: string | null; reserve?: boolean }) => (
+  <p role="status" class={["text-success", props.reserve ? "-my-4 min-h-6" : "empty:sr-only"]}>
     {props.text ?? ""}
   </p>
 );
@@ -37,7 +40,7 @@ export const PageHeader = (props: {
   description?: string;
   actions?: JSX.Element;
 }) => (
-  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+  <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="flex min-w-0 max-w-2xl flex-col gap-1">
       <h1 class="font-semibold text-page tracking-tight">{props.title}</h1>
       <Show when={props.description}>
@@ -50,10 +53,18 @@ export const PageHeader = (props: {
   </div>
 );
 
-export const Section = (props: { title: string; action?: JSX.Element; children: JSX.Element }) => (
+export const Section = (props: {
+  title: string;
+  /** Kennung der Überschrift, damit sie den Fokus bekommen kann */
+  id?: string;
+  action?: JSX.Element;
+  children: JSX.Element;
+}) => (
   <section class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="font-semibold text-title">{props.title}</h2>
+      <h2 id={props.id} tabindex={props.id ? -1 : undefined} class="font-semibold text-title">
+        {props.title}
+      </h2>
       {props.action}
     </div>
     {props.children}

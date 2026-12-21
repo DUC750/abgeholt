@@ -83,6 +83,7 @@ const EmailFields = (props: { target: EmailTarget | null }) => (
 export const EmailTargetForm = (props: {
   target: EmailTarget | null;
   placeholders: Record<string, string>;
+  onChangeAccounts: () => void;
   onDone: () => void;
 }) => {
   const save = createAction();
@@ -148,7 +149,9 @@ export const EmailTargetForm = (props: {
         <ErrorMessage text={save.error()} />
         <EmailFields target={t()} />
         <Show when={t()} fallback={<accounts.Field />}>
-          {(target) => <AccountsSummary selection={target().accounts} />}
+          {(target) => (
+            <AccountsSummary selection={target().accounts} onChange={props.onChangeAccounts} />
+          )}
         </Show>
         <PlaceholderList placeholders={props.placeholders} />
       </form>

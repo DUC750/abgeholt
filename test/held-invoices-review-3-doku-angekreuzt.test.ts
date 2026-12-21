@@ -89,7 +89,8 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
       accounts: [],
     });
     const page = await open();
-    const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
+    await page.getByRole("button", { name: /Ziele von Telekom ändern/ }).click();
+    const tick = page.getByRole("checkbox", { name: "Steuerberatung" });
     await uiPoll(() => tick.count()).toBe(1);
     const send = page.getByRole("button", { name: "Senden", exact: true });
     expect(await send.count()).toBe(0);
@@ -115,7 +116,8 @@ describe("Doku-Prüfung 3 #84: Frage nach dem Anhaken des Kontos an einem Ziel",
     const page = await open();
     const send = page.getByRole("button", { name: "Senden", exact: true });
     await uiPoll(() => send.count()).toBe(1);
-    const tick = page.getByRole("checkbox", { name: "„Telekom“ an „Steuerberatung“" });
+    await page.getByRole("button", { name: /Ziele von Telekom ändern/ }).click();
+    const tick = page.getByRole("checkbox", { name: "Steuerberatung" });
 
     await tick.click();
     // Der Server hat keine Frage mehr

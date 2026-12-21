@@ -87,9 +87,11 @@ describe("Nachprüfung 6 #84 (Gegenprobe): Fokusrahmen als eigenes Element", () 
 
   it("ein Mausklick auf einen Knopf der Zeile trifft den Knopf, auch solange der Fokusrahmen der Zeile zu sehen ist", async () => {
     const page = await answeredWithKeyboard({ width: 1400, height: 900 });
-    const log = page.getByRole("button", { name: "Protokoll von Telekom" });
+    const log = page.getByRole("button", {
+      name: "Geht an: Steuerberatung – Ziele von Telekom ändern",
+    });
     const box = await log.boundingBox();
-    if (!box) throw new Error("Knopf Protokoll nicht zu sehen");
+    if (!box) throw new Error("Knopf „Geht an“ nicht zu sehen");
     // Echter Mausklick an die Stelle des Knopfs (ohne Prüfung von Playwright, was obenauf liegt)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await uiPoll(() => page.locator("dialog[open]").count()).toBe(1);

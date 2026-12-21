@@ -8,6 +8,7 @@ import {
   refresh,
   Show,
 } from "solid-js";
+import { accountOrder } from "../account-order.ts";
 import { type Account, api } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Icon } from "../components/icon.tsx";
@@ -17,7 +18,7 @@ import { m } from "../paraglide/messages.js";
 import { CodeDialog, RunLog } from "./AccountDialogs.tsx";
 import { AccountForm } from "./AccountForm.tsx";
 import { AccountList, accountRowId, isBusy, type Step } from "./AccountList.tsx";
-import { createTargetSelection, MobileAllTargets, SelectionError } from "./AccountTargets.tsx";
+import { createAccountTargets } from "./AccountTargets.tsx";
 import {
   createAction,
   Empty,
@@ -27,22 +28,25 @@ import {
   PageHeader,
   StatusMessage,
 } from "./Shared.tsx";
-import { SelectionLegend } from "./TargetAccounts.tsx";
+
+type AccountFormState = { account: Account | null; recipeId?: string };
 
 export const Accounts = () => {
   const recipes = createMemo(() => api.recipes());
   const accounts = createMemo(() => api.accounts());
+  const order = createMemo<string[]>((previous) => accountOrder(accounts(), previous));
+  const sorted = () => order().flatMap((id) => accounts().find((a) => a.id === id) ?? []);
   const targets = createMemo(() => api.webhooks().then((r) => r.data));
   // Ein Haken an einem Ziel kann die Frage nach dem ersten Abruf (#84) erscheinen oder verschwinden lassen
-  const selection = createTargetSelection(() => {
-    refresh(targets);
-    refresh(accounts);
-    void refreshOverview();
+  const accountTargets = createAccountTargets({
+    accounts,
+    targets,
+    onSaved: () => {
+      void refreshOverview();
+      return Promise.all([refresh(targets), refresh(accounts)]);
+    },
   });
-  const [form, setForm] = createSignal<{
-    account: Account | null;
-    recipeId?: string;
-  } | null>(null);
+  const [form, setForm] = createSignal<AccountFormState | null>(null);
   // Erst nach dem Aufbau: Das Abholen schreibt ein Signal, im Komponentenrumpf wirft das (Entwicklungsmodus)
   onSettled(() => {
     const recipeId = takePendingRecipe();
@@ -70,7 +74,10 @@ export const Accounts = () => {
     }
     void stepAction
       .run(() => (step === "login" ? api.startLogin(a.id) : api.startRun(a.id)))
-      .then(afterAction);
+      .then((ok) => {
+        if (ok && step !== "login") setNotice(m.fetch_started({ name: a.name }));
+        afterAction();
+      });
   };
 
   const release = answerQuestion(stepAction, setNotice, () => {
@@ -88,48 +95,28 @@ export const Accounts = () => {
 
   return (
     <>
-      <PageHeader
-        title={m.accounts_title()}
-        description={m.accounts_intro()}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              disabled={allAction.running() || overview().fetchingAll}
-              onClick={fetchAll}
-            >
-              <Icon icon={RefreshCw} class={overview().fetchingAll ? "animate-spin" : undefined} />
-              {overview().fetchingAll ? m.fetch_all_running() : m.fetch_all()}
-            </Button>
-            <Button onClick={() => setForm({ account: null })}>
-              <Icon icon={Plus} />
-              {m.account_add()}
-            </Button>
-          </>
-        }
+      <AccountsHeader
+        locked={allAction.running()}
+        onFetchAll={fetchAll}
+        onAdd={() => setForm({ account: null })}
       />
-      <ErrorMessage text={stepAction.error() ?? allAction.error()} />
-      <StatusMessage text={notice()} />
+      <ErrorMessage text={stepAction.error() ?? allAction.error() ?? accountTargets.error()} />
+      <StatusMessage text={notice()} reserve />
       <LoadingArea fallback={<LoadingText />}>
-        <SelectionError selection={selection} />
         <Show when={accounts().length > 0} fallback={<Empty>{m.accounts_empty()}</Empty>}>
-          <Show when={targets().length > 0}>
-            <SelectionLegend />
-            <MobileAllTargets targets={targets()} selection={selection} />
-          </Show>
           <AccountList
-            accounts={accounts}
+            accounts={sorted}
             recipes={recipes().data}
             targets={targets()}
-            selection={selection}
             locked={stepAction.running()}
             onStep={runStep}
             onShowLog={setDetails}
             onEdit={(account) => setForm({ account })}
+            onEditTargets={(account) => accountTargets.open(account.id)}
             onRelease={release}
           />
         </Show>
-        <selection.Confirm />
+        <accountTargets.Dialogs />
         <CodePrompt
           accounts={accounts()}
           postponed={postponed()}
@@ -145,7 +132,7 @@ export const Accounts = () => {
               onDone={() => {
                 setForm(null);
                 refresh(accounts);
-                // Ein neues oder gelöschtes Konto ändert, was „Ziel bekommt“ zeigt
+                // Ein neues oder gelöschtes Konto ändert die Auswahl der Ziele
                 refresh(targets);
                 void refreshOverview();
               }}
@@ -159,6 +146,30 @@ export const Accounts = () => {
     </>
   );
 };
+
+const AccountsHeader = (props: { locked: boolean; onFetchAll: () => void; onAdd: () => void }) => (
+  <PageHeader
+    title={m.accounts_title()}
+    description={m.accounts_intro()}
+    actions={
+      <>
+        <Button
+          variant="outline"
+          class="min-w-40"
+          locked={props.locked || overview().fetchingAll}
+          onClick={props.onFetchAll}
+        >
+          <Icon icon={RefreshCw} class={overview().fetchingAll ? "animate-spin" : undefined} />
+          {overview().fetchingAll ? m.fetch_all_running() : m.fetch_all()}
+        </Button>
+        <Button onClick={props.onAdd}>
+          <Icon icon={Plus} />
+          {m.account_add()}
+        </Button>
+      </>
+    }
+  />
+);
 
 /**
  * Antwort auf die Frage eines neuen Kontos (#84). Die Fläche verschwindet samt dem gedrückten Knopf: Der Fokus geht

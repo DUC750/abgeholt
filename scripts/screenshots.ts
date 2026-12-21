@@ -6,11 +6,12 @@
  */
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { isNotNull } from "drizzle-orm";
 import { chromium } from "playwright";
 import en from "../messages/en.json";
 import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db/index.ts";
-import { deliveries, invoices, runs } from "../src/server/db/schema.ts";
+import { accounts, deliveries, invoices, runs } from "../src/server/db/schema.ts";
 import { storeInvoiceFile } from "../src/server/storage.ts";
 import { exampleValues, targetFromTemplate } from "../src/ui/target-template.ts";
 
@@ -159,6 +160,14 @@ for (const [i, konto] of beispiel.entries()) {
   }
 }
 
+// Die Rechnungen sind schon zugestellt, also ist die Frage „An die Ziele senden?“ bei jedem Konto beantwortet;
+// die Sitzungen sind älter als die Abrufe, sonst hieße der nächste Schritt „Erneut abrufen“ statt „Anmelden“
+db.update(accounts).set({ released: true }).run();
+db.update(accounts)
+  .set({ sessionSavedAt: tage(6) })
+  .where(isNotNull(accounts.sessionSavedAt))
+  .run();
+
 // Zugang für KI-Assistenten: eingeschaltet, ein Token für Claude Code
 await service.setAccessEnabled(true);
 await service.createAccessToken({ name: "Claude Code", scopes: ["read", "fetch"] });
@@ -177,7 +186,7 @@ for (const [schema, name] of [
   for (const [section, ready, file] of [
     ["accounts", "list", "konten"],
     ["invoices", "table", "rechnungen"],
-    ["forwarding", "table", "weitergabe"],
+    ["forwarding", "list", "weitergabe"],
     ["recipes", "list", "rezepte"],
   ] as const) {
     await page.goto(`http://127.0.0.1:${server.port}/#${section}`);
