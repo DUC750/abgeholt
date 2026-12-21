@@ -98,7 +98,7 @@ describe("Zugangsdaten-Quelle im Kontodialog", () => {
     const ref = dialog.getByLabel("Verweis", { exact: true });
     await uiPoll(() => ref.inputValue()).toBe("github.com");
     await dialog.getByLabel("Rezept", { exact: true }).selectOption("setapp");
-    await expect.poll(() => ref.inputValue(), { timeout: 5000 }).toBe("account.setapp.com");
+    await expect.poll(() => ref.inputValue(), { timeout: 5000 }).toBe("id.macpaw.com");
   });
   it("prüft den Verweis schon im Formular und nennt den Fehler am Feld", async () => {
     const context = await uiContext(browser, {

@@ -10,7 +10,8 @@ currency (often USD).
   - the word `code`: MacPaw ID then sends a one-time code by email. Abgeholt reads it from the mailbox under
     Settings, otherwise it asks for it.
 
-  If MacPaw ID rejects the password, the recipe falls back to a code. It skips the offer to add a passkey. It does
+  If MacPaw ID rejects the password, the recipe falls back to a code. Accounts set up before MacPaw ID with any
+  text as password should change it to `code` or the real password: each rejected password counts at MacPaw ID. It skips the offer to add a passkey. It does
   not accept new MacPaw terms of use, nor does it solve a captcha: for both, log in once in the login window.
   Accounts that sign in with Google, Apple or a passkey use the login window
   ([#144](https://github.com/Speicherstadt/abgeholt/issues/144)).
