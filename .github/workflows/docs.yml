@@ -69,7 +69,7 @@ jobs:
       - run: test -z "$(grep -L '^description:' docs/*.md)"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.x
+          bun-version: 1.5.x
       - run: bun install --frozen-lockfile
       - name: Demo bauen
         env:
