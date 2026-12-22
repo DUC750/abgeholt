@@ -343,7 +343,7 @@ export default defineBrowserRecipe({
         await codeField.waitFor({ timeout: 20_000 });
       });
       const code = await mail.code({
-        from: "macpaw",
+        from: "support@macpaw.com",
         subject: /code/i,
         label: "Sign-in code from the MacPaw ID email",
       });
