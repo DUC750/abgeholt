@@ -1,5 +1,5 @@
 ---
-description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
+description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
 ---
 
 # Recipes
@@ -49,6 +49,7 @@ account from another country.
 |---|---|---|---|
 | [AliExpress](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/aliexpress) | Browser | Receipt for every paid order (payment, taxes, customs), printed as PDF | Login window |
 | [Amazon.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/amazon) | Browser | Invoices and credit notes per order | Login window |
+| [Amazon Seller Central – Verkaufsgebühren](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/amazon-seller-central) | Browser | Seller fee invoices and credit notes from Tax Documents | Login window |
 | [Bambu Lab](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/bambulab) | Browser | Invoices and credit notes from the EU Store | Login window |
 | [CHECK24](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/check24) | Browser | Insurance policy and premium invoice (car), invoices and installments (electricity, gas) | Login window |
 | [ddownload](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/ddownload) | Browser | Invoices for premium purchases | Login window |
