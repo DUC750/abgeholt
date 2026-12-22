@@ -58,7 +58,8 @@ listInvoices(ctx, { since })  // → [{ id, date, total?, title?, data }]
 download(ctx, invoice)        // → PDF or XML (XRechnung)
 isLoggedIn(ctx)               // browser recipes only
 loginUrl                      // browser recipes: login page for the window
-login(ctx, zugang)            // optional: user, password, ctx.totp()
+loginMethods                  // browser recipes: sign-in methods of the portal, automatic or window only
+login(ctx, zugang)            // optional: chosen method, user, password, ctx.totp()
 // plus: id, name, version, secrets?, hosts?, headless?
 ```
 

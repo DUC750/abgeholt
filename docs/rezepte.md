@@ -36,7 +36,7 @@ For accounts from any country: these recipes don't depend on the language of the
 | [Cloudflare](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/cloudflare) | API | Invoices of all accounts the token can see | API token with “Read billing info” (Account › Billing › Read) |
 | [GitHub](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/github) | Browser | Invoices from the payment history of the personal account and of the organizations it owns, the receipt for refunds | Login window or automatically with password and TOTP |
 | [Proton](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/proton) | Browser | Paid invoices of the subscription (Proton VPN, Mail, Pass, Drive) from Account › Subscription › Invoices | Login window |
-| [Setapp](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/setapp) | Browser | Receipts of the membership (Paddle invoices), printed as PDF | Login window or automatically via MacPaw ID with email and either the password or `code` (one-time code by email) |
+| [Setapp](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/setapp) | Browser | Receipts of the membership (Paddle invoices), printed as PDF | Login window or automatically via MacPaw ID with email and password, or with a one-time code by email |
 | [Skool](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/skool) | Browser | Invoices of paid community memberships from the payment history, printed as PDF | Login window |
 | [Xentra](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/xentra) | Browser | Invoices Xentra issues to you (subscription, insurance) and credit notes | Login window |
 

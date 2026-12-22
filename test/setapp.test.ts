@@ -2,18 +2,39 @@
  * Rezept setapp ohne Portal: Umwandlung der Quittungen aus `user-api.setapp.com/v1/invoices` und der Weg zur
  * Paddle-Rechnungsseite. Alle Werte sind erfunden.
  */
-import type { APIRequestContext, BrowserContext, Page } from "playwright";
+import { type APIRequestContext, type BrowserContext, chromium, type Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import recipe, {
   receiptUrl,
   type SetappInvoice,
-  signInWithCode,
   toInvoices,
 } from "../recipes/global/setapp/recipe.ts";
-import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
-import { baseContext } from "../src/recipe/execute.ts";
+import { type Credentials, LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
+import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const SINCE = "2020-01-01";
+
+/** Anmeldeseite wie bei MacPaw ID, nur mit dem, was das Rezept bedient; nach Erfolg geht es zurück zu Setapp */
+const MACPAW_PAGE = `<!doctype html><html lang="en"><body>
+<div role="region" aria-label="Privacy"><button onclick="this.parentElement.remove()">Close</button></div>
+<main><input type="email" placeholder="Email" aria-label="Email"><button id="next">Continue</button></main>
+<script>
+  const main = document.querySelector("main");
+  const home = () => { location.href = "https://account.setapp.com/"; };
+  document.querySelector("#next").onclick = () => {
+    main.innerHTML = '<input type="password"><button id="in">Sign in</button><button id="code">Use sign-in code</button>';
+    document.querySelector("#in").onclick = async () => {
+      const field = document.querySelector("[type=password]");
+      await sendPassword(field.value);
+      if (field.value === "richtig") home(); else field.setAttribute("aria-invalid", "true");
+    };
+    document.querySelector("#code").onclick = () => {
+      main.innerHTML = '<input autocomplete="one-time-code">';
+      const field = document.querySelector("input");
+      field.oninput = async () => { if (field.value.length === 6) { await sendCode(field.value); home(); } };
+    };
+  };
+</script></body></html>`;
 
 const receipt = (over: Partial<SetappInvoice> = {}): SetappInvoice => ({
   id: "SA0000000X1",
@@ -230,16 +251,73 @@ describe("Rezept setapp: Sitzung läuft mitten im Abruf ab", () => {
   });
 });
 
-describe("Rezept setapp: Passwort oder Einmalcode", () => {
-  it("meldet mit Code an, wenn im Passwortfeld nichts oder „code“ steht, sonst probierte es ein falsches Passwort bei MacPaw ID", () => {
-    expect(signInWithCode("")).toBe(true);
-    expect(signInWithCode("  ")).toBe(true);
-    expect(signInWithCode("code")).toBe(true);
-    expect(signInWithCode(" Code ")).toBe(true);
+describe("Rezept setapp: Anmeldewege", () => {
+  /** MacPaw ID als Attrappe: E-Mail, dann Passwort oder Code; jedes Passwort außer „richtig“ wird abgelehnt */
+  async function signIn(credentials: Credentials) {
+    const browser = await chromium.launch();
+    const passwords: string[] = [];
+    const codes: string[] = [];
+    let mailsRead = 0;
+    try {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      page.setDefaultTimeout(5000);
+      await page.exposeFunction("sendPassword", (value: string) => passwords.push(value));
+      await page.exposeFunction("sendCode", (value: string) => codes.push(value));
+      await page.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/signin")
+          // Kein 302: Umgeleitete Anfragen sieht page.route nicht, sie gingen ans echte Portal
+          return route.fulfill({
+            contentType: "text/html",
+            body: '<script>location.replace("https://id.macpaw.com/sign-in")</script>',
+          });
+        if (url.host === "id.macpaw.com")
+          return route.fulfill({ contentType: "text/html", body: MACPAW_PAGE });
+        return route.fulfill({ contentType: "text/html", body: "<h1>Setapp</h1>" });
+      });
+      const signedIn = () => codes.includes("123456") || passwords.includes("richtig");
+      context.request.post = (async () => ({
+        ok: signedIn,
+        status: () => (signedIn() ? 200 : 401),
+        json: async () => ({ accessToken: "t" }),
+      })) as unknown as typeof context.request.post;
+      const base = baseContext(recipe, {
+        secrets: {},
+        mailCode: async () => {
+          mailsRead++;
+          return "123456";
+        },
+      });
+      const error = await recipe.login!(browserContext(base, page, context), credentials).then(
+        () => null,
+        (e: Error) => e,
+      );
+      return { error, passwords, codes, mailsRead };
+    } finally {
+      await browser.close();
+    }
+  }
+
+  it("meldet mit Code per E-Mail an, ohne ein Passwort zu probieren", async () => {
+    const result = await signIn({ method: "email-code", username: "u@example.com", password: "" });
+    expect(result).toEqual({ error: null, passwords: [], codes: ["123456"], mailsRead: 1 });
   });
 
-  it("nimmt ein anderes Passwort als Passwort, auch wenn es „code“ enthält", () => {
-    expect(signInWithCode("erfunden-123")).toBe(false);
-    expect(signInWithCode("codeword")).toBe(false);
+  it("meldet mit Passwort an, auch wenn es „code“ heißt, und fordert keinen Code an", async () => {
+    const ok = await signIn({ method: "password", username: "u@example.com", password: "richtig" });
+    expect(ok).toEqual({ error: null, passwords: ["richtig"], codes: [], mailsRead: 0 });
+    const word = await signIn({ method: "password", username: "u@example.com", password: "code" });
+    expect(word.passwords).toEqual(["code"]);
+  });
+
+  it("nennt ein abgelehntes Passwort und wechselt nicht still zum Code", async () => {
+    const result = await signIn({
+      method: "password",
+      username: "u@example.com",
+      password: "falsch",
+    });
+    expect(result.error?.message).toContain("rejected the password");
+    expect(result).toMatchObject({ passwords: ["falsch"], codes: [], mailsRead: 0 });
   });
 });

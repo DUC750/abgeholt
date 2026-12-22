@@ -154,6 +154,30 @@ A recipe's context (`ctx`) offers:
 | `mail.code({ from, subject?, pattern?, label })` | Code from an e-mail: reads it from the mailbox under Settings; without a mailbox or without a mail it asks like `ask.code`. Only call it once the portal has triggered the mail |
 | `ask.code(label)` | Asks the user in the app for a code, for example by SMS |
 
+### Sign-in methods { #anmeldewege }
+
+A browser recipe lists every sign-in method the portal offers in `loginMethods`, in the order the account form should
+show them:
+
+```ts
+loginMethods: { password: "auto", "email-code": "auto", google: "window", passkey: "window" },
+
+async login({ step, mail }, { method, username, password }) {
+  if (method === "email-code") {
+    // request the code, then mail.code({ from, label })
+  }
+},
+```
+
+- `auto`: `login` can sign in this way. Possible for `password` (with or without TOTP), `email-code` and `sms-code`.
+- `window`: the portal offers it, but it only works in the sign-in window. Always so for `google`, `apple`, `microsoft`
+  and `passkey`, because Abgeholt does not operate accounts at other services.
+
+The user chooses a method on the account, and `login` receives it as `credentials.method`. With a code method,
+`password` is empty and there is no TOTP. If the chosen method fails, throw an error instead of trying another one.
+Without `loginMethods`, a recipe with `login` counts as `{ password: "auto" }`; one without `login` uses the sign-in
+window only.
+
 If the portal asks for a new login in the middle of a fetch (the session expired), throw
 `new LoginRequiredError("…")` from the contract in `listInvoices` or `download`, directly or in a `step`. A browser
 recipe then ends with “sign-in required” instead of “failed”, with the message and step in the error report.

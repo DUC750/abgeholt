@@ -72,15 +72,6 @@ async function requireToken(request: APIRequestContext): Promise<string> {
   throw new Error("Setapp session: unexpected answer (no JSON)");
 }
 
-/**
- * Anmeldung mit Einmalcode statt Passwort: Steht im Feld „Passwort“ nichts oder das Wort `code`, meldet das Rezept
- * mit einem Code per Mail an; sonst mit dem Passwort
- */
-export function signInWithCode(password: string): boolean {
-  const value = password.trim().toLowerCase();
-  return value === "" || value === "code";
-}
-
 /** Ohne `accept: application/json` antwortet die API ohne `data` */
 const apiHeaders = (token: string) => ({
   authorization: `Bearer ${token}`,
@@ -244,6 +235,13 @@ export default defineBrowserRecipe({
   name: "Setapp",
   version: "1.1.0",
   loginUrl: `${ACCOUNT}/signin`,
+  loginMethods: {
+    password: "auto",
+    "email-code": "auto",
+    google: "window",
+    apple: "window",
+    passkey: "window",
+  },
   hosts: [MACPAW_ID, "account.setapp.com", "user-api.setapp.com", PADDLE_HOST],
 
   async isLoggedIn({ context }) {
@@ -256,7 +254,7 @@ export default defineBrowserRecipe({
     return me.ok();
   },
 
-  async login({ page, step, log, mail }, { username, password }) {
+  async login({ page, step, mail }, { method, username, password }) {
     const signedIn = async () =>
       new URL(page.url()).host === new URL(ACCOUNT).host &&
       Boolean(await accessToken(page.context().request));
@@ -299,25 +297,27 @@ export default defineBrowserRecipe({
         });
     });
 
-    // Bietet MacPaw ID kein Passwort an, bleibt nur der Code
-    let withCode = signInWithCode(password) || !(await passwordField.isVisible());
-    if (!withCode) {
-      const outcome = await step("Enter password", () => submitPassword(page, password));
+    if (method === "password") {
+      const outcome = await step("Enter password", async () => {
+        if (!(await passwordField.isVisible())) {
+          throw new Error(
+            'MacPaw ID offers no password for this account: choose "Code by e-mail" at the account',
+          );
+        }
+        return submitPassword(page, password);
+      });
+      if (outcome === "rejected") {
+        // Kein zweiter Versuch und kein stiller Wechsel zum Code: Jeder Fehlversuch zählt bei MacPaw ID
+        throw new Error(
+          'MacPaw ID rejected the password: correct it at the account or choose "Code by e-mail" there',
+        );
+      }
       if (outcome === "unknown") {
         throw new Error(
           `MacPaw ID did not finish the password sign-in (captcha?): please log in in the login window [${await describePage(page)}]`,
         );
       }
-      if (outcome === "rejected") {
-        // Ältere Konten haben einen beliebigen Text als Passwort; jeder Fehlversuch zählt bei MacPaw ID
-        log(
-          'Password not accepted, signing in with a code. Enter your MacPaw ID password or "code" at the account',
-        );
-        withCode = true;
-      }
-    }
-
-    if (withCode) {
+    } else {
       const codeField = page
         .locator('input[autocomplete="one-time-code"], input[name*="code" i]')
         .first();

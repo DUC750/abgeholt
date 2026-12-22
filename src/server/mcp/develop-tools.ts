@@ -33,6 +33,8 @@ Rules:
 - Read only: do not order, cancel, confirm or change settings; only navigate in the window.
 - Every step has a name in the recipe's language: await ctx.step("Open invoice list", () => …), in a recipe with
   a country code in that country's language (-de: German); error messages too; identifiers in English.
+- Sign-in: list every method the portal offers in loginMethods, "auto" if login() can do it, else "window" (Google,
+  Apple, Microsoft and passkey always "window"). login() uses exactly credentials.method.
 - Imports only: import { defineBrowserRecipe } from "../../src/recipe/contract.ts" (or defineApiRecipe) and
   import type … from "playwright". The app provides everything else through ctx. The path is for own recipes in
   the data folder (recipe_read returns built-in ones like that too); in the repo a recipe sits one level deeper

@@ -40,7 +40,8 @@ database nor in logs, API responses or error messages. Abgeholt builds the progr
 For an account that uses a source, Abgeholt first checks the saved session. Only if it no longer works does it start
 the template's program, in the step “Log in”, with its fixed argument list and the reference, without a shell, with a time limit, an output limit and a narrow environment. It reads the JSON output,
 checks the optional `success` field and reads user name, password and optionally TOTP from the configured paths.
-Abgeholt passes them only to the automatic sign-in and never stores them.
+Abgeholt passes them only to the automatic sign-in and never stores them. If the account signs in with a code, it reads
+only the user name, so the entry needs no password.
 
 ## Limits
 

@@ -22,6 +22,9 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
   (`loginUrl`). Captchas löst das Rezept nie: dann einen Fehler werfen. Will das Portal mitten im Abruf eine
   neue Anmeldung (Umleitung auf den Login in `listInvoices` oder `download`), `throw new LoginRequiredError("…")`
   aus dem Vertrag; was dann geschieht: `docs/rezepte-entwickeln.md`, „By hand“.
+- **Anmeldewege:** Alle Wege, die das Portal anbietet, in `loginMethods` angeben: `auto`, was `login` kann, sonst
+  `window`; Google, Apple, Microsoft und Passkey gehen immer nur im Login-Fenster. `login` geht genau den Weg aus
+  `credentials.method` und wechselt nicht still zu einem anderen (`docs/rezepte-entwickeln.md`, „Sign-in methods“).
 - **Zweiter Faktor:** TOTP mit `ctx.hasTotp` / `ctx.totp()`; einen Code per E-Mail liest
   `ctx.mail.code({ from: "absender.example", label: "…" })` aus dem Postfach des Nutzers (sonst fragt es
   im Dialog) – erst aufrufen, wenn das Portal die Mail ausgelöst hat; einen Code per SMS fragt
@@ -83,6 +86,8 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
        await step("Rechnungsliste öffnen", () => page.goto("https://www.beispiel.de/konto/rechnungen"));
        return step("Rechnungen lesen", async () => { /* → [{ id, date, total, title, data }] */ return []; });
      },
+     // alle Wege des Portals; „auto“ braucht login()
+     loginMethods: { password: "auto", google: "window" },
      // optional, für den automatischen Login
      async login({ page, step, hasTotp, totp, ask }, { username, password }) {
        await step("Zugangsdaten eingeben", async () => { /* … */ });

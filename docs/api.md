@@ -34,14 +34,14 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 
 | Endpoint | |
 |---|---|
-| `GET /recipes` | List recipes (with load errors), with `origin` `builtin` or `own` |
+| `GET /recipes` | List recipes (with load errors), with `origin` `builtin` or `own` and the sign-in methods (`loginMethods`, `defaultLoginMethod`) |
 | `GET /recipes/{id}/source` | Source (`recipe.ts`) and README of a recipe |
 | `DELETE /recipes/{id}` | Delete your own recipe; an overridden built-in one then applies again |
 | `POST /recipes/{id}/test` | Test run: list and download up to two as samples, save nothing; for API recipes with `accountId`. Answers with `outcome` (`passed`, `login_required`, `no_invoice`, `failed`) and `errors` as `{ step, message }` |
 | `GET /recipes/{id}/submission` | Submitting as a pull request: README, test run, personal data findings, state |
 | `POST /recipes/{id}/submission` | Start submitting (`findingsReviewed`); responds with the code for github.com/login/device |
 | `GET /accounts` | List accounts |
-| `POST /accounts` | Add an account, optionally with `startDate` ([start date](#startdatum)) |
+| `POST /accounts` | Add an account, optionally with `startDate` ([start date](#startdatum)) and `loginMethod`, one of the recipe's `loginMethods` |
 | `GET /accounts/{id}` | Read an account, with `startDate` and the state of the login window (`login`) |
 | `PATCH /accounts/{id}` | Change an account (empty secrets stay unchanged; not the start date) |
 | `DELETE /accounts/{id}` | Delete an account (fetched invoices stay; its waiting and failed deliveries to destinations without `"all"` are [discarded](#konten-je-ziel)) |

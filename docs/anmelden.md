@@ -22,9 +22,27 @@ keeps the **session**, not your password.
 Each account has its own session, encrypted in the data folder. That way two accounts at the same portal work too,
 say a private and a business one.
 
+## Choosing the sign-in method { #anmeldeweg }
+
+Many portals offer several ways to sign in. If the recipe lists them, choose yours under **Accounts › Edit › Sign-in**;
+the form then shows only the fields it needs. The recipe catalog shows the methods too.
+
+| Method | Automatic | Needs |
+|---|---|---|
+| Password | yes, if the recipe supports it | user name, password, TOTP secret if the portal asks for one |
+| Code by e-mail or SMS | yes, if the recipe supports it | only the user name; no password |
+| Google, Apple, Microsoft, passkey | no | the sign-in window |
+
+Abgeholt never signs in to Google, Apple or Microsoft for you: it would need the password and second factor of that
+account. Choose the method, save, and click **Sign in**. When the session expires, sign in there again. We have not yet
+tested signing in with Google in the window at a real portal; Google may reject the browser.
+
+If a recipe no longer offers the method you chose, the fetch ends with “sign-in required” and says so. Abgeholt does
+not switch to another method by itself.
+
 ## Storing credentials (optional) { #zugangsdaten-hinterlegen-optional }
 
-Under **Accounts › Edit › Sign in automatically**, for recipes that support it, choose **Credentials**:
+Under **Accounts › Edit**, for recipes and methods that support automatic sign-in, choose **Credentials**:
 
 - **Stored on the account:** **User name or e-mail** and **Password**, and the **TOTP secret** from setting up the
   authenticator app, that is the text behind the QR code (Base32) or the `otpauth://` link. Everything is stored
