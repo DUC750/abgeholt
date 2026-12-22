@@ -1,0 +1,1 @@
+ALTER TABLE `accounts` ADD `login_method` text;

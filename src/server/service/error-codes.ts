@@ -28,6 +28,7 @@ export const serviceErrorCodes = [
   "login_browser_only",
   "login_cancelled",
   "login_failed",
+  "login_method_not_offered",
   "login_timeout",
   "login_window_already_open",
   "login_window_closed",

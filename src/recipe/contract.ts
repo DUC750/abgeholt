@@ -81,9 +81,23 @@ export interface BaseContext {
   };
 }
 
+/** Anmeldewege, die ein Rezept mit `login` selbst gehen kann; der zweite Faktor (TOTP) gehört zu `password`. */
+export type AutomaticLoginMethod = "password" | "email-code" | "sms-code";
+
+/** Fremd-Anmeldung und Passkey: gehen nur im Login-Fenster, Abgeholt bedient keine fremden Konten. */
+export type WindowLoginMethod = "google" | "apple" | "microsoft" | "passkey";
+
+export type LoginMethod = AutomaticLoginMethod | WindowLoginMethod;
+
+/** `auto`: `login` kann diesen Weg. `window`: Das Portal bietet ihn an, er geht aber nur im Login-Fenster. */
+export type LoginMethodMode = "auto" | "window";
+
 /** Am Konto hinterlegte Zugangsdaten für den automatischen Login. */
 export interface Credentials {
+  /** Der am Konto gewählte Weg; immer einer, den das Rezept als `auto` angibt (ohne `loginMethods`: `password`) */
+  method: AutomaticLoginMethod;
   username: string;
+  /** Leer bei den Wegen mit Code */
   password: string;
 }
 
@@ -143,8 +157,16 @@ export interface BrowserRecipe extends RecipeMeta {
   /** Login-Seite des Portals; das Login-Fenster öffnet sie. */
   loginUrl: string;
   /**
-   * Automatischer Login mit den am Konto hinterlegten Zugangsdaten (optional). Captchas löst er
-   * nicht: dann einen Fehler werfen, der Nutzer meldet sich im Login-Fenster an.
+   * Alle Anmeldewege, die das Portal anbietet, in der Reihenfolge für die Auswahl am Konto, etwa
+   * `{ password: "auto", "email-code": "auto", google: "window" }`. Ohne Angabe gilt ein Rezept mit `login` als
+   * `{ password: "auto" }`, eines ohne `login` als nur im Login-Fenster.
+   */
+  loginMethods?: { [M in AutomaticLoginMethod]?: LoginMethodMode } & {
+    [M in WindowLoginMethod]?: "window";
+  };
+  /**
+   * Automatischer Login mit den am Konto hinterlegten Zugangsdaten (optional), auf dem Weg `credentials.method`.
+   * Captchas löst er nicht: dann einen Fehler werfen, der Nutzer meldet sich im Login-Fenster an.
    */
   login?(ctx: BrowserContextForRecipe, credentials: Credentials): Promise<void>;
   /** false, wenn das Portal headless blockt: Dann läuft der Abruf in einem Fenster. */

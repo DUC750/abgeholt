@@ -41,6 +41,7 @@ const texts: Record<ServiceErrorCode, Translate> = {
   login_browser_only: m.error_login_browser_only,
   login_cancelled: m.error_login_cancelled,
   login_failed: m.error_login_failed,
+  login_method_not_offered: m.error_login_method_not_offered,
   login_timeout: m.error_login_timeout,
   login_window_already_open: m.error_login_window_already_open,
   login_window_closed: m.error_login_window_closed,

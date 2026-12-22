@@ -19,10 +19,11 @@ import {
   RecipeStepError,
 } from "./contract.ts";
 import { detectFileKind, type FileKind } from "./file-kind.ts";
+import { accountLoginMethod } from "./login-methods.ts";
 import { runTexts } from "./run-texts.ts";
 import { parseTotpSecret, totp } from "./totp.ts";
 
-type LoginCredentials = Credentials & { totpSecret?: string };
+type LoginCredentials = Omit<Credentials, "method"> & { totpSecret?: string };
 
 export interface ExecuteOptions {
   recipe: Recipe;
@@ -33,6 +34,8 @@ export interface ExecuteOptions {
    * nötig ist (Zugangsdaten-Quelle, Issue #65)
    */
   credentials?: LoginCredentials | (() => Promise<LoginCredentials>) | null;
+  /** Am Konto gewählter Anmeldeweg; ohne Wahl gilt die Vorgabe (login-methods.ts) */
+  loginMethod?: string | null;
   /** Gespeicherte Sitzung des Kontos (Browser-Rezepte) */
   session?: Session | null;
   /**
@@ -98,9 +101,13 @@ function totpAccess(
   };
 }
 
-/** Zugangsdaten vorhanden? Eine Funktion (Quelle) zählt, geholt wird erst im Schritt Anmelden. */
-const canLogIn = (credentials: ExecuteOptions["credentials"]) =>
-  typeof credentials === "function" || Boolean(credentials?.username && credentials.password);
+/**
+ * Zugangsdaten für den Weg vorhanden? Mit Code reicht der Benutzer. Eine Funktion (Quelle) zählt, geholt wird erst im
+ * Schritt Anmelden.
+ */
+const canLogIn = (credentials: ExecuteOptions["credentials"], method: Credentials["method"]) =>
+  typeof credentials === "function" ||
+  Boolean(credentials?.username && (method !== "password" || credentials.password));
 
 /** Kontext ohne Browser; Browser-Rezepte ergänzen page, context und die Downloads. */
 export function baseContext(
@@ -234,13 +241,31 @@ async function runInBrowser(
     try {
       loggedIn = await ctx.step(t.checkLogin, () => recipe.isLoggedIn(ctx));
       const given = options.credentials;
-      if (!loggedIn && recipe.login && given && canLogIn(given)) {
+      const chosen = accountLoginMethod(recipe, options.loginMethod);
+      // Nicht still einen anderen Weg nehmen: Der Nutzer hat diesen gewählt
+      if (!loggedIn && chosen.mode === "gone")
+        throw new RecipeStepError(
+          recipe.id,
+          recipe.version,
+          t.logIn,
+          t.loginMethodGone(chosen.method),
+        );
+      if (
+        !loggedIn &&
+        chosen.mode === "auto" &&
+        recipe.login &&
+        given &&
+        canLogIn(given, chosen.method)
+      ) {
+        const { method } = chosen;
         // Erst hier geholt: eine Quelle startet ihr Programm nur, wenn wirklich ein Login nötig ist (Issue #65)
         await ctx.step(t.logIn, async () => {
           const credentials = typeof given === "function" ? await given() : given;
+          // Passwort und TOTP gehören zum Weg „password“; ein Code-Weg bekommt sie nicht, auch wenn sie noch am Konto sind
+          const { password, totpSecret } = method === "password" ? credentials : { password: "" };
           return recipe.login!(
-            { ...ctx, ...totpAccess(credentials.totpSecret, t) },
-            { username: credentials.username, password: credentials.password },
+            { ...ctx, ...totpAccess(totpSecret, t) },
+            { method, username: credentials.username, password },
           );
         });
         loggedIn = await ctx.step(t.checkLogin, () => recipe.isLoggedIn(ctx));

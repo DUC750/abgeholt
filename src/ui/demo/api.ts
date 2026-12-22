@@ -4,7 +4,12 @@
  * Pausen; GitHub fragt beim ersten Abruf einen Code ab, damit man den Dialog sieht. Neuladen setzt alles zurück.
  */
 import type { Account, Run } from "../api.ts";
-import { credentialFields, credentialSourceRoutes, secretNamesOf } from "./credentials.ts";
+import {
+  credentialFields,
+  credentialSourceRoutes,
+  loginMethodOf,
+  secretNamesOf,
+} from "./credentials.ts";
 import { type DemoState, daysAgo, initialState, recipes, targetTemplates } from "./data.ts";
 import { delivery, deliveryList } from "./deliveries.ts";
 import { releaseAccount } from "./held-invoices.ts";
@@ -279,6 +284,7 @@ function createAccount(b: Body) {
     name: String(b.name),
     secretNames: secretNamesOf(b),
     ...credentialFields(b),
+    loginMethod: loginMethodOf(b, null),
     sessionSavedAt: null,
     startDate: typeof b.startDate === "string" ? b.startDate : null,
     login: null,
@@ -302,6 +308,7 @@ function updateAccount(id: string, b: Body) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) throw new DemoError("Konto nicht gefunden");
   if (typeof b.name === "string") a.name = b.name;
+  a.loginMethod = loginMethodOf(b, a.loginMethod);
   if (b.credentialMode === "source" || b.credentialMode === "stored")
     Object.assign(a, credentialFields(b));
   return account(id);

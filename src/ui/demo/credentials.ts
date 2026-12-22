@@ -25,3 +25,7 @@ export const secretNamesOf = (b: Body) =>
   Object.entries((b.secrets ?? {}) as Record<string, string>)
     .filter(([k, v]) => v && !(b.credentialMode === "source" && k.startsWith("login.")))
     .map(([k]) => k);
+
+/** Gewählter Anmeldeweg aus dem Body; ohne Wahl bleibt der bisherige */
+export const loginMethodOf = (b: Body, previous: Account["loginMethod"]) =>
+  typeof b.loginMethod === "string" ? (b.loginMethod as Account["loginMethod"]) : previous;

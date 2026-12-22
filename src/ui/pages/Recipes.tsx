@@ -8,6 +8,7 @@ import { Button } from "../components/button.tsx";
 import { cn } from "../components/cn.ts";
 import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
+import { loginMethodLabel } from "../login-method.ts";
 import { createAccountFor } from "../navigation.ts";
 import { m } from "../paraglide/messages.js";
 import { getLocale } from "../paraglide/runtime.js";
@@ -254,6 +255,28 @@ const Card = (props: { recipe: Recipe; accountCount: number; onOpen: () => void 
   </button>
 );
 
+/** Anmeldewege des Rezepts: was Abgeholt selbst kann und was nur im Login-Fenster geht */
+const LoginMethods = (props: { recipe: Recipe }) => {
+  const labels = (mode: "auto" | "window") =>
+    props.recipe.loginMethods
+      .filter((o) => o.mode === mode)
+      .map((o) => loginMethodLabel(o.method))
+      .join(", ");
+  return (
+    <div class="text-meta text-muted-foreground">
+      <Show when={labels("auto")}>
+        <p>{m.catalog_login_auto({ methods: labels("auto") })}</p>
+      </Show>
+      <Show when={labels("window")}>
+        <p>{m.catalog_login_window({ methods: labels("window") })}</p>
+      </Show>
+      <Show when={props.recipe.loginMethods.length === 0}>
+        <p>{m.catalog_login_window_all()}</p>
+      </Show>
+    </div>
+  );
+};
+
 const Details = (props: { recipe: Recipe; accountCount: number; onClose: () => void }) => {
   const isOwn = () => props.recipe.origin === "own";
   const [source, setSource] = createSignal<string | null>(null);
@@ -325,6 +348,9 @@ const Details = (props: { recipe: Recipe; accountCount: number; onClose: () => v
         <ErrorMessage text={sourceAction.error()} />
         <Show when={isOwn()}>
           <Submission id={props.recipe.id} />
+        </Show>
+        <Show when={props.recipe.kind === "browser"}>
+          <LoginMethods recipe={props.recipe} />
         </Show>
         <Show when={props.recipe.hosts.length > 0}>
           <p class="text-meta text-muted-foreground">

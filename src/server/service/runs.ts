@@ -1,6 +1,7 @@
 /** Abrufe: Rezept ausführen, Rechnungen speichern, Fragen an den Nutzer. Teil von createService (../service.ts). */
 import { and, desc, eq } from "drizzle-orm";
 import { executeRecipe } from "../../recipe/execute.ts";
+import { accountLoginMethod } from "../../recipe/login-methods.ts";
 import { waitForCode } from "../../recipe/mail-code.ts";
 import { type RunTexts, runTexts } from "../../recipe/run-texts.ts";
 import { accounts, deliveries, invoices, runs } from "../db/schema.ts";
@@ -85,12 +86,13 @@ export async function startRun(c: Ctx, accountId: string, input: { since?: strin
 /** Führt das Rezept aus und schreibt das Ergebnis an den Abruf. */
 async function executeRun(c: Ctx, scope: Scope) {
   const { account, accountId, recipe } = scope;
-  const { secrets, credentials } = await readAccess(c, account);
+  const { secrets, credentials } = await readAccess(c, account, recipe);
   const known = knownInvoiceIds(c, recipe.id);
   const result = await executeRecipe({
     recipe,
     secrets,
     credentials,
+    loginMethod: account.loginMethod,
     session: await loadSession(c, account),
     onSession: (session) => saveSession(c, accountId, session),
     browser: c.options.browser,
@@ -106,14 +108,16 @@ async function executeRun(c: Ctx, scope: Scope) {
 }
 
 /** Geheimnisse des Rezepts und Zugangsdaten für den automatischen Login */
-export async function readAccess(c: Ctx, account: AccountRow) {
+export async function readAccess(c: Ctx, account: AccountRow, recipe: Recipe) {
   const stored = await c.cipher.decrypt(account.secretsCiphertext);
   const secrets = Object.fromEntries(
     Object.entries(stored).filter(([k]) => !k.startsWith("login.")),
   );
   // Quelle: das Programm startet erst im Schritt Anmelden, wenn die Sitzung nicht mehr gilt (Issue #65)
+  const chosen = accountLoginMethod(recipe, account.loginMethod);
+  const needsPassword = chosen.mode !== "auto" || chosen.method === "password";
   if (account.credentialMode === "source")
-    return { secrets, credentials: () => resolveAccountCredentials(c, account) };
+    return { secrets, credentials: () => resolveAccountCredentials(c, account, needsPassword) };
   const credentials = stored[LOGIN_KEYS.username]
     ? {
         username: stored[LOGIN_KEYS.username]!,

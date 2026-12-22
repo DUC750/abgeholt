@@ -242,7 +242,9 @@ export async function testRecipe(
   const portal = openPortals(c).get(id);
   if (portal) await portal.context.storageState().then((s) => savePortalSession(c, id, s));
 
-  const access = account ? await readAccess(c, account) : { secrets: {}, credentials: null };
+  const access = account
+    ? await readAccess(c, account, recipe)
+    : { secrets: {}, credentials: null };
   const log: string[] = [];
   const listed: InvoiceRef[] = [];
   const samples: { id: string; kind: string; bytes: number; filename: string | null }[] = [];
@@ -263,6 +265,7 @@ export async function testRecipe(
     recipe: probeRecipe,
     secrets: access.secrets,
     credentials: access.credentials,
+    loginMethod: account?.loginMethod,
     session: account ? await loadSession(c, account) : await loadPortalSession(c, id),
     onSession: (s) => (account ? saveSession(c, account.id, s) : savePortalSession(c, id, s)),
     browser: c.options.browser,

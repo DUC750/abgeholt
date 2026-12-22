@@ -31,6 +31,17 @@ const readmes = import.meta.glob<string>("../../../recipes/*/*/README.md", {
   eager: true,
 });
 
+/** Wie offeredLoginMethods in src/recipe/login-methods.ts, aus dem Quelltext statt aus dem geladenen Rezept */
+function loginMethodsFrom(source: string): Recipe["loginMethods"] {
+  const declared = source.match(/\bloginMethods: \{([^}]*)\}/)?.[1];
+  if (declared === undefined)
+    return /\basync login\(/.test(source) ? [{ method: "password", mode: "auto" }] : [];
+  return [...declared.matchAll(/"?([a-z-]+)"?: "(auto|window)"/g)].map(([, method, mode]) => ({
+    method,
+    mode,
+  })) as Recipe["loginMethods"];
+}
+
 export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) => {
   const id = recipeIdFromPath(path.split("/").slice(-3, -1).join("/"));
   const field = (name: string) => source.match(new RegExp(`${name}: "([^"]+)"`))?.[1];
@@ -39,6 +50,7 @@ export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) =>
     name: t[1]!,
     label: t[2]!,
   }));
+  const loginMethods = kind === "browser" ? loginMethodsFrom(source) : [];
   return {
     id,
     name: field("name") ?? id,
@@ -46,7 +58,10 @@ export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) =>
     version: field("version") ?? "1.0.0",
     readme: readmes[path.replace("recipe.ts", "README.md")] ?? null,
     secrets,
-    autoLogin: kind === "browser" && /\basync login\(/.test(source),
+    autoLogin: loginMethods.some((o) => o.mode === "auto"),
+    loginMethods,
+    defaultLoginMethod:
+      (loginMethods.find((o) => o.mode === "auto") ?? loginMethods[0])?.method ?? null,
     origin: "builtin" as const,
     hosts: [],
     country: countryOfRecipe(id),
@@ -245,6 +260,7 @@ export function initialState(): DemoState {
       credentialMode: "stored",
       credentialTemplate: null,
       credentialRef: null,
+      loginMethod: null,
       // Die Sitzung des Handyvertrags ist älter als der Abruf: nächster Schritt „Anmelden“
       sessionSavedAt:
         sample.recipe === "cloudflare" ? null : daysAgo(sample.recipe === "smartmobil-de" ? 40 : 2),

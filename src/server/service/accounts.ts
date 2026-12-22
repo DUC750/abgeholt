@@ -1,7 +1,8 @@
 /** Konten: Geheimnisse und Zugangsdaten (verschlüsselt), Sitzung, Login-Fenster. Teil von createService (../service.ts). */
 import { asc, desc, eq } from "drizzle-orm";
 import type { Session } from "../../recipe/browser.ts";
-import type { Recipe } from "../../recipe/contract.ts";
+import type { LoginMethod, Recipe } from "../../recipe/contract.ts";
+import { canLogInAutomatically, offeredLoginMethods } from "../../recipe/login-methods.ts";
 import { interactiveLogin, type LoginResult } from "../../recipe/login-window.ts";
 import { parseTotpSecret } from "../../recipe/totp.ts";
 import { accounts, runs } from "../db/schema.ts";
@@ -12,9 +13,18 @@ import { discardForDeletedAccount } from "./target-accounts.ts";
 
 function allowedSecretNames(recipe: Recipe): Set<string> {
   const names = new Set((recipe.secrets ?? []).map((s) => s.name));
-  if (recipe.kind === "browser" && recipe.login)
-    for (const k of Object.values(LOGIN_KEYS)) names.add(k);
+  if (canLogInAutomatically(recipe)) for (const k of Object.values(LOGIN_KEYS)) names.add(k);
   return names;
+}
+
+function checkLoginMethod(recipe: Recipe, method: LoginMethod | undefined) {
+  if (method && !offeredLoginMethods(recipe).some((o) => o.method === method))
+    throw new ServiceError(
+      400,
+      "login_method_not_offered",
+      `Das Rezept bietet diesen Anmeldeweg nicht an: ${method}`,
+      { params: { method } },
+    );
 }
 
 async function accountView(c: Ctx, row: typeof accounts.$inferSelect) {
@@ -39,6 +49,8 @@ async function accountView(c: Ctx, row: typeof accounts.$inferSelect) {
     credentialMode: row.credentialMode,
     credentialTemplate: row.credentialTemplate,
     credentialRef: row.credentialRef,
+    /** Gewählter Anmeldeweg; null: nie gewählt, dann gilt die Vorgabe des Rezepts */
+    loginMethod: row.loginMethod,
     /** Browser-Rezepte: gespeicherte Sitzung und wann */
     sessionSavedAt: row.sessionSavedAt,
     /** Erster Tag, ab dem Rechnungen geholt werden; null bei älteren Konten (dann ein Jahr zurück) */
@@ -87,10 +99,12 @@ export async function createAccount(
     credentialMode?: "stored" | "source";
     credentialTemplate?: string;
     credentialRef?: string;
+    loginMethod?: LoginMethod;
   },
 ) {
   const { db, cipher, recipeOrThrow } = c;
   const recipe = recipeOrThrow(input.recipeId);
+  checkLoginMethod(recipe, input.loginMethod);
   const id = crypto.randomUUID();
   const mode = input.credentialMode ?? "stored";
   const source =
@@ -114,6 +128,7 @@ export async function createAccount(
       credentialMode: mode,
       credentialTemplate: source?.templateId ?? null,
       credentialRef: source?.ref ?? null,
+      loginMethod: input.loginMethod ?? null,
       startDate: input.startDate ?? null,
     })
     .run();
@@ -129,6 +144,7 @@ export async function updateAccount(
     credentialMode?: "stored" | "source";
     credentialTemplate?: string;
     credentialRef?: string;
+    loginMethod?: LoginMethod;
   },
 ) {
   const { db, cipher, recipeOrThrow } = c;
@@ -136,6 +152,8 @@ export async function updateAccount(
   const recipe = recipeOrThrow(row.recipeId);
   const patch: Partial<typeof accounts.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  checkLoginMethod(recipe, input.loginMethod);
+  if (input.loginMethod) patch.loginMethod = input.loginMethod;
   const mode = input.credentialMode ?? row.credentialMode;
   const source =
     mode === "source"

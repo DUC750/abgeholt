@@ -6,6 +6,7 @@
  */
 import { execFile } from "node:child_process";
 import type { Recipe } from "../../recipe/contract.ts";
+import { canLogInAutomatically } from "../../recipe/login-methods.ts";
 import {
   CREDENTIAL_SOURCE_COMMANDS,
   type CredentialSourceTemplate,
@@ -27,6 +28,8 @@ interface ResolveOptions {
   env?: Record<string, string | undefined>;
   timeoutMs?: number;
   maxOutputBytes?: number;
+  /** false bei einem Anmeldeweg mit Code: Der Eintrag darf ohne Passwort sein, und keines wird weitergegeben */
+  needsPassword?: boolean;
 }
 
 const invalidOutput = (message = "Zugangsdaten-Quelle liefert keine gültigen Zugangsdaten") =>
@@ -139,7 +142,7 @@ export function validateCredentialSource(
   templateId: string | undefined,
   ref: string | undefined,
 ) {
-  if (recipe.kind !== "browser" || typeof recipe.login !== "function")
+  if (!canLogInAutomatically(recipe))
     throw new ServiceError(
       400,
       "credential_source_login_only",
@@ -178,8 +181,9 @@ export async function resolveCredentialSource(
   if (template.success !== undefined && readPath(parsed, template.success) !== true)
     throw invalidOutput("Zugangsdaten-Quelle meldet keinen Erfolg");
   const username = readPath(parsed, template.fields.username);
-  const password = readPath(parsed, template.fields.password);
   if (typeof username !== "string" || username.length === 0) throw invalidOutput();
+  if (options.needsPassword === false) return { username, password: "" };
+  const password = readPath(parsed, template.fields.password);
   if (typeof password !== "string" || password.length === 0) throw invalidOutput();
   const totp = template.fields.totp ? readPath(parsed, template.fields.totp) : undefined;
   if (totp !== undefined && totp !== null && typeof totp !== "string") throw invalidOutput();
@@ -193,6 +197,7 @@ export async function resolveCredentialSource(
 export async function resolveAccountCredentials(
   c: Ctx,
   account: { credentialTemplate: string | null; credentialRef: string | null },
+  needsPassword: boolean,
 ): Promise<ResolvedCredentials> {
   const template = (c.options.credentialSources ?? []).find(
     (t) => t.id === account.credentialTemplate,
@@ -204,6 +209,7 @@ export async function resolveAccountCredentials(
     env: c.options.credentialSourceEnv ?? process.env,
     timeoutMs: c.options.credentialSourceTimeoutMs,
     maxOutputBytes: c.options.credentialSourceMaxOutputBytes,
+    needsPassword,
   });
 }
 

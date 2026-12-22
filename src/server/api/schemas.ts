@@ -1,5 +1,6 @@
 /** Schemas und Bausteine der REST-API (OpenAPI über Zod). */
 import { z } from "@hono/zod-openapi";
+import { AUTOMATIC_LOGIN_METHODS, WINDOW_LOGIN_METHODS } from "../../recipe/login-methods.ts";
 
 /** Die in eine Meldung eingesetzten Werte (Issue #80) */
 const messageParams = z.record(z.string(), z.union([z.string(), z.number()]));
@@ -45,6 +46,8 @@ export const Run = z
   })
   .openapi("Run");
 
+const loginMethod = z.enum([...AUTOMATIC_LOGIN_METHODS, ...WINDOW_LOGIN_METHODS]);
+
 export const Recipe = z
   .object({
     id: z.string(),
@@ -53,6 +56,14 @@ export const Recipe = z
     kind: z.enum(["api", "browser"]),
     secrets: z.array(z.object({ name: z.string(), label: z.string() })),
     autoLogin: z.boolean().describe("Kann sich mit hinterlegten Zugangsdaten selbst anmelden"),
+    loginMethods: z
+      .array(z.object({ method: loginMethod, mode: z.enum(["auto", "window"]) }))
+      .describe(
+        "Anmeldewege des Portals in der Reihenfolge des Rezepts; auto: Abgeholt meldet sich selbst an, window: nur im Login-Fenster. Leer: Das Rezept nennt keine",
+      ),
+    defaultLoginMethod: loginMethod
+      .nullable()
+      .describe("Weg eines Kontos, an dem keiner gewählt ist; null, wenn das Rezept keine nennt"),
     readme: z.string().nullable(),
     origin: z
       .enum(["builtin", "own"])
@@ -88,6 +99,9 @@ export const Account = z
       .describe(
         "Vom Nutzer bestätigter Verweis für die Vorlage (Domain oder Eintrags-ID), kein Geheimnis",
       ),
+    loginMethod: loginMethod
+      .nullable()
+      .describe("Gewählter Anmeldeweg; null: nie gewählt, dann gilt die Vorgabe des Rezepts"),
     sessionSavedAt: z.string().nullable(),
     startDate: z
       .string()
@@ -133,7 +147,12 @@ const secrets = z
   .describe(
     "Geheimnisse des Rezepts und Zugangsdaten (login.username, login.password, login.totp); leer behält, - löscht. Bei credentialMode source werden login.* nicht gespeichert",
   );
-const credentialSource = {
+const accountLogin = {
+  loginMethod: loginMethod
+    .optional()
+    .describe(
+      "Anmeldeweg aus loginMethods des Rezepts. Ohne Wahl gilt password, wenn das Rezept es automatisch kann, sonst der erste automatische Weg",
+    ),
   credentialMode: z
     .enum(["stored", "source"])
     .optional()
@@ -158,7 +177,7 @@ export const AccountCreate = z
     recipeId: z.string(),
     name: z.string().min(1).max(100),
     secrets,
-    ...credentialSource,
+    ...accountLogin,
     startDate: z
       .string()
       .date()
@@ -173,7 +192,7 @@ export const AccountUpdate = z
   .object({
     name: z.string().min(1).max(100).optional(),
     secrets,
-    ...credentialSource,
+    ...accountLogin,
   })
   .strict()
   .openapi("AccountUpdate");

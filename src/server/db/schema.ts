@@ -7,6 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { LoginMethod } from "../../recipe/contract.ts";
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
@@ -23,6 +24,11 @@ export const accounts = sqliteTable("accounts", {
   credentialTemplate: text("credential_template"),
   /** Vom Nutzer bestätigter Verweis für die Vorlage (Domain oder Eintrags-ID), kein Geheimnis */
   credentialRef: text("credential_ref"),
+  /**
+   * Gewählter Anmeldeweg (LoginMethod in src/recipe/contract.ts), kein Geheimnis; null: nie gewählt, dann gilt die
+   * Vorgabe des Rezepts
+   */
+  loginMethod: text("login_method").$type<LoginMethod>(),
   /** Browser-Rezepte: Sitzung (Playwright storageState) als Chiffrat */
   sessionCiphertext: text("session_ciphertext"),
   sessionSavedAt: text("session_saved_at"),
