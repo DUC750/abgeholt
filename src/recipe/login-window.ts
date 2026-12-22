@@ -31,6 +31,9 @@ export type LoginResult =
 const loginFlow =
   /(log-?in|sign-?in|sign_in|session|two-factor|2fa|mfa|otp|verify|verif|challenge|auth|captcha|passkey|webauthn|ap\/)/i;
 
+/** Neue Nutzungsbedingungen mitten in der Anmeldung: Der Nutzer liest sie, das Fenster darf sie nicht wegladen */
+const termsPage = /\/(consent|terms)(\/|$)/i;
+
 /** Seiten der Fremd-Anmeldungen; manche ihrer Pfade (login.live.com/ppsecure) erkennt `loginFlow` nicht */
 const PROVIDER_HOSTS: Partial<Record<LoginMethod, string[]>> = {
   google: ["accounts.google.com"],
@@ -42,7 +45,9 @@ const PROVIDER_HOSTS: Partial<Record<LoginMethod, string[]>> = {
 export function inLoginFlow(recipe: BrowserRecipe, address: string): boolean {
   const url = new URL(address);
   const providers = offeredLoginMethods(recipe).flatMap((o) => PROVIDER_HOSTS[o.method] ?? []);
-  return providers.includes(url.hostname) || loginFlow.test(url.pathname);
+  return (
+    providers.includes(url.hostname) || loginFlow.test(url.pathname) || termsPage.test(url.pathname)
+  );
 }
 
 export async function interactiveLogin(options: {

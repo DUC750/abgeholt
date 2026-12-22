@@ -253,7 +253,15 @@ describe("Rezept setapp: Sitzung läuft mitten im Abruf ab", () => {
 
 describe("Rezept setapp: Anmeldewege", () => {
   /** MacPaw ID als Attrappe: E-Mail, dann Passwort oder Code; jedes Passwort außer „richtig“ wird abgelehnt */
-  async function signIn(credentials: Credentials) {
+  async function signIn(
+    credentials: Credentials,
+    portal: {
+      macpaw?: string;
+      foreign?: string;
+      staleToken?: boolean;
+      signedInAtMacPaw?: boolean;
+    } = {},
+  ) {
     const browser = await chromium.launch();
     const passwords: string[] = [];
     const codes: string[] = [];
@@ -273,15 +281,22 @@ describe("Rezept setapp: Anmeldewege", () => {
             body: '<script>location.replace("https://id.macpaw.com/sign-in")</script>',
           });
         if (url.host === "id.macpaw.com")
-          return route.fulfill({ contentType: "text/html", body: MACPAW_PAGE });
+          return route.fulfill({ contentType: "text/html", body: portal.macpaw ?? MACPAW_PAGE });
+        if (url.host === "sso.example.org")
+          return route.fulfill({ contentType: "text/html", body: portal.foreign });
         return route.fulfill({ contentType: "text/html", body: "<h1>Setapp</h1>" });
       });
-      const signedIn = () => codes.includes("123456") || passwords.includes("richtig");
+      const signedIn = () =>
+        portal.signedInAtMacPaw || codes.includes("123456") || passwords.includes("richtig");
+      const tokenGiven = () => signedIn() || portal.staleToken;
       context.request.post = (async () => ({
-        ok: signedIn,
-        status: () => (signedIn() ? 200 : 401),
+        ok: tokenGiven,
+        status: () => (tokenGiven() ? 200 : 401),
         json: async () => ({ accessToken: "t" }),
       })) as unknown as typeof context.request.post;
+      context.request.get = (async () => ({
+        ok: signedIn,
+      })) as unknown as typeof context.request.get;
       const base = baseContext(recipe, {
         secrets: {},
         mailCode: async () => {
@@ -319,5 +334,37 @@ describe("Rezept setapp: Anmeldewege", () => {
     });
     expect(result.error?.message).toContain("rejected the password");
     expect(result).toMatchObject({ passwords: ["falsch"], codes: [], mailsRead: 0 });
+  });
+
+  it("meldet neu an, wenn Setapp noch ein abgelaufenes Token liefert, statt fertig zu melden", async () => {
+    const result = await signIn(
+      { method: "password", username: "u@example.com", password: "richtig" },
+      { staleToken: true },
+    );
+    expect(result).toMatchObject({ error: null, passwords: ["richtig"] });
+  });
+
+  it("gibt nichts ein, wenn die Sitzung bei MacPaw ID noch gilt und die Seite gleich zurückkehrt", async () => {
+    const back = `<script>setTimeout(() => location.replace("https://account.setapp.com/"), 800)</script>`;
+    const result = await signIn(
+      { method: "password", username: "u@example.com", password: "richtig" },
+      { macpaw: back, signedInAtMacPaw: true },
+    );
+    expect(result).toMatchObject({ error: null, passwords: [] });
+  });
+
+  it("gibt das Passwort keiner anderen Seite, auf die MacPaw ID umleitet", async () => {
+    const elsewhere = MACPAW_PAGE.replace(
+      'main.innerHTML = \'<input type="password">',
+      "if (location.host === 'id.macpaw.com') return location.replace('https://sso.example.org/'); main.innerHTML = '<input type=\"password\">",
+    );
+    expect(elsewhere).not.toBe(MACPAW_PAGE);
+    const foreign = `<input type="password"><button onclick="sendPassword(document.querySelector('input').value)">Sign in</button>`;
+    const result = await signIn(
+      { method: "password", username: "u@example.com", password: "geheim" },
+      { macpaw: elsewhere, foreign },
+    );
+    expect(result.error?.message).toContain("Not on MacPaw ID but on sso.example.org");
+    expect(result.passwords).toEqual([]);
   });
 });

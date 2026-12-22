@@ -28,4 +28,4 @@ export const secretNamesOf = (b: Body) =>
 
 /** Gewählter Anmeldeweg aus dem Body; ohne Wahl bleibt der bisherige */
 export const loginMethodOf = (b: Body, previous: Account["loginMethod"]) =>
-  typeof b.loginMethod === "string" ? (b.loginMethod as Account["loginMethod"]) : previous;
+  b.loginMethod === undefined ? previous : (b.loginMethod as Account["loginMethod"]);

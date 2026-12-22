@@ -5,7 +5,11 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Credentials, defineBrowserRecipe } from "../src/recipe/contract.ts";
+import {
+  type BrowserRecipe,
+  type Credentials,
+  defineBrowserRecipe,
+} from "../src/recipe/contract.ts";
 import { createApp } from "../src/server/app.ts";
 import { parseCredentialSourceTemplate } from "../src/server/credential-sources.ts";
 import { openDb } from "../src/server/db/index.ts";
@@ -16,6 +20,8 @@ import { testDir } from "./helpers.ts";
 describe("Anmeldeweg am Konto", () => {
   let service: Service;
   let calls: Credentials[];
+  /** Das Rezept im Dienst; ein Test ändert seine Wege, wie es eine neue Fassung täte */
+  let recipe: BrowserRecipe;
   let close: () => void;
   let cleanup: () => Promise<void>;
 
@@ -23,7 +29,7 @@ describe("Anmeldeweg am Konto", () => {
     const t = await testDir("login-methods-service");
     cleanup = t.cleanup;
     calls = [];
-    const recipe = defineBrowserRecipe({
+    recipe = defineBrowserRecipe({
       id: "wege-de",
       name: "Wege",
       version: "1.0.0",
@@ -111,6 +117,38 @@ describe("Anmeldeweg am Konto", () => {
     const withCode = await service.createAccount({ ...source, loginMethod: "email-code" });
     expect((await fetchOnce(withCode.id)).status).toBe("ok");
     expect(calls).toEqual([{ method: "email-code", username: "quelle", password: "" }]);
+  });
+
+  it("bleibt speicherbar, wenn das Rezept nur noch Wege im Login-Fenster hat, die Quelle bleibt unberührt", async () => {
+    const account = await service.createAccount({
+      recipeId: "wege-de",
+      name: "Quelle",
+      credentialMode: "source",
+      credentialTemplate: "bw",
+      credentialRef: "example.com",
+      loginMethod: "password",
+    });
+    recipe.loginMethods = { google: "window" };
+    const changed = await service.updateAccount(account.id, { name: "Neu", loginMethod: "google" });
+    expect(changed).toMatchObject({
+      name: "Neu",
+      loginMethod: "google",
+      credentialMode: "source",
+      credentialTemplate: "bw",
+      credentialRef: "example.com",
+    });
+  });
+
+  it("vergisst die Wahl mit null, etwa wenn das Rezept keine Wege mehr nennt", async () => {
+    const account = await service.createAccount({
+      recipeId: "wege-de",
+      name: "Wege",
+      loginMethod: "google",
+    });
+    recipe.loginMethods = undefined;
+    recipe.login = undefined;
+    const changed = await service.updateAccount(account.id, { loginMethod: null });
+    expect(changed.loginMethod).toBeNull();
   });
 
   it("weist einen Weg ab, den das Rezept nicht anbietet", async () => {

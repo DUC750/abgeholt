@@ -26,10 +26,10 @@ function startDateFrom(form: FormData) {
   return localDay(365);
 }
 
-/** Anmeldeweg aus dem Formular; ohne Auswahl (nur ein Weg) bleibt es bei der Vorgabe des Rezepts */
+/** Anmeldeweg aus dem Formular; ohne Feld (nur ein Weg) bleibt alles, wie es ist, ein leeres vergisst die Wahl */
 function loginMethodFrom(form: FormData) {
   const loginMethod = form.get("loginMethod");
-  return loginMethod ? { loginMethod: String(loginMethod) } : {};
+  return loginMethod === null ? {} : { loginMethod: String(loginMethod) || null };
 }
 
 /** Zugangsdaten-Felder der Änderung; ein Weg im Login-Fenster zeigt keine, dann bleiben die gespeicherten */

@@ -174,11 +174,13 @@ const CredentialFields = (props: {
  * Auswahl, außer der gespeicherte Weg ist weggefallen: Dann soll der Nutzer den neuen bewusst speichern.
  */
 export const LoginFields = (props: { account: Account | null; recipe: Recipe }) => {
-  const [picked, setPicked] = createSignal<string | null>(null);
+  // Mit Rezept: Nach einem Wechsel des Rezepts gilt dessen Vorgabe, nicht die Wahl beim vorigen
+  const [picked, setPicked] = createSignal<{ recipeId: string; method: string } | null>(null);
+  const pickedHere = () => (picked()?.recipeId === props.recipe.id ? picked()!.method : null);
   const offered = () => props.recipe.loginMethods;
   const saved = () => props.account?.loginMethod ?? null;
   const find = (method: string | null) => offered().find((o) => o.method === method);
-  const active = () => find(picked()) ?? find(saved()) ?? find(props.recipe.defaultLoginMethod);
+  const active = () => find(pickedHere()) ?? find(saved()) ?? find(props.recipe.defaultLoginMethod);
   const gone = () => {
     const method = saved();
     return method && !find(method) ? method : null;
@@ -192,11 +194,14 @@ export const LoginFields = (props: { account: Account | null; recipe: Recipe }) 
           </p>
         )}
       </Show>
+      <Show when={gone() && offered().length === 0}>
+        <input type="hidden" name="loginMethod" value="" />
+      </Show>
       <Show when={offered().length > 1 || (gone() && offered().length > 0)}>
         <Select
           label={m.login_method_label()}
           name="loginMethod"
-          onChange={(e) => setPicked(e.currentTarget.value)}
+          onChange={(e) => setPicked({ recipeId: props.recipe.id, method: e.currentTarget.value })}
         >
           <For each={offered()}>
             {(o) => (

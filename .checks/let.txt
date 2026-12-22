@@ -50,7 +50,6 @@
 1 recipes/global/claude/recipe.ts let token
 1 recipes/global/cloudflare/recipe.ts let page
 1 recipes/global/github/recipe.ts let pageNo
-1 recipes/global/setapp/recipe.ts let i
 1 recipes/global/skool/recipe.ts let clicks
 1 recipes/global/skool/recipe.ts let container
 1 recipes/global/skool/recipe.ts let found

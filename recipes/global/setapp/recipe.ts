@@ -58,6 +58,14 @@ async function accessToken(request: APIRequestContext): Promise<string | null> {
   return (await readSession(request)).token;
 }
 
+/** Ein abgelaufenes Token steht noch in der Sitzung; erst die API sagt, ob es gilt */
+async function sessionValid(request: APIRequestContext): Promise<boolean> {
+  const token = await accessToken(request);
+  if (!token) return false;
+  const me = await request.get("https://user-api.setapp.com/v2/me", { headers: apiHeaders(token) });
+  return me.ok();
+}
+
 /**
  * Im Abruf: keine Sitzung heißt „Anmeldung nötig“; eine Antwort mit anderem Fehlerstatus oder ohne JSON (etwa eine
  * Wartungsseite) ist ein gewöhnlicher Fehler
@@ -197,12 +205,18 @@ async function submitPassword(
   page: Page,
   password: string,
 ): Promise<"accepted" | "rejected" | "unknown"> {
+  assertMacPaw(page);
   await page.locator('input[type="password"]').fill(password);
   await page.getByRole("button", { name: LABEL.signIn }).click();
   const accepted = page
-    .waitForURL((url) => url.host !== MACPAW_ID || url.pathname.includes("passkey"), {
-      timeout: 20_000,
-    })
+    .waitForURL(
+      (url) =>
+        url.host === new URL(ACCOUNT).host ||
+        (url.host === MACPAW_ID && /passkey|consent|terms/i.test(url.pathname)),
+      {
+        timeout: 20_000,
+      },
+    )
     .then(() => "accepted" as const);
   const rejected = page
     .locator('input[type="password"][aria-invalid="true"]')
@@ -213,9 +227,17 @@ async function submitPassword(
   return Promise.any([accepted, rejected]).catch(() => "unknown" as const);
 }
 
+/** Vor jeder Eingabe: E-Mail, Passwort und Code gehen nur an MacPaw ID, nicht an eine Seite, auf die es umleitet */
+function assertMacPaw(page: Page) {
+  const url = new URL(page.url());
+  if (url.protocol !== "https:" || url.host !== MACPAW_ID)
+    throw new Error(`Not on MacPaw ID but on ${url.host}: please log in in the login window`);
+}
+
 /** Einmalcode eintippen; oft schickt die Seite ihn dann selbst ab, sonst ein Klick auf den Knopf */
 async function typeCode(page: Page, codeField: Locator, code: string) {
   // Ein Feld oder ein Feld je Ziffer: Tippen füllt beides
+  assertMacPaw(page);
   await codeField.click();
   await page.keyboard.type(code, { delay: 50 });
   await page.waitForTimeout(2000);
@@ -244,27 +266,25 @@ export default defineBrowserRecipe({
   },
   hosts: [MACPAW_ID, "account.setapp.com", "user-api.setapp.com", PADDLE_HOST],
 
-  async isLoggedIn({ context }) {
-    const token = await accessToken(context.request);
-    if (!token) return false;
-    // Ein abgelaufenes Token steht noch in der Sitzung; erst die API sagt, ob es gilt
-    const me = await context.request.get("https://user-api.setapp.com/v2/me", {
-      headers: apiHeaders(token),
-    });
-    return me.ok();
-  },
+  isLoggedIn: ({ context }) => sessionValid(context.request),
 
   async login({ page, step, mail }, { method, username, password }) {
     const signedIn = async () =>
       new URL(page.url()).host === new URL(ACCOUNT).host &&
-      Boolean(await accessToken(page.context().request));
+      (await sessionValid(page.context().request));
+
+    const emailField = page
+      .getByRole("textbox", { name: /e-?mail/i })
+      .or(page.getByPlaceholder(/e-?mail/i))
+      .first();
 
     const alreadySignedIn = await step("Open login page", async () => {
       // account.setapp.com leitet zur Anmeldung bei MacPaw ID (id.macpaw.com) weiter. Gilt die Sitzung bei MacPaw ID
       // noch, kommt die Seite ohne Eingabe gleich zurück
       await page.goto(`${ACCOUNT}/signin`);
-      for (let i = 0; i < 20; i++) {
-        if (new URL(page.url()).host === MACPAW_ID) {
+      for (const _ of Array.from({ length: 20 })) {
+        // Erst das Feld zählt: Mit gültiger Sitzung bei MacPaw ID ist dessen Seite nur kurz zu sehen
+        if (new URL(page.url()).host === MACPAW_ID && (await emailField.isVisible())) {
           await closeCookieBanner(page);
           return false;
         }
@@ -276,11 +296,8 @@ export default defineBrowserRecipe({
     if (alreadySignedIn) return;
 
     await step("Enter email", async () => {
-      await page
-        .getByRole("textbox", { name: /e-?mail/i })
-        .or(page.getByPlaceholder(/e-?mail/i))
-        .first()
-        .fill(username);
+      assertMacPaw(page);
+      await emailField.fill(username);
       await page.getByRole("button", { name: LABEL.continue }).click();
     });
     const passwordField = page.locator('input[type="password"]');
@@ -337,7 +354,7 @@ export default defineBrowserRecipe({
       // Nach der Anmeldung bietet MacPaw ID einen Passkey an; das Rezept überspringt ihn. Neue Nutzungsbedingungen
       // nimmt das Rezept nicht an: Das muss der Nutzer im Login-Fenster selbst tun
       const skipPasskey = page.locator('[data-qa="passkey-setup-skip"]');
-      for (let i = 0; i < 40; i++) {
+      for (const _ of Array.from({ length: 40 })) {
         if (await signedIn()) return;
         if (await skipPasskey.isVisible().catch(() => false)) {
           await skipPasskey.click().catch(() => {});

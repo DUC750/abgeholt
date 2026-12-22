@@ -2,11 +2,25 @@
  * Anmeldeweg im Kontodialog und im Katalog (#143, #144): Die Auswahl zeigt alle Wege des Rezepts, darunter stehen nur
  * die Felder des gewählten. Als Beispiel dient das Rezept Setapp.
  */
+import { Database } from "bun:sqlite";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
 import { testDir, uiContext, uiPoll } from "./helpers.ts";
 import { buildUi } from "./ui-build.ts";
+
+/** Eigenes Rezept mit denselben Wegen wie Setapp, um im Formular zwischen beiden zu wechseln */
+const OWN_RECIPE = `export default {
+  id: "zweites", name: "Zweites", version: "1.0.0", kind: "browser", loginUrl: "https://example.com",
+  loginMethods: { password: "auto", "email-code": "auto" },
+  async isLoggedIn() { return false; },
+  async login() {},
+  async listInvoices() { return []; },
+  async download() { return { bytes: new Uint8Array() }; },
+};
+`;
 
 describe("Anmeldeweg in der Oberfläche", () => {
   let uiDir: string;
@@ -15,6 +29,7 @@ describe("Anmeldeweg in der Oberfläche", () => {
   let server: ReturnType<typeof Bun.serve>;
   let browser: Browser;
   let page: Page;
+  let dataDir: string;
   let cleanup: () => Promise<void>;
 
   beforeAll(async () => {
@@ -28,6 +43,9 @@ describe("Anmeldeweg in der Oberfläche", () => {
   beforeEach(async () => {
     const t = await testDir("login-methods-ui");
     cleanup = t.cleanup;
+    dataDir = t.dir;
+    await mkdir(join(dataDir, "recipes", "zweites"), { recursive: true });
+    await writeFile(join(dataDir, "recipes", "zweites", "recipe.ts"), OWN_RECIPE);
     app = await createApp({ dataDir: t.dir, recipesDir: "recipes", uiDir, deliveryIntervalMs: 0 });
     server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.app.fetch });
     browser = await chromium.launch();
@@ -105,6 +123,27 @@ describe("Anmeldeweg in der Oberfläche", () => {
     await save();
     await uiPoll(async () => (await accounts())[0]?.loginMethod).toBe("google");
     expect((await accounts())[0]?.secretNames).toContain("login.password");
+  });
+
+  it("übernimmt die Wahl nicht in ein anderes Rezept, das denselben Weg anbietet", async () => {
+    await newAccount("setapp");
+    await field("Anmeldung").selectOption("email-code");
+    await field("Rezept").selectOption("zweites");
+    await uiPoll(() => field("Anmeldung").inputValue()).toBe("password");
+    expect(await field("Passwort").count()).toBe(1);
+  });
+
+  it("vergisst einen weggefallenen Weg beim Speichern, wenn das Rezept keine Wege nennt", async () => {
+    const account = await app.service.createAccount({ recipeId: "claude", name: "Claude" });
+    const db = new Database(join(dataDir, "abgeholt.db"));
+    db.run("UPDATE accounts SET login_method = 'google'");
+    db.close();
+    await open("#accounts");
+    await page.getByRole("button", { name: "Mehr zu Claude" }).click();
+    await page.getByRole("button", { name: "Claude bearbeiten", exact: true }).click();
+    await page.getByText("bietet den gespeicherten Weg „Google“ nicht mehr an").waitFor();
+    await save();
+    await uiPoll(async () => (await app.service.getAccount(account.id)).loginMethod).toBeNull();
   });
 
   it("lässt die Auswahl bei nur einem Weg weg, die Felder bleiben wie bisher", async () => {

@@ -55,3 +55,14 @@ export function accountLoginMethod(
     ? { mode: "auto", method: found.method as Credentials["method"] }
     : { mode: "window" };
 }
+
+/**
+ * Zugangsdaten für den Weg vorhanden? Mit Code reicht der Benutzer. Eine Funktion (Quelle) zählt, geholt wird erst im
+ * Schritt Anmelden.
+ */
+export const hasCredentials = (
+  credentials: Pick<Credentials, "username" | "password"> | (() => unknown),
+  method: Credentials["method"],
+) =>
+  typeof credentials === "function" ||
+  Boolean(credentials.username && (method !== "password" || credentials.password));

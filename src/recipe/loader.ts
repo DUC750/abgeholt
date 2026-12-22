@@ -25,7 +25,8 @@ const loginMethodsSchema = z
     ),
     ...Object.fromEntries(WINDOW_LOGIN_METHODS.map((m) => [m, z.literal("window").optional()])),
   })
-  .refine((methods) => Object.keys(methods).length > 0, "mindestens ein Anmeldeweg");
+  .refine((methods) => Object.keys(methods).length > 0, "mindestens ein Anmeldeweg")
+  .refine((methods) => Object.values(methods).every(Boolean), "jeder Weg braucht auto oder window");
 
 const recipeSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "nur Kleinbuchstaben, Ziffern und -"),

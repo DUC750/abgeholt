@@ -17,7 +17,7 @@ function allowedSecretNames(recipe: Recipe): Set<string> {
   return names;
 }
 
-function checkLoginMethod(recipe: Recipe, method: LoginMethod | undefined) {
+function checkLoginMethod(recipe: Recipe, method: LoginMethod | null | undefined) {
   if (method && !offeredLoginMethods(recipe).some((o) => o.method === method))
     throw new ServiceError(
       400,
@@ -144,7 +144,8 @@ export async function updateAccount(
     credentialMode?: "stored" | "source";
     credentialTemplate?: string;
     credentialRef?: string;
-    loginMethod?: LoginMethod;
+    /** null: Wahl vergessen, dann gilt die Vorgabe des Rezepts */
+    loginMethod?: LoginMethod | null;
   },
 ) {
   const { db, cipher, recipeOrThrow } = c;
@@ -153,10 +154,15 @@ export async function updateAccount(
   const patch: Partial<typeof accounts.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
   checkLoginMethod(recipe, input.loginMethod);
-  if (input.loginMethod) patch.loginMethod = input.loginMethod;
+  if (input.loginMethod !== undefined) patch.loginMethod = input.loginMethod;
   const mode = input.credentialMode ?? row.credentialMode;
+  // Nur prüfen, was sich ändert: Sonst ließe sich ein Konto nicht mehr speichern, dessen Rezept keinen automatischen
+  // Weg oder dessen Quelle keine Vorlage mehr hat
+  const sourceChanged = [input.credentialMode, input.credentialTemplate, input.credentialRef].some(
+    (value) => value !== undefined,
+  );
   const source =
-    mode === "source"
+    mode === "source" && sourceChanged
       ? validateCredentialSource(
           c.options.credentialSources ?? [],
           recipe,
@@ -164,9 +170,11 @@ export async function updateAccount(
           input.credentialRef ?? row.credentialRef ?? undefined,
         )
       : null;
-  patch.credentialMode = mode;
-  patch.credentialTemplate = source?.templateId ?? null;
-  patch.credentialRef = source?.ref ?? null;
+  if (sourceChanged) {
+    patch.credentialMode = mode;
+    patch.credentialTemplate = source?.templateId ?? null;
+    patch.credentialRef = source?.ref ?? null;
+  }
   if (input.secrets !== undefined || mode !== row.credentialMode) {
     // Leere Werte behalten das gespeicherte Geheimnis; das Formular kennt es ja nicht.
     // "-" löscht es (etwa ein TOTP-Geheimnis, das nicht mehr gilt).

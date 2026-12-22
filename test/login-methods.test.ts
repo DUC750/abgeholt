@@ -122,6 +122,26 @@ describe("Automatischer Login", () => {
     expect(calls).toEqual([{ method: "email-code", username: "u", password: "", hasTotp: false }]);
   });
 
+  it("zeigt TOTP auf einem Code-Weg auch isLoggedIn und listInvoices nicht", async () => {
+    const seen: boolean[] = [];
+    const { recipe } = portal(all);
+    const watching: BrowserRecipe = {
+      ...recipe,
+      isLoggedIn: async (ctx) => {
+        seen.push(ctx.hasTotp);
+        return true;
+      },
+      listInvoices: async (ctx) => {
+        seen.push(ctx.hasTotp);
+        return [];
+      },
+    };
+    const credentials = { username: "u", password: "p", totpSecret: TOTP_SECRET };
+    await execute(watching, { loginMethod: "email-code", credentials });
+    await execute(watching, { loginMethod: "google", credentials });
+    expect(seen).toEqual([false, false, false, false]);
+  });
+
   it("übergibt beim Passwort den Weg, das Passwort und TOTP, auch ohne Wahl am Konto", async () => {
     const { recipe, calls } = portal(all);
     await execute(recipe, {
@@ -183,6 +203,7 @@ describe("Laden", () => {
       fremd: recipe("fremd", 'loginMethods: { google: "auto" }, async login() {},'),
       unbekannt: recipe("unbekannt", 'loginMethods: { fax: "window" },'),
       leer: recipe("leer", "loginMethods: {},"),
+      modus: recipe("modus", "loginMethods: { password: undefined }, async login() {},"),
       ohne: recipe("ohne", 'loginMethods: { password: "auto" },'),
       api: recipe("api", 'loginMethods: { google: "window" },', "api"),
     };
@@ -197,6 +218,7 @@ describe("Laden", () => {
       expect(message("fremd")).toContain("loginMethods.google");
       expect(message("unbekannt")).toContain("fax");
       expect(message("leer")).toContain("mindestens ein Anmeldeweg");
+      expect(message("modus")).toContain("auto oder window");
       expect(message("ohne")).toContain("braucht login()");
       expect(message("api")).toContain("nur in Browser-Rezepten");
     } finally {
@@ -214,5 +236,12 @@ describe("Login-Fenster bei einer Fremd-Anmeldung", () => {
 
   it("prüft dort weiter, wenn das Rezept den Anbieter nicht nennt", () => {
     expect(inLoginFlow(portal().recipe, "https://login.live.com/ppsecure/post.srf")).toBe(false);
+  });
+
+  it("lädt eine Seite mit neuen Nutzungsbedingungen nicht weg, eine Seite mit „terms“ im Wort schon", () => {
+    const { recipe } = portal();
+    expect(inLoginFlow(recipe, "https://id.example/consent")).toBe(true);
+    expect(inLoginFlow(recipe, "https://id.example/en/terms")).toBe(true);
+    expect(inLoginFlow(recipe, "https://portal.example/termslist")).toBe(false);
   });
 });

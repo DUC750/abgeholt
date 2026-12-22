@@ -19,7 +19,7 @@ import {
   RecipeStepError,
 } from "./contract.ts";
 import { detectFileKind, type FileKind } from "./file-kind.ts";
-import { accountLoginMethod } from "./login-methods.ts";
+import { accountLoginMethod, hasCredentials } from "./login-methods.ts";
 import { runTexts } from "./run-texts.ts";
 import { parseTotpSecret, totp } from "./totp.ts";
 
@@ -100,14 +100,6 @@ function totpAccess(
     },
   };
 }
-
-/**
- * Zugangsdaten für den Weg vorhanden? Mit Code reicht der Benutzer. Eine Funktion (Quelle) zählt, geholt wird erst im
- * Schritt Anmelden.
- */
-const canLogIn = (credentials: ExecuteOptions["credentials"], method: Credentials["method"]) =>
-  typeof credentials === "function" ||
-  Boolean(credentials?.username && (method !== "password" || credentials.password));
 
 /** Kontext ohne Browser; Browser-Rezepte ergänzen page, context und die Downloads. */
 export function baseContext(
@@ -194,7 +186,11 @@ export async function executeRecipe(options: ExecuteOptions): Promise<ExecuteRes
   const { recipe } = options;
   const log = options.log ?? (() => {});
   const t = runTexts(recipe.id);
-  const base = baseContext(recipe, options);
+  const chosen = accountLoginMethod(recipe, options.loginMethod);
+  // TOTP gehört zum Passwort: Auf anderen Wegen sieht es kein Teil des Browser-Rezepts, auch nicht listInvoices
+  const withTotp =
+    recipe.kind === "api" || (chosen.mode === "auto" && chosen.method === "password");
+  const base = baseContext(recipe, withTotp ? options : { ...options, credentials: null });
 
   const missing = (recipe.secrets ?? []).filter((s) => !options.secrets[s.name]);
   if (missing.length > 0) {
@@ -255,7 +251,7 @@ async function runInBrowser(
         chosen.mode === "auto" &&
         recipe.login &&
         given &&
-        canLogIn(given, chosen.method)
+        hasCredentials(given, chosen.method)
       ) {
         const { method } = chosen;
         // Erst hier geholt: eine Quelle startet ihr Programm nur, wenn wirklich ein Login nötig ist (Issue #65)
