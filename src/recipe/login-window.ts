@@ -28,7 +28,17 @@ export type LoginResult =
 
 /** Seiten, auf denen der Login noch läuft: dort nicht prüfen, sonst bricht die Prüfung ihn ab. */
 const loginFlow =
-  /(log-?in|sign-?in|sign_in|session|two-factor|2fa|mfa|otp|verify|verif|challenge|auth|captcha|passkey|webauthn|ap\/)/i;
+  /(log-?in|sign-?in|sign_in|session|two-factor|2fa|mfa|otp|verify|verif|challenge|auth|captcha|passkey|webauthn|ap\/|\/ax\/)/i;
+/**
+ * Server, die nur der Anmeldung dienen (signin.ebay.de, dort steht im Pfad nichts davon). Nur der ganze erste Namensteil:
+ * account.proton.me etwa ist der angemeldete Bereich.
+ */
+const loginHost = /^(log-?in|sign-?in|auth)\./i;
+
+function inLoginFlow(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  return loginHost.test(hostname) || loginFlow.test(pathname);
+}
 
 export async function interactiveLogin(options: {
   recipe: BrowserRecipe;
@@ -75,7 +85,7 @@ export async function interactiveLogin(options: {
       await new Promise((r) => setTimeout(r, 1500));
       if (closed.signal.aborted) continue;
       const url = page.url();
-      if (url === checkedUrl || loginFlow.test(new URL(url).pathname)) continue;
+      if (url === checkedUrl || inLoginFlow(url)) continue;
       await page.waitForLoadState("load").catch(() => {});
       checkedUrl = url;
       let ok = false;
@@ -91,8 +101,7 @@ export async function interactiveLogin(options: {
       checkedUrl = page.url();
       // Abgebrochen, geschlossen oder Frist vorbei: das Fenster endet oben in der Schleife, ohne die Login-Seite zu laden
       if (signal.aborted) continue;
-      if (loginFlow.test(new URL(checkedUrl).pathname) === false)
-        await page.goto(recipe.loginUrl).catch(() => {});
+      if (!inLoginFlow(checkedUrl)) await page.goto(recipe.loginUrl).catch(() => {});
     }
     return {
       status: "timeout",
