@@ -1,5 +1,7 @@
 # o2
 
+Monatsrechnungen für Mobilfunk und o2 Home als PDF.
+
 Holt aus **Mein o2** (www.o2online.de › Rechnung) die Monatsrechnungen als PDF, für Mobilfunk und o2 Home (DSL), von
 allen Kundenkonten, die zur Anmeldung gehören; ein Kundenkonto ohne Vertrag überspringt es mit einem Hinweis im Protokoll. Eine Rechnung mit Guthaben kommt als Gutschrift mit negativem Betrag.
 Den Einzelverbindungsnachweis lässt es weg.

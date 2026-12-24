@@ -104,7 +104,8 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
 
    PDF hinter einer URL ohne Download-Dialog: `ctx.fetchFile(url)` lädt sie mit der Sitzung des Kontos
    (`{ status, contentType, bytes }`). Vorbilder: `recipes/global/github/` (Browser), `recipes/global/cloudflare/` (API).
-5. **README.md** daneben: Voraussetzungen (Konto-Art, 2FA, wo die Rechnungen im Portal liegen), was das Rezept
+5. **README.md** daneben: Als erster Absatz ein kurzer Satz, was man bekommt (steht auf der Rezeptkarte; höchstens 80
+   Zeichen, ohne Menüpfad, `test/recipe-readmes.test.ts`). Dann Voraussetzungen (Konto-Art, 2FA, wo die Rechnungen im Portal liegen), was das Rezept
    liest, ob die Rechnung auch per Mail mit Anhang kommt und wo man das einschaltet, am Ende „Last checked: YYYY-MM-DD“ (deutsch „Zuletzt geprüft: JJJJ-MM-TT“). Ein deutsches Rezept nach
    docs/mitwirken.md („Language“) liegt unter `recipes/de/` (Kennung auf `-de`), heißt wie das Portal ohne Land
    (das zeigt der Katalog als Abzeichen) und bekommt eine deutsche README; unter `recipes/global/` ist sie englisch.

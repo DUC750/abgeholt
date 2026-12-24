@@ -269,6 +269,7 @@
   "open_app": "Own window",
   "open_browser": "Browser tab",
   "open_hint": "Applies to the start menu and manual starts. The window needs Chrome, Edge, Brave or Chromium, otherwise a tab opens.",
+  "recipe_last_checked": "Last checked: {date}",
   "catalog_search": "Search recipes",
   "catalog_search_placeholder": "Search portals, e.g. Tesla or energy",
   "catalog_filter": "Filter recipes",

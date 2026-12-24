@@ -1,5 +1,7 @@
 # AliExpress
 
+Belege zu deinen bezahlten Bestellungen als PDF.
+
 Holt zu jeder bezahlten Bestellung aus **Konto › Bestellungen** den **Beleg** als PDF: die Übersicht hinter dem Knopf
 „Beleg“ an der Bestellung, mit Bestell-ID, Artikeln, Händler, Zahlung, Versand, Steuern und Zoll. AliExpress bietet
 ihn selbst nur als Bild an; das Rezept druckt die Seite.

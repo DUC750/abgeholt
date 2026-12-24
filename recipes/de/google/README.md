@@ -1,5 +1,7 @@
 # Google
 
+Rechnungen mit Umsatzsteuer, etwa für Google One oder Google Play, als PDF.
+
 Holt aus dem **Google-Zahlungscenter** (pay.google.com › Aktivitäten) jede Transaktion, zu der Google eine
 **Rechnung mit ausgewiesener Umsatzsteuer** anbietet, als PDF: etwa Google One mit Gemini (Google AI Pro, Ultra),
 Speicherplatz, Google Play und den Google Store.

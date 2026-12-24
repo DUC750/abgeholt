@@ -1,5 +1,7 @@
 # Claude
 
+Your Claude subscription invoices (Pro, Max) as PDF.
+
 Fetches the subscription invoices (Pro, Max) as PDF from **claude.ai › Settings › Billing**, from all
 organizations of the account whose billing you may see. The PDFs come from Stripe, Anthropic's payment
 provider.

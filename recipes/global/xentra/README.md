@@ -1,5 +1,7 @@
 # Xentra
 
+Subscription and insurance invoices from Xentra, with credit notes, as PDF.
+
 Fetches the invoices Xentra issues to your account, from **Abrechnung › Rechnungen** (billing, invoices tab,
 `app.myxentra.com/billing`): subscription and insurance invoices and credit notes, each as the PDF from Chargebee.
 Credit notes have a negative amount.

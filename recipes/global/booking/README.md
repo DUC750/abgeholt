@@ -1,5 +1,7 @@
 # Booking.com
 
+Booking.com commission invoices for your property as PDF.
+
 Fetches the commission invoices Booking.com issues to your property, as PDF from the extranet (**Finance ›
 Invoices**, tab **Payments to Booking.com**); not yet the payout statements and payouts.
 

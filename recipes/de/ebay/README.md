@@ -1,5 +1,7 @@
 # eBay.de
 
+Rechnungen gewerblicher Verkäufer zu deinen Käufen als PDF.
+
 Holt aus **Mein eBay › Käufe** die Rechnungen gewerblicher Verkäufer: Bestellungen mit „Rechnung ansehen“.
 eBay zeigt die Rechnung als Seite; das Rezept druckt sie als PDF. Hat der Verkäufer selbst ein PDF
 hochgeladen, nimmt es dieses. Käufe bei Privatverkäufern haben keine Rechnung und werden übersprungen.

@@ -1,5 +1,7 @@
 # Setapp
 
+Receipts for your Setapp membership as PDF.
+
 Fetches the receipts of the Setapp membership from **Purchases › Setapp membership › Receipts**. Setapp bills
 through Paddle: every receipt is a Paddle invoice page, which the recipe prints as PDF. Amounts in the account
 currency (often USD).

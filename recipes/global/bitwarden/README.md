@@ -1,5 +1,7 @@
 # Bitwarden
 
+Your Bitwarden subscription invoices as PDF.
+
 API recipe: fetches the subscription invoices from the **Billing history** (Settings › Subscription) as PDF, via
 the Bitwarden API with your **personal API key**.
 

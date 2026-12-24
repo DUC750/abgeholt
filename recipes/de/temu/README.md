@@ -1,5 +1,7 @@
 # Temu
 
+Quittungen zu deinen bezahlten Bestellungen als PDF.
+
 Holt aus **Deine Bestellungen** zu jeder bezahlten Bestellung die **Quittung** als PDF (hinter „Quittung ansehen“ an
 der Bestellung): Artikel, Händler, Versand, Einfuhrabgaben und enthaltene Umsatzsteuer. Das Rezept druckt die Seite.
 

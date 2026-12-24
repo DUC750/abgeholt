@@ -1,5 +1,7 @@
 # smartmobil.de
 
+Monatsrechnungen von smartmobil.de als PDF.
+
 Holt aus der **Servicewelt** (service.smartmobil.de) unter **Rechnungen** die Monatsrechnungen als PDF,
 alle Jahre, die das Portal zeigt. Den Einzelverbindungsnachweis lässt es weg.
 

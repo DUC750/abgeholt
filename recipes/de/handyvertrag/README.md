@@ -1,5 +1,7 @@
 # handyvertrag.de – Rezept für Abgeholt
 
+Rechnungen deines Vertrags bei handyvertrag.de als PDF.
+
 Lädt Rechnungs-PDFs aus dem Kundenkonto von handyvertrag.de herunter.
 
 ## Voraussetzungen

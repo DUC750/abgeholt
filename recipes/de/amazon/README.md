@@ -1,5 +1,7 @@
 # Amazon.de
 
+Rechnungen und Gutschriften zu deinen Bestellungen als PDF.
+
 Holt aus **Meine Bestellungen** zu jeder Bestellung die Rechnungen und Gutschriften als PDF (Link
 „Rechnung“ an der Bestellung).
 

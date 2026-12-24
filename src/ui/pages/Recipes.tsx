@@ -1,8 +1,8 @@
 import { Code, Globe, MapPin, Plug, Plus, Search, Sparkles, Trash2, Wrench } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { recipePathFromId } from "../../recipe/recipe-path.ts";
-import { api, type Recipe } from "../api.ts";
-import { countryName, hue, matches, shortDescription } from "../catalog.ts";
+import { api, formatDate, type Recipe } from "../api.ts";
+import { countryName, hue, lastChecked, matches, shortDescription } from "../catalog.ts";
 import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
 import { cn } from "../components/cn.ts";
@@ -138,7 +138,8 @@ export const Recipes = () => {
             {m.catalog_no_matches({ query: query().trim() })}
           </p>
         </Show>
-        <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {/* grid-cols-1 = minmax(0,1fr): ohne sie ist die Spalte so breit wie der längste Name, breiter als das Handy */}
+        <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <For each={filtered()}>
             {(recipe) => (
               <li>
@@ -246,11 +247,18 @@ const Card = (props: { recipe: Recipe; accountCount: number; onOpen: () => void 
     <span class="flex items-start gap-3">
       <Tile recipe={props.recipe} />
       <span class="flex min-w-0 flex-1 flex-col gap-1">
-        <span class="truncate font-semibold text-title">{props.recipe.name}</span>
+        <span class="break-words font-semibold text-title">{props.recipe.name}</span>
         <RecipeBadges recipe={props.recipe} accountCount={props.accountCount} />
       </span>
     </span>
     <span class="line-clamp-2 text-muted-foreground">{shortDescription(props.recipe.readme)}</span>
+    <Show when={lastChecked(props.recipe.readme)}>
+      {(date) => (
+        <span class="mt-auto text-meta text-muted-foreground tabular-nums">
+          {m.recipe_last_checked({ date: formatDate(date()) })}
+        </span>
+      )}
+    </Show>
   </button>
 );
 

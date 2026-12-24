@@ -1,5 +1,7 @@
 # CHECK24
 
+Belege zu Kfz-Versicherung, Strom und Gas, die über CHECK24 laufen.
+
 Holt aus dem **CHECK24 Kundenbereich** die Belege der Verträge, die über CHECK24 laufen:
 
 - **Kfz-Versicherung:** Versicherungsschein (mit der Beitragsrechnung) und Beitragsrechnungen aus den

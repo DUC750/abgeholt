@@ -1,16 +1,24 @@
-/** Hilfen für den Rezept-Katalog: Kurzbeschreibung aus der README, Suche, Farbe der Kachel. */
+/** Hilfen für den Rezept-Katalog: Kurzbeschreibung und Prüfdatum aus der README, Suche, Farbe der Kachel. */
+
+/** Die Zeile am Ende der README (docs/mitwirken.md, „Language“): deutsch unter `de/`, englisch unter `global/` */
+const CHECKED_LINE = /^(?:Zuletzt geprüft|Last checked): (\d{4}-\d{2}-\d{2})\r?$/m;
 
 /** Erster Absatz der README ohne Überschrift und Markdown, für die Karte */
 export function shortDescription(readme: string | null | undefined): string {
   const paragraph = (readme ?? "")
     .split(/\n\s*\n/)
-    .map((b) => b.trim())
+    .map((b) => b.replace(CHECKED_LINE, "").trim())
     .find((b) => b && !b.startsWith("#") && !b.startsWith("- "));
   return (paragraph ?? "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/[*`<>]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Tag (JJJJ-MM-TT), an dem das Rezept zuletzt am Portal geprüft wurde, falls die README ihn nennt */
+export function lastChecked(readme: string | null | undefined): string | null {
+  return CHECKED_LINE.exec(readme ?? "")?.[1] ?? null;
 }
 
 const normalize = (t: string) => t.toLocaleLowerCase("de").normalize("NFD").replace(/[̀-ͯ]/g, "");

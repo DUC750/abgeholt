@@ -1,5 +1,7 @@
 # Proton
 
+Paid invoices for your Proton subscription as PDF.
+
 Fetches the invoices of a Proton account (Proton VPN, Mail, Pass, Drive) as PDF from **Account ›
 Subscription › Invoices**. Only paid invoices; amounts in the invoice currency.
 

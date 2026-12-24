@@ -1,5 +1,7 @@
 # GitHub
 
+Invoices for your GitHub payments and receipts for refunds as PDF.
+
 Fetches the invoice (“Download invoice(s)”) for every payment as PDF, the receipt for refunds.
 Amounts in USD.
 

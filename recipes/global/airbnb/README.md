@@ -1,5 +1,7 @@
 # Airbnb
 
+Host service fee invoices and credit notes as PDF, not the stay itself.
+
 Fetches Airbnb's host service fee invoices and credit notes for hosts – not the stay itself, which Airbnb doesn't
 invoice, and no receipts of your guests.
 

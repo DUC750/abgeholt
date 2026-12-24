@@ -269,6 +269,7 @@
   "open_app": "Eigenes Fenster",
   "open_browser": "Tab im Browser",
   "open_hint": "Gilt fürs Startmenü und den Start von Hand. Das Fenster braucht Chrome, Edge, Brave oder Chromium, sonst öffnet sich ein Tab.",
+  "recipe_last_checked": "Zuletzt geprüft: {date}",
   "catalog_search": "Rezepte durchsuchen",
   "catalog_search_placeholder": "Portal suchen, etwa Tesla oder Strom",
   "catalog_filter": "Rezepte filtern",

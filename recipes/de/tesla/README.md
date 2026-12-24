@@ -1,5 +1,7 @@
 # Tesla
 
+Rechnungen und Gutschriften je Fahrzeug als PDF.
+
 Holt aus dem **Tesla-Konto** (tesla.com › Meine Produkte › Verwalten › Dokumente) je Fahrzeug die Rechnungen und
 Gutschriften als PDF: Anzahlungsrechnung, Abschlussrechnung, Gutschrift, dazu Rechnungen für Premium-Konnektivität,
 FSD, Pannenhilfe und Upgrades, sobald es welche gibt.

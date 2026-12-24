@@ -56,7 +56,8 @@ Rules:
 - If the recipe needs the portal's German page (German text in selectors, German date or amount formats, a German
   address such as /de/ or hl=de), the ID ends in -de, the name is the portal's name without the country (the
   catalog shows it) and the README is in German; otherwise in English.
-  README: what the recipe fetches, where the invoices are in the portal, login, and at the end
+  README: first one short sentence (at most 80 characters) on what you get, shown on the recipe card; then what the
+  recipe fetches, where the invoices are in the portal, login, and at the end
   "Last checked: YYYY-MM-DD" or "Zuletzt geprüft: JJJJ-MM-TT".
 - New recipes start at version "1.0.0". Repairing a built-in recipe: save it with the same ID (it overrides the
   built-in one) and raise the version.`;

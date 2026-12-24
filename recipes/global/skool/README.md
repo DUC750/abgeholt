@@ -1,5 +1,7 @@
 # Skool
 
+Invoices for your paid Skool communities as PDF.
+
 Fetches the invoices for paid memberships in Skool communities from **Settings › Payment history**, from every
 community you pay for. Skool shows an invoice only as a web page, without a PDF button; the recipe prints it as PDF
 (community, date, amount, invoice number). Amounts in the invoice's currency, usually USD.
