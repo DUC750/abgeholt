@@ -88,6 +88,10 @@ export const Account = z
     recipeId: z.string(),
     name: z.string(),
     secretNames: z.array(z.string()),
+    secretsUnreadable: z
+      .boolean()
+      .describe("Geheimnisse nicht lesbar (secret.key fehlt oder passt nicht): neu hinterlegen"),
+    sessionUnreadable: z.boolean().describe("Sitzung nicht lesbar: neu anmelden"),
     credentialMode: z
       .enum(["stored", "source"])
       .describe(

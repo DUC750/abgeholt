@@ -4,6 +4,7 @@
  */
 import { and, asc, desc, eq, lte } from "drizzle-orm";
 import { accounts, deliveries, invoices, webhooks } from "../db/schema.ts";
+import { UnreadableSecretError } from "../secrets.ts";
 import { type SmtpSettings, sendMail } from "../smtp.ts";
 import {
   type AttemptResult,
@@ -116,7 +117,8 @@ async function prepareAttempt(
     from = senderFor(settings, target.emailFrom);
   } catch (error) {
     // Fehlt der Zugang, kann ihn jemand nachtragen: wie ein vorübergehender Fehler wiederholen
-    const coded = error instanceof ServiceError ? error : null;
+    const coded =
+      error instanceof ServiceError || error instanceof UnreadableSecretError ? error : null;
     const result: AttemptResult = {
       outcome: "retry",
       status: null,

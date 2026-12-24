@@ -4,7 +4,14 @@ import { api, formatDateTime, type Schedule } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
-import { createAction, ErrorMessage, LoadingArea, LoadingText, StatusMessage } from "./Shared.tsx";
+import {
+  createAction,
+  ErrorMessage,
+  LoadingArea,
+  LoadingText,
+  StatusMessage,
+  Unreadable,
+} from "./Shared.tsx";
 
 export const ScheduleSettings = () => {
   const plan = createMemo(() => api.schedule());
@@ -30,6 +37,7 @@ const ScheduleForm = (props: { plan: Schedule; onSaved: () => void }) => {
   };
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
+      <Unreadable when={props.plan.unreadable} />
       <label class="flex min-h-9 items-center gap-3">
         <input
           type="checkbox"

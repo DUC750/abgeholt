@@ -5,6 +5,7 @@
  */
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import type { Ctx } from "./context.ts";
 import { startAllRuns } from "./runs.ts";
 
@@ -14,6 +15,8 @@ export interface Schedule {
   time: string;
   /** Wann der letzte automatische Abruf startete (ISO) */
   lastRun: string | null;
+  /** Gespeicherter Stand nicht lesbar (secret.key): aus, bis neu gespeichert wird */
+  unreadable?: boolean;
 }
 
 const DEFAULT_SCHEDULE: Schedule = { enabled: false, time: "07:00", lastRun: null };
@@ -21,7 +24,8 @@ const DEFAULT_SCHEDULE: Schedule = { enabled: false, time: "07:00", lastRun: nul
 export async function getSchedule(c: Ctx): Promise<Schedule> {
   const row = c.db.select().from(settings).where(eq(settings.key, "schedule")).get();
   if (!row) return DEFAULT_SCHEDULE;
-  const v = await c.cipher.decrypt(row.valueCiphertext);
+  const v = await unreadableAsNull(c.cipher.decrypt(row.valueCiphertext));
+  if (!v) return { ...DEFAULT_SCHEDULE, unreadable: true };
   return {
     enabled: v.enabled === "1",
     time: v.time || DEFAULT_SCHEDULE.time,

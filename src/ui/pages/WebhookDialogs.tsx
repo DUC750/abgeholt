@@ -131,7 +131,13 @@ const WebhookFields = (props: {
         name="headers"
         rows={2}
         value={props.draft.headers}
-        hint={props.webhook ? m.headers_hint_edit() : m.headers_hint_new()}
+        hint={
+          props.webhook?.headersUnreadable
+            ? m.headers_unreadable()
+            : props.webhook
+              ? m.headers_hint_edit()
+              : m.headers_hint_new()
+        }
       />
       <Input
         label={m.field_file_field()}

@@ -3,14 +3,15 @@ import { and, desc, eq } from "drizzle-orm";
 import { executeRecipe } from "../../recipe/execute.ts";
 import { waitForCode } from "../../recipe/mail-code.ts";
 import { type RunTexts, runTexts } from "../../recipe/run-texts.ts";
-import { accounts, deliveries, invoices, runs } from "../db/schema.ts";
+import { accounts, invoices, runs } from "../db/schema.ts";
 import { imapSource } from "../mail.ts";
+import { UnreadableSecretError } from "../secrets.ts";
 import { storeInvoiceFile } from "../storage.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, LOGIN_KEYS, runView, ServiceError } from "./context.ts";
 import { resolveAccountCredentials } from "./credential-sources.ts";
 import { processDueDeliveries } from "./deliveries.ts";
-import { accountsWithQuestion, holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
+import { holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
 import { mailboxForUse } from "./mail.ts";
 import { enqueueDeliveries } from "./webhooks.ts";
 
@@ -84,10 +85,18 @@ export async function startRun(c: Ctx, accountId: string, input: { since?: strin
 
 /** Führt das Rezept aus und schreibt das Ergebnis an den Abruf. */
 async function executeRun(c: Ctx, scope: Scope) {
+  // Auch was vor dem Rezept scheitert (unlesbare Geheimnisse), endet als gescheiterter Abruf
+  const result = await runRecipe(c, scope).catch((error: unknown) =>
+    failedResult(error, runTexts(scope.recipe.id)),
+  );
+  finishRun(c, scope, result);
+}
+
+async function runRecipe(c: Ctx, scope: Scope) {
   const { account, accountId, recipe } = scope;
   const { secrets, credentials } = await readAccess(c, account);
   const known = knownInvoiceIds(c, recipe.id);
-  const result = await executeRecipe({
+  return executeRecipe({
     recipe,
     secrets,
     credentials,
@@ -101,8 +110,7 @@ async function executeRun(c: Ctx, scope: Scope) {
     log: logFor(c, scope),
     fetch: c.options.fetch,
     onInvoice: storeInvoiceFor(c, scope, known),
-  }).catch((error: unknown) => failedResult(error, runTexts(scope.recipe.id)));
-  finishRun(c, scope, result);
+  });
 }
 
 /** Geheimnisse des Rezepts und Zugangsdaten für den automatischen Login */
@@ -259,7 +267,9 @@ function failedResult(error: unknown, t: RunTexts): ExecuteResult {
     downloaded: 0,
     skipped: 0,
     errors: [
-      { step: t.unknownStep, message: error instanceof Error ? error.message : String(error) },
+      error instanceof UnreadableSecretError
+        ? { step: t.checkAccount, message: t.secretUnreadable }
+        : { step: t.unknownStep, message: error instanceof Error ? error.message : String(error) },
     ],
   };
 }
@@ -351,34 +361,6 @@ export function startAllRuns(c: Ctx) {
     c.state.batch = null;
   });
   return { queued: ids.length };
-}
-
-/** Was Handeln braucht, für die Punkte in der Navigation */
-export function overview(c: Ctx) {
-  const latest = c.db
-    .select({ accountId: runs.accountId, status: runs.status, startedAt: runs.startedAt })
-    .from(runs)
-    .orderBy(desc(runs.startedAt))
-    .all();
-  const seen = new Set<string>();
-  // Ein Konto mit offener Frage „An die Ziele senden?“ (#84) braucht Handeln wie eines mit Fehler, zählt aber einmal
-  const attention = new Set(accountsWithQuestion(c));
-  for (const run of latest) {
-    if (seen.has(run.accountId)) continue;
-    seen.add(run.accountId);
-    if (run.status === "failed" || run.status === "login_required" || run.status === "waiting")
-      attention.add(run.accountId);
-  }
-  const failedDeliveries = c.db
-    .select({ id: deliveries.id })
-    .from(deliveries)
-    .where(eq(deliveries.status, "failed"))
-    .all().length;
-  return {
-    accountsNeedingAttention: attention.size,
-    failedDeliveries,
-    fetchingAll: c.state.batch !== null,
-  };
 }
 
 /** Wartet, bis alle laufenden Abrufe und Login-Fenster fertig sind (Tests, Herunterfahren). */

@@ -18,7 +18,7 @@ import { Panel, RunBadge } from "./Shared.tsx";
 export const isBusy = (a: Account) =>
   a.lastRun?.status === "running" || a.lastRun?.status === "waiting" || a.login?.status === "open";
 
-export type Step = "code" | "login" | "retry" | "fetch";
+export type Step = "code" | "secrets" | "login" | "retry" | "fetch";
 
 /** Kennung der Zeile eines Kontos; sie bekommt den Fokus, wenn eine Antwort ihre Fläche entfernt (#84) */
 export const accountRowId = (id: string) => `account-${id}`;
@@ -30,6 +30,8 @@ export const accountRowId = (id: string) => `account-${id}`;
 const nextStep = (a: Account, browser: boolean): Step => {
   const run = a.lastRun;
   if (run?.status === "waiting" && run.prompt) return "code";
+  if (a.secretsUnreadable) return "secrets";
+  if (browser && a.sessionUnreadable) return "login";
   if (browser && run?.status === "login_required")
     return a.sessionSavedAt && a.sessionSavedAt > run.startedAt ? "retry" : "login";
   if (browser && !a.sessionSavedAt && !run) return "login";
@@ -39,12 +41,19 @@ const nextStep = (a: Account, browser: boolean): Step => {
 
 const STEP_TEXT: Record<Step, () => string> = {
   code: m.enter_code,
+  secrets: m.enter_again,
   login: m.sign_in,
   retry: m.fetch_again,
   fetch: m.fetch,
 };
 
-const STEP_ICON = { code: KeyRound, login: LogIn, retry: RefreshCw, fetch: RefreshCw };
+const STEP_ICON = {
+  code: KeyRound,
+  secrets: KeyRound,
+  login: LogIn,
+  retry: RefreshCw,
+  fetch: RefreshCw,
+};
 
 /**
  * Fokusrahmen der Zeile (nach einer Antwort auf die Frage, #84), als eigenes Element über der ganzen Zeile samt Frage
@@ -78,7 +87,7 @@ const AccountActions = (
         class="min-w-36"
         aria-label={m.step_for({ step: STEP_TEXT[step()](), name: props.account.name })}
         locked={props.locked || (step() !== "code" && isBusy(props.account))}
-        onClick={() => props.onStep(step())}
+        onClick={() => (step() === "secrets" ? props.onEdit() : props.onStep(step()))}
       >
         <Icon
           icon={STEP_ICON[step()]}

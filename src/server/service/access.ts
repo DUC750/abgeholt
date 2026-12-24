@@ -6,6 +6,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 
 /**
@@ -45,6 +46,8 @@ interface AccessState {
   enabled: boolean;
   tokens: Token[];
   calls: Call[];
+  /** Gespeicherter Stand nicht lesbar (secret.key): Zugang aus, Tokens neu anlegen */
+  unreadable?: boolean;
 }
 
 export interface Access {
@@ -58,11 +61,12 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 async function load(c: Ctx): Promise<AccessState> {
   const row = c.db.select().from(settings).where(eq(settings.key, "access")).get();
   if (!row) return { enabled: false, tokens: [], calls: [] };
-  const { data } = await c.cipher.decrypt(row.valueCiphertext);
-  return JSON.parse(data ?? "{}") as AccessState;
+  const v = await unreadableAsNull(c.cipher.decrypt(row.valueCiphertext));
+  if (!v) return { enabled: false, tokens: [], calls: [], unreadable: true };
+  return JSON.parse(v.data ?? "{}") as AccessState;
 }
 
-async function save(c: Ctx, state: AccessState) {
+async function save(c: Ctx, { unreadable: _, ...state }: AccessState) {
   const valueCiphertext = await c.cipher.encrypt({ data: JSON.stringify(state) });
   c.db
     .insert(settings)
@@ -79,6 +83,7 @@ export async function getAccessSettings(c: Ctx) {
   const tokenNames = new Map(z.tokens.map((t) => [t.id, t.name]));
   return {
     enabled: z.enabled,
+    unreadable: z.unreadable,
     tokens: z.tokens.map(tokenView),
     calls: z.calls.map((call) => ({ ...call, tokenName: tokenNames.get(call.tokenId) ?? null })),
   };

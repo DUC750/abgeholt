@@ -140,6 +140,7 @@ export const api = {
   mailSettings: () =>
     call<{
       data: MailSettings | null;
+      unreadable?: boolean;
       presets: Record<string, MailPreset>;
       microsoft: { builtInClientId: boolean };
     }>("GET", "/settings/mail"),
@@ -164,8 +165,9 @@ export const api = {
   senderMicrosoftStatus: (signal?: AbortSignal) =>
     call<MicrosoftStatus>("GET", "/settings/smtp/microsoft", undefined, signal),
   cancelSenderMicrosoft: () => call<void>("DELETE", "/settings/smtp/microsoft"),
-  smtpSettings: () =>
-    call<{ data: SmtpSettings | null }>("GET", "/settings/smtp").then((r) => r.data),
+  smtpState: () =>
+    call<{ data: SmtpSettings | null; unreadable?: boolean }>("GET", "/settings/smtp"),
+  smtpSettings: () => api.smtpState().then((r) => r.data),
   saveSmtpSettings: (body: unknown) => call<SmtpSettings>("PUT", "/settings/smtp", body),
   saveSmtpSender: (from: string) => call<SmtpSettings>("PATCH", "/settings/smtp", { from }),
   deleteSmtpSettings: () => call<void>("DELETE", "/settings/smtp"),

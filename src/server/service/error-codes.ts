@@ -67,6 +67,7 @@ export const serviceErrorCodes = [
   "run_already_running",
   "run_in_progress",
   "run_not_found",
+  "secret_unreadable",
   "session_browser_only",
   "smtp_app_password_required",
   "smtp_auth_refused",

@@ -13,6 +13,7 @@ import { registerRecipes } from "./api/recipes.ts";
 import { registerRuns } from "./api/runs.ts";
 import { registerSettings } from "./api/settings.ts";
 import { registerWebhooks } from "./api/webhooks.ts";
+import { UnreadableSecretError } from "./secrets.ts";
 import { type Service, ServiceError } from "./service.ts";
 export function createApi(service: Service) {
   const api = new OpenAPIHono({
@@ -31,6 +32,10 @@ export function createApi(service: Service) {
       const code = { 400: "validation_failed", 404: "not_found", 409: "conflict" }[error.status];
       const { message, messageCode, params, detail } = error;
       return c.json({ error: { code, message, messageCode, params, detail } }, error.status);
+    }
+    if (error instanceof UnreadableSecretError) {
+      const { message, messageCode, params } = error;
+      return c.json({ error: { code: "conflict", message, messageCode, params } }, 409);
     }
     // Hono wirft eine HTTPException. An Endpunkten mit Body: Content-Type nicht JSON oder fehlend bei gesendetem Body
     // (415), Body kein JSON (400); 400 gilt als invalid_json, solange die API keine Form-Bodies annimmt

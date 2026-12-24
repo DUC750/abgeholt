@@ -12,6 +12,7 @@ import type { InvoiceRef, Recipe } from "../../recipe/contract.ts";
 import { type ExecuteResult, executeRecipe } from "../../recipe/execute.ts";
 import { runTexts } from "../../recipe/run-texts.ts";
 import { settings } from "../db/schema.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { mailCodeFor, readAccess } from "./runs.ts";
@@ -58,7 +59,7 @@ async function loadPortalSession(c: Ctx, id: string): Promise<Session | null> {
     .where(eq(settings.key, settingsKey(id)))
     .get();
   if (!row) return null;
-  const { state } = await c.cipher.decrypt(row.valueCiphertext);
+  const state = (await unreadableAsNull(c.cipher.decrypt(row.valueCiphertext)))?.state;
   return state ? (JSON.parse(state) as Session) : null;
 }
 

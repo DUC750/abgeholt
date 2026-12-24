@@ -9,6 +9,7 @@
  * (../service.ts).
  */
 import { microsoftSmtpServer, smtpPresetFor } from "../mail.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { isAddress, type SmtpSettings, sendMail } from "../smtp.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { mailboxForUse } from "./mail.ts";
@@ -175,7 +176,7 @@ async function fromInput(c: Ctx, input: SmtpInput): Promise<StoredSmtp> {
   const user = input.user.trim();
   if (!base.host) throw new ServiceError(400, "smtp_host_missing", "Server fehlt");
   if (!user) throw new ServiceError(400, "smtp_user_missing", "Benutzer fehlt");
-  const current = await loadSmtpSettings(c);
+  const current = await unreadableAsNull(loadSmtpSettings(c));
   const password = input.password || (current?.source === "own" ? current.password : "");
   if (!password) throw new ServiceError(400, "smtp_password_missing", "Passwort fehlt");
   return { ...base, user, password, mailboxHost: "" };

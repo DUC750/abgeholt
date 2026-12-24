@@ -34,6 +34,7 @@ export function targetData(kind: "webhook" | "email", b: Body) {
     kind,
     url: String(b.url),
     headerNames: Object.keys((b.headers ?? {}) as object),
+    headersUnreadable: false,
     fileField: String(b.fileField),
     params: (b.params ?? {}) as Record<string, string>,
   };

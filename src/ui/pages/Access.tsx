@@ -25,6 +25,7 @@ import {
   ErrorMessage,
   LoadingArea,
   LoadingText,
+  Unreadable,
 } from "./Shared.tsx";
 
 const SCOPE_TEXT: Record<TokenScope, () => string> = {
@@ -54,6 +55,7 @@ const AccessContent = (props: { access: AccessSettings; onChanged: () => void })
   const activeTokens = () => props.access.tokens.filter((t) => !t.revokedAt);
   return (
     <div class="flex flex-col gap-5">
+      <Unreadable when={props.access.unreadable} />
       <ErrorMessage text={toggle.error()} />
       <label class="flex min-h-9 items-center gap-3">
         <input

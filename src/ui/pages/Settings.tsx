@@ -20,6 +20,7 @@ import {
   PageHeader,
   SettingsActions,
   StatusMessage,
+  Unreadable,
 } from "./Shared.tsx";
 import { SmtpForm } from "./SmtpSettings.tsx";
 import { WindowPicker } from "./WindowPicker.tsx";
@@ -124,7 +125,7 @@ const AboutPanel = () => (
 /** Einstellungen in Tabs; der Tab steht im Anker (#settings/ai), damit Links und Zurück dorthin führen */
 export const Settings = () => {
   const mail = createMemo(() => api.mailSettings());
-  const smtp = createMemo(() => api.smtpSettings());
+  const smtp = createMemo(() => api.smtpState());
   const activeTab = (): Tab => TABS.find((t) => t.id === part())?.id ?? "fetching";
   return (
     <>
@@ -143,8 +144,10 @@ export const Settings = () => {
           <SettingsSection title={m.mailbox_title()} text={m.mailbox_intro()}>
             {/* Der Zeitplan darüber sagt „nicht erreichbar“ schon */}
             <LoadingArea repeat fallback={<LoadingText />}>
+              <Unreadable when={mail().unreadable} />
               <MailboxForm
                 saved={mail().data}
+                unreadable={mail().unreadable}
                 presets={mail().presets}
                 builtInClientId={mail().microsoft.builtInClientId}
                 onChanged={() => {
@@ -159,8 +162,10 @@ export const Settings = () => {
         <Show when={activeTab() === "forwarding"}>
           <SettingsSection title={m.smtp_title()} text={m.smtp_intro()}>
             <LoadingArea fallback={<LoadingText />}>
+              <Unreadable when={smtp().unreadable} />
               <SmtpForm
-                saved={smtp()}
+                saved={smtp().data}
+                unreadable={smtp().unreadable}
                 mailbox={mail().data}
                 presets={mail().presets}
                 builtInClientId={mail().microsoft.builtInClientId}
@@ -274,6 +279,8 @@ const MailboxActions = (props: {
 
 const MailboxForm = (props: {
   saved: MailSettings | null;
+  /** Hinterlegt, aber nicht lesbar: dann nicht „kein Postfach“ sagen */
+  unreadable: boolean | undefined;
   presets: Record<string, MailPreset>;
   builtInClientId: boolean;
   onChanged: () => void;
@@ -308,7 +315,7 @@ const MailboxForm = (props: {
 
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
-      <Show when={!props.saved}>
+      <Show when={!props.saved && !props.unreadable}>
         <p class="text-muted-foreground">{m.mailbox_none()}</p>
       </Show>
       <ServerFields

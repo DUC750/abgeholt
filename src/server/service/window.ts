@@ -5,14 +5,15 @@
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
 import { getEmbedded } from "../embedded.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import type { OpenMode } from "../window.ts";
 import type { Ctx } from "./context.ts";
 
 export async function getWindowSettings(c: Ctx) {
   const row = c.db.select().from(settings).where(eq(settings.key, "window")).get();
-  const v = row ? await c.cipher.decrypt(row.valueCiphertext) : {};
+  const v = row ? await unreadableAsNull(c.cipher.decrypt(row.valueCiphertext)) : null;
   return {
-    open: (v.open === "browser" ? "browser" : "app") as OpenMode,
+    open: (v?.open === "browser" ? "browser" : "app") as OpenMode,
     /** Browser, den Abgeholt gefunden hat; für das Fenster, falls kein installierter da ist */
     browser: c.options.browser?.executablePath ?? null,
     /** Läuft als App auf dem Rechner (nicht als Server): nur dann öffnet Abgeholt selbst eine Oberfläche */

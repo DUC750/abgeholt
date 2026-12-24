@@ -329,6 +329,9 @@ const Target = (props: {
         </Show>
       </span>
       <TargetAddress target={props.webhook} />
+      <Show when={props.webhook.kind === "webhook" && props.webhook.headersUnreadable}>
+        <span class="text-meta text-danger">{m.headers_unreadable()}</span>
+      </Show>
     </div>
     <div class="flex flex-wrap items-center gap-1 @max-md:-ms-4">
       <Button

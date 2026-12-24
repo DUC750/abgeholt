@@ -102,27 +102,35 @@ export const RunLog = (props: { account: Account; onClose: () => void }) => {
 
 /** Stand der Anmeldung: API-Token, Sitzung vom …, nicht angemeldet oder Fenster offen */
 export const LoginState = (props: { account: Account; browser: boolean }) => (
-  <Show
-    when={props.browser}
-    fallback={<span class="text-muted-foreground">{m.sign_in_api()}</span>}
-  >
+  <span class="flex min-w-0 flex-col">
     <Show
-      when={props.account.login?.status !== "open"}
-      fallback={<Badge tone="warning">{m.window_open()}</Badge>}
+      when={props.browser}
+      fallback={<span class="text-muted-foreground">{m.sign_in_api()}</span>}
     >
-      <span class="flex min-w-0 flex-col">
-        <Show
-          when={props.account.sessionSavedAt}
-          fallback={<span class="text-muted-foreground">{m.not_signed_in()}</span>}
-        >
-          {(since) => <span>{m.session_from({ time: formatDateTime(since()) })}</span>}
-        </Show>
-        <Show when={props.account.login?.message ? props.account.login : null}>
-          {(login) => <span class="text-meta text-danger">{storedErrorText(login())}</span>}
-        </Show>
-      </span>
+      <Show
+        when={props.account.login?.status !== "open"}
+        fallback={<Badge tone="warning">{m.window_open()}</Badge>}
+      >
+        <span class="flex min-w-0 flex-col">
+          <Show
+            when={props.account.sessionSavedAt}
+            fallback={<span class="text-muted-foreground">{m.not_signed_in()}</span>}
+          >
+            {(since) => <span>{m.session_from({ time: formatDateTime(since()) })}</span>}
+          </Show>
+          <Show when={props.account.login?.message ? props.account.login : null}>
+            {(login) => <span class="text-meta text-danger">{storedErrorText(login())}</span>}
+          </Show>
+        </span>
+      </Show>
     </Show>
-  </Show>
+    <Show when={props.account.secretsUnreadable}>
+      <span class="text-meta text-danger">{m.account_secrets_unreadable()}</span>
+    </Show>
+    <Show when={props.account.sessionUnreadable}>
+      <span class="text-meta text-danger">{m.account_session_unreadable()}</span>
+    </Show>
+  </span>
 );
 
 /**

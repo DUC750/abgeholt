@@ -2,7 +2,9 @@
  * Ein Zustellversuch: multipart/form-data-POST mit der Datei, wie die Webhook-Aktion von
  * Paperless-ngx. Sagt, ob der Versuch zählt, wiederholt wird oder endgültig scheitert.
  */
+
 import { contentTypes, type FileKind } from "../../recipe/file-kind.ts";
+import { UnreadableSecretError } from "../secrets.ts";
 import type { ServiceErrorCode } from "../service/error-codes.ts";
 import { type PlaceholderValues, render } from "./template.ts";
 
@@ -45,7 +47,8 @@ export function preparationFailed(error: unknown): AttemptResult {
     outcome: "failed",
     status: null,
     error: `Zustellung ließ sich nicht vorbereiten: ${message}`,
-    messageCode: "delivery_preparation_failed",
+    messageCode:
+      error instanceof UnreadableSecretError ? error.messageCode : "delivery_preparation_failed",
     detail: message,
   };
 }

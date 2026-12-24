@@ -5,6 +5,7 @@
  */
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import type { Ctx } from "./context.ts";
 import { type MicrosoftLogin, microsoftRecord, readMicrosoftLogin } from "./microsoft-login.ts";
 import { deleteSetting, updateSetting } from "./settings-store.ts";
@@ -58,7 +59,7 @@ export function updateMailSettings(
   change: (latest: StoredMail | null) => StoredMail | null,
 ): Promise<void> {
   return updateSetting(c, KEY, async () => {
-    const next = change(await loadMailSettings(c));
+    const next = change(await unreadableAsNull(loadMailSettings(c)));
     return next ? toRecord(next) : null;
   });
 }

@@ -1,7 +1,7 @@
 /** Ablage der Rechnungsdateien unter <Datenordner>/invoices/<Rezept>/. */
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, posix, resolve, sep } from "node:path";
 import type { FileKind } from "../recipe/file-kind.ts";
 
 export function safeName(value: string): string {
@@ -19,7 +19,8 @@ export async function storeInvoiceFile(
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   // Kurzer Hash im Namen: zwei IDs, die gleich bereinigt werden, überschreiben sich nicht
   const name = `${safeName(invoiceId)}-${sha256.slice(0, 8)}.${kind}`;
-  const path = join("invoices", safeName(recipeId), name);
+  // Gespeichert mit „/“, damit der Datenordner auf ein anderes System umziehen kann
+  const path = posix.join("invoices", safeName(recipeId), name);
   const absolute = resolveInDataDir(dataDir, path);
   await mkdir(dirname(absolute), { recursive: true });
   await writeFile(absolute, bytes);
@@ -28,7 +29,8 @@ export async function storeInvoiceFile(
 
 export function resolveInDataDir(dataDir: string, path: string): string {
   const root = resolve(dataDir);
-  const absolute = resolve(root, path);
+  // „\\“ aus Zeilen, die unter Windows gespeichert wurden; safeName lässt es in Namen nie zu
+  const absolute = resolve(root, path.replaceAll("\\", "/"));
   if (!absolute.startsWith(root + sep)) throw new Error("Pfad außerhalb des Datenordners");
   return absolute;
 }

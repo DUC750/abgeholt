@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { countryOfRecipe, recipePathFromId, toRepoRecipeSource } from "../../recipe/recipe-path.ts";
 import { invoices, settings } from "../db/schema.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { getRecipeSource } from "./own-recipes.ts";
 
@@ -98,7 +99,9 @@ async function loadTestRun(c: Ctx, id: string): Promise<TestRun | null> {
     .where(eq(settings.key, settingsKey(id)))
     .get();
   if (!row) return null;
-  const v = await c.cipher.decrypt(row.valueCiphertext);
+  // Unlesbar: neu testen
+  const v = await unreadableAsNull(c.cipher.decrypt(row.valueCiphertext));
+  if (!v) return null;
   return {
     hash: v.hash ?? "",
     at: v.at ?? "",

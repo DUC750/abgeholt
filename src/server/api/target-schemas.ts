@@ -35,6 +35,9 @@ export const Webhook = z
       kind: z.literal("webhook"),
       url: z.string(),
       headerNames: z.array(z.string()),
+      headersUnreadable: z
+        .boolean()
+        .describe("Header nicht lesbar (secret.key fehlt oder passt nicht): neu eintragen"),
       fileField: z.string(),
       params: stringMap,
     }),

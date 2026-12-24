@@ -28,6 +28,7 @@ function accountView(a: Account) {
     name: a.name,
     recipe: a.recipeId,
     sessionSavedAt: a.sessionSavedAt,
+    secretsUnreadable: a.secretsUnreadable,
     loginWindowOpen: a.login?.status === "open",
     lastRun: run && {
       id: run.id,
@@ -49,6 +50,10 @@ function accountView(a: Account) {
 /** Was der Nutzer selbst tun muss, damit ein Konto wieder abholt */
 function nextStep(a: Account): string | null {
   const status = a.lastRun?.status;
+  // secret.key fehlt oder passt nicht
+  if (a.secretsUnreadable)
+    return "In Abgeholt, under Accounts, edit the account and enter its secrets again";
+  if (a.sessionUnreadable) return "In Abgeholt, under Accounts, click “Sign in”";
   if (status === "waiting")
     return `Enter code: ${a.lastRun?.prompt?.label ?? "code"} (tool enter_code)`;
   if (status === "login_required") return "In Abgeholt, under Accounts, click “Sign in”";

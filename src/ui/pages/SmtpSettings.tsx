@@ -275,6 +275,8 @@ const SmtpFooter = (props: {
 
 export const SmtpForm = (props: {
   saved: SmtpSettings | null;
+  /** Hinterlegt, aber nicht lesbar: dann nicht „kein Zugang“ sagen */
+  unreadable: boolean | undefined;
   mailbox: MailSettings | null;
   presets: Record<string, MailPreset>;
   builtInClientId: boolean;
@@ -318,7 +320,7 @@ export const SmtpForm = (props: {
 
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
-      <Show when={!props.saved}>
+      <Show when={!props.saved && !props.unreadable}>
         <p class="text-muted-foreground">{m.smtp_none()}</p>
       </Show>
       <SourceChoice

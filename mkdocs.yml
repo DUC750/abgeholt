@@ -77,6 +77,7 @@ nav:
   - Credential sources: zugangsdaten-quellen.md
   - Recipes: rezepte.md
   - Forwarding: weitergabe.md
+  - Backup and moving: sicherung.md
   - Developing recipes: rezepte-entwickeln.md
   - REST API: api.md
   - AI assistants: ki-assistenten.md

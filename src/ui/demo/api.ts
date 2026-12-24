@@ -284,6 +284,8 @@ function createAccount(b: Body) {
     name: String(b.name),
     secretNames: secretNamesOf(b),
     ...credentialFields(b),
+    secretsUnreadable: false,
+    sessionUnreadable: false,
     sessionSavedAt: null,
     startDate: typeof b.startDate === "string" ? b.startDate : null,
     login: null,

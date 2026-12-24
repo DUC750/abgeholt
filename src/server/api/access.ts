@@ -20,6 +20,10 @@ const AccessToken = z
 const AccessSettings = z
   .object({
     enabled: z.boolean(),
+    unreadable: z
+      .boolean()
+      .optional()
+      .describe("Gespeicherter Zugang nicht lesbar (secret.key fehlt oder passt nicht)"),
     tokens: z.array(AccessToken),
     calls: z.array(
       z.object({

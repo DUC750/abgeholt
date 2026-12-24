@@ -10,6 +10,7 @@ import {
   testMailbox,
 } from "../mail.ts";
 import { MICROSOFT_CLIENT_ID } from "../microsoft.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { deleteStoredMail, loadMailSettings, updateMailSettings } from "./mail-store.ts";
 import { cancelMicrosoft, microsoftAccessToken } from "./microsoft.ts";
@@ -60,7 +61,7 @@ export async function saveMailSettings(
     folder?: string;
   },
 ) {
-  const current = await loadMailSettings(c);
+  const current = await unreadableAsNull(loadMailSettings(c));
   const folder = input.folder?.trim() || "INBOX";
   if (isMicrosoftHost(input.host)) {
     // Microsoft lehnt die Anmeldung mit Passwort ab (535 5.7.3); nur Ordner und Adresse lassen sich ändern

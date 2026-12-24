@@ -182,6 +182,7 @@ const sampleWebhooks = (): DemoState["webhooks"] =>
       id: t.id,
       kind: "webhook",
       headerNames: Object.keys(headers),
+      headersUnreadable: false,
       accounts: "all",
       documentKinds: ["invoice"],
       createdAt: daysAgo(40),
@@ -255,6 +256,8 @@ export function initialState(): DemoState {
       credentialMode: "stored",
       credentialTemplate: null,
       credentialRef: null,
+      secretsUnreadable: false,
+      sessionUnreadable: false,
       // Die Sitzung des Handyvertrags ist älter als der Abruf: nächster Schritt „Anmelden“
       sessionSavedAt:
         sample.recipe === "cloudflare" ? null : daysAgo(sample.recipe === "smartmobil-de" ? 40 : 2),

@@ -131,6 +131,9 @@ export const AccountForm = (props: {
     >
       <form id="account-form" class="flex flex-col gap-4" onSubmit={submit}>
         <ErrorMessage text={save.error()} />
+        <Show when={props.account?.secretsUnreadable}>
+          <p class="text-danger">{m.account_secrets_unreadable()}</p>
+        </Show>
         <Select
           label={m.field_recipe()}
           name="recipeId"

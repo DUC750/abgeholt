@@ -613,5 +613,11 @@
   "deliveries_sent_label": "Zugestellt",
   "deliveries_open_label": "Noch nicht zugestellt",
   "deliveries_newest": "Gezeigt werden die neuesten {count}.",
-  "selection_saved": "Gespeichert."
+  "selection_saved": "Gespeichert.",
+  "error_secret_unreadable": "Gespeichertes lässt sich nicht lesen (secret.key fehlt oder passt nicht). Bitte neu hinterlegen.",
+  "account_secrets_unreadable": "Gespeicherte Zugangsdaten sind nicht lesbar (secret.key fehlt oder passt nicht). Bitte neu hinterlegen.",
+  "account_session_unreadable": "Gespeicherte Sitzung ist nicht lesbar. Bitte neu anmelden.",
+  "enter_again": "Neu hinterlegen",
+  "headers_unreadable": "Die gespeicherten Header sind nicht lesbar (secret.key fehlt oder passt nicht). Trag sie neu ein.",
+  "settings_unreadable": "Die gespeicherten Angaben sind nicht lesbar (secret.key fehlt oder passt nicht). Bitte neu hinterlegen."
 }

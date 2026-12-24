@@ -5,9 +5,7 @@
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { accounts, deliveries, invoices, webhooks } from "../db/schema.ts";
-import { isAddress } from "../smtp.ts";
-import { unknownPlaceholders } from "../webhook/template.ts";
-import { type WebhookUrlProblem, webhookUrlProblem } from "../webhook/url.ts";
+import { unreadableAsNull } from "../secrets.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import { processDueDeliveries } from "./deliveries.ts";
 import {
@@ -25,14 +23,12 @@ import {
 } from "./target-accounts.ts";
 import { changedOnly } from "./target-changes.ts";
 import { checkKinds, kindsOf, kindsRemoved, writeKinds } from "./target-kinds.ts";
-
-type WebhookFields = {
-  url: string;
-  headers?: Record<string, string>;
-  fileField?: string;
-  params?: Record<string, string>;
-};
-type EmailFields = { to: string; subject: string; text?: string; from?: string };
+import {
+  type EmailFields,
+  rejectForeign,
+  validate,
+  type WebhookFields,
+} from "./target-validation.ts";
 
 export type TargetInput = {
   name: string;
@@ -53,71 +49,6 @@ type TargetUpdate = TargetFields & {
   discardOpen?: boolean;
 };
 
-const WEBHOOK_FIELDS = ["url", "headers", "fileField", "params"] as const;
-const EMAIL_FIELDS = ["to", "subject", "text", "from"] as const;
-
-function rejectPlaceholders(texts: string[]) {
-  const unknown = [...new Set(texts.flatMap(unknownPlaceholders))];
-  if (unknown.length > 0) {
-    const placeholders = unknown.map((u) => `{{${u}}}`).join(", ");
-    throw new ServiceError(
-      400,
-      "webhook_unknown_placeholders",
-      `Unbekannte Platzhalter: ${placeholders}`,
-      { params: { placeholders } },
-    );
-  }
-}
-
-/** Felder der anderen Art bedeuten nichts und werden abgelehnt, statt still zu entfallen. */
-function rejectForeign(kind: "webhook" | "email", input: object) {
-  const foreign = (kind === "email" ? WEBHOOK_FIELDS : EMAIL_FIELDS).filter((f) => f in input);
-  if (foreign.length > 0) {
-    const label = kind === "email" ? "E-Mail-Ziel" : "Webhook";
-    const fields = foreign.join(", ");
-    throw new ServiceError(
-      400,
-      "target_field_not_applicable",
-      `Gilt nicht für ein ${label}: ${fields}`,
-      {
-        params: { kind, fields },
-      },
-    );
-  }
-}
-
-const urlMessages: Record<WebhookUrlProblem, string> = {
-  webhook_url_invalid: "URL ist ungültig",
-  webhook_url_protocol: "URL muss mit http:// oder https:// beginnen",
-  webhook_url_userinfo: "URL darf keine Zugangsdaten (@) enthalten",
-  webhook_url_placeholder_host: "Host der URL darf keinen Platzhalter enthalten",
-};
-
-function validateWebhook(input: Partial<WebhookFields>) {
-  rejectPlaceholders([
-    input.url ?? "",
-    ...Object.values(input.headers ?? {}),
-    ...Object.values(input.params ?? {}),
-  ]);
-  if (input.url !== undefined) {
-    const problem = webhookUrlProblem(input.url);
-    if (problem) throw new ServiceError(400, problem, urlMessages[problem]);
-  }
-}
-
-function validateEmail(input: Partial<EmailFields>) {
-  if (input.to !== undefined && !isAddress(input.to.trim())) {
-    throw new ServiceError(400, "email_to_invalid", "Empfänger ist keine E-Mail-Adresse");
-  }
-  if (input.subject !== undefined && !input.subject.trim()) {
-    throw new ServiceError(400, "email_subject_missing", "Betreff fehlt");
-  }
-  if (input.from?.trim() && !isAddress(input.from.trim())) {
-    throw new ServiceError(400, "email_from_invalid", "Absender ist keine E-Mail-Adresse");
-  }
-  rejectPlaceholders([input.subject ?? "", input.text ?? ""]);
-}
-
 /** Die Vorlage, aus der ein Ziel entsteht, muss es geben und von derselben Art sein. */
 function checkTemplate(c: Ctx, kind: "webhook" | "email", id: string | undefined) {
   if (id === undefined) return null;
@@ -131,12 +62,6 @@ function checkTemplate(c: Ctx, kind: "webhook" | "email", id: string | undefined
 
 export function listTargetTemplates(c: Ctx) {
   return c.options.targetTemplates ?? [];
-}
-
-function validate(kind: "webhook" | "email", input: TargetFields) {
-  rejectForeign(kind, input);
-  if (kind === "email") validateEmail(input);
-  else validateWebhook(input);
 }
 
 async function webhookView(c: Ctx, row: typeof webhooks.$inferSelect) {
@@ -167,13 +92,14 @@ async function webhookView(c: Ctx, row: typeof webhooks.$inferSelect) {
       from: row.emailFrom ?? "",
     };
   }
-  const headers = await cipher.decrypt(row.headersCiphertext);
+  const headers = await unreadableAsNull(cipher.decrypt(row.headersCiphertext));
   return {
     ...common,
     kind: "webhook" as const,
     url: row.url,
     /** Header-Namen; die Werte (oft ein Token) gibt die API nie heraus. */
-    headerNames: Object.keys(headers),
+    headerNames: Object.keys(headers ?? {}),
+    headersUnreadable: headers === null,
     fileField: row.fileField,
     params: JSON.parse(row.params) as Record<string, string>,
   };
@@ -254,13 +180,15 @@ async function patchFor(c: Ctx, row: typeof webhooks.$inferSelect, input: Target
   if (input.from !== undefined) patch.emailFrom = input.from.trim() || null;
   if (input.headers !== undefined) {
     // Fehlende Namen entfallen
-    const current = await c.cipher.decrypt(row.headersCiphertext);
+    const current = await unreadableAsNull(c.cipher.decrypt(row.headersCiphertext));
     const next: Record<string, string> = {};
     for (const [k, v] of Object.entries(input.headers)) {
-      const value = v || current[k];
+      const value = v || current?.[k];
       if (value) next[k] = value;
     }
-    patch.headersCiphertext = await c.cipher.encrypt(next);
+    // Unlesbare überschreiben nur neu eingegebene Werte
+    if (current || Object.keys(next).length > 0)
+      patch.headersCiphertext = await c.cipher.encrypt(next);
   }
   return patch;
 }
@@ -270,7 +198,9 @@ export async function updateWebhook(c: Ctx, id: string, input: TargetUpdate) {
   const { accounts: selection, documentKinds, discardOpen, ...fields } = input;
   // Felder der anderen Art zählen alle, der Inhalt nur, soweit er sich ändert
   rejectForeign(row.kind, fields);
-  const headers = fields.headers ? await c.cipher.decrypt(row.headersCiphertext) : {};
+  const headers = fields.headers
+    ? ((await unreadableAsNull(c.cipher.decrypt(row.headersCiphertext))) ?? {})
+    : {};
   validate(row.kind, changedOnly(row, headers, fields));
   const patch = await patchFor(c, row, fields);
   const kinds = documentKinds !== undefined ? checkKinds(documentKinds) : undefined;

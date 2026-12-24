@@ -613,5 +613,11 @@
   "deliveries_sent_label": "Delivered",
   "deliveries_open_label": "Not delivered yet",
   "deliveries_newest": "Showing the newest {count}.",
-  "selection_saved": "Saved."
+  "selection_saved": "Saved.",
+  "error_secret_unreadable": "Stored data cannot be read (secret.key is missing or does not match). Please enter it again.",
+  "account_secrets_unreadable": "Stored credentials cannot be read (secret.key is missing or does not match). Please enter them again.",
+  "account_session_unreadable": "The stored session cannot be read. Please sign in again.",
+  "enter_again": "Enter again",
+  "headers_unreadable": "The stored headers cannot be read (secret.key is missing or does not match). Enter them again.",
+  "settings_unreadable": "The stored settings cannot be read (secret.key is missing or does not match). Please enter them again."
 }

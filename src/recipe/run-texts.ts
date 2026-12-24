@@ -16,6 +16,8 @@ const de = {
   checkFile: "Datei prüfen",
   unknownStep: "unbekannt",
   secretMissing: (labels: string) => `Geheimnis fehlt: ${labels}`,
+  secretUnreadable:
+    "Gespeicherte Geheimnisse sind nicht lesbar (secret.key fehlt oder passt nicht): am Konto neu hinterlegen",
   notLoggedInAfterLogin: "Nach dem Login nicht angemeldet",
   notLoggedIn: "Nicht angemeldet: bitte am Konto „Anmelden“ wählen.",
   sessionNotSaved: (message: string) => `Sitzung nicht gespeichert: ${message}`,
@@ -47,6 +49,8 @@ const en: RunTexts = {
   checkFile: "Check file",
   unknownStep: "unknown",
   secretMissing: (labels) => `Secret missing: ${labels}`,
+  secretUnreadable:
+    "Stored secrets cannot be read (secret.key is missing or does not match): enter them again on the account",
   notLoggedInAfterLogin: "Not logged in after the login",
   notLoggedIn: "Not logged in: please choose “Log in” on the account.",
   sessionNotSaved: (message) => `Session not saved: ${message}`,

@@ -18,6 +18,11 @@ export const ErrorMessage = (props: { text: string | null }) => (
   </Show>
 );
 
+/** Gespeichert, aber nicht lesbar (secret.key fehlt oder passt nicht) */
+export const Unreadable = (props: { when: boolean | undefined }) => (
+  <ErrorMessage text={props.when ? m.settings_unreadable() : null} />
+);
+
 /**
  * Rückmeldung nach einer Aktion; die Live-Region bleibt stehen, nur der Text wechselt. `reserve` hält über einer Liste
  * die Zeile frei, damit sie nicht springt, wenn der Text kommt
