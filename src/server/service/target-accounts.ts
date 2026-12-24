@@ -6,7 +6,14 @@
  */
 import { and, asc, eq, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { accounts, deliveries, invoices, webhookAccounts, webhooks } from "../db/schema.ts";
+import {
+  accounts,
+  deliveries,
+  invoices,
+  webhookAccounts,
+  webhookDocumentKinds,
+  webhooks,
+} from "../db/schema.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 
 /** „all“ oder die Kennungen der ausgewählten Konten */
@@ -29,18 +36,31 @@ export function selectionOf(
     .map((r) => r.id);
 }
 
-/** Bedingung auf invoices: Rechnungen, die dieses Ziel bekommt; undefined heißt alle */
+/** Bedingung auf invoices: Dokumente, die dieses Ziel bekommt (Konto und Art); undefined heißt alle */
 export function invoicesFor(target: { id: string; allAccounts: boolean }): SQL | undefined {
-  if (target.allAccounts) return undefined;
-  return sql`${invoices.accountId} in (select ${webhookAccounts.accountId} from ${webhookAccounts} where ${webhookAccounts.webhookId} = ${target.id})`;
+  const account = target.allAccounts
+    ? undefined
+    : sql`${invoices.accountId} in (select ${webhookAccounts.accountId} from ${webhookAccounts} where ${webhookAccounts.webhookId} = ${target.id})`;
+  return and(
+    account,
+    sql`${invoices.documentKind} in (select ${webhookDocumentKinds.documentKind} from ${webhookDocumentKinds} where ${webhookDocumentKinds.webhookId} = ${target.id})`,
+  );
 }
 
-/** Bedingung auf webhooks: Ziele, die eine Rechnung dieses Kontos bekommen (ohne Konto nur „alle Konten“) */
-export function targetsFor(accountId: string | null): SQL | undefined {
+/** Bedingung auf webhooks: Ziele, die Dokumente dieses Kontos bekommen (ohne Konto nur „alle Konten“) */
+export function targetAccountsFor(accountId: string | null): SQL | undefined {
   if (accountId === null) return eq(webhooks.allAccounts, true);
   return or(
     eq(webhooks.allAccounts, true),
     sql`exists (select 1 from ${webhookAccounts} where ${webhookAccounts.webhookId} = ${webhooks.id} and ${webhookAccounts.accountId} = ${accountId})`,
+  );
+}
+
+/** Bedingung auf webhooks: Ziele, die ein Dokument dieses Kontos und dieser Art bekommen */
+export function targetsFor(accountId: string | null, documentKind: string): SQL | undefined {
+  return and(
+    targetAccountsFor(accountId),
+    sql`exists (select 1 from ${webhookDocumentKinds} where ${webhookDocumentKinds.webhookId} = ${webhooks.id} and ${webhookDocumentKinds.documentKind} = ${documentKind})`,
   );
 }
 
@@ -102,11 +122,11 @@ export function toggled(
 }
 
 /**
- * Wartende und gescheiterte Zustellungen an dieses Ziel, die genau diese Änderung wegnimmt: aus „alle Konten“ alle,
- * deren Rechnung die neue Auswahl nicht bekommt (auch ohne Konto); aus einer Liste nur die der abgewählten Konten.
- * Anhaken nimmt nie etwas weg.
+ * Bedingung auf invoices für Konten, die eine Änderung wegnimmt: aus „alle Konten“ alle, die die neue Auswahl nicht
+ * bekommt (auch ohne Konto); aus einer Liste nur die der abgewählten Konten. undefined: nichts weggenommen.
  */
-function openRemoved(webhookId: string, previous: AccountSelection, next: string[]) {
+export function accountRemoved(previous: AccountSelection, next: AccountSelection) {
+  if (next === "all") return undefined;
   const removed =
     previous === "all"
       ? or(isNull(invoices.accountId), notInArray(invoices.accountId, next))
@@ -114,11 +134,62 @@ function openRemoved(webhookId: string, previous: AccountSelection, next: string
           invoices.accountId,
           previous.filter((id) => !next.includes(id)),
         );
+  return removed;
+}
+
+/** Wartende und gescheiterte Zustellungen an dieses Ziel zu Dokumenten, die eine Bedingung auswählt */
+export function openDeliveriesFor(webhookId: string, removed: SQL | undefined) {
+  if (!removed) return undefined;
   return and(
     eq(deliveries.webhookId, webhookId),
     inArray(deliveries.status, ["pending", "failed"]),
     inArray(deliveries.invoiceId, sql`(select ${invoices.id} from ${invoices} where ${removed})`),
   );
+}
+
+/**
+ * Prüft eine Bedingung auf Zustellungen: Fielen offene weg, braucht es `discardOpen`; sonst 409 mit Anzahl und davon
+ * ohne Konto. Mit `discardOpen` werden sie gelöscht. Zugestellte bleiben immer.
+ */
+export function discardOpenDeliveries(tx: Tx, condition: SQL | undefined, discardOpen: boolean) {
+  if (!condition) return;
+  const countOf = (where: SQL | undefined) =>
+    tx.select({ n: sql<number>`count(*)` }).from(deliveries).where(where).get()?.n ?? 0;
+  const count = countOf(condition);
+  if (count === 0) return;
+  if (!discardOpen) {
+    const withoutAccount = countOf(
+      and(
+        condition,
+        inArray(
+          deliveries.invoiceId,
+          sql`(select ${invoices.id} from ${invoices} where ${invoices.accountId} is null)`,
+        ),
+      ),
+    );
+    throw new ServiceError(
+      409,
+      "target_discards_open_deliveries",
+      `${count} wartende oder gescheiterte Zustellungen würden verworfen`,
+      { params: { count, withoutAccount } },
+    );
+  }
+  tx.delete(deliveries).where(condition).run();
+}
+
+/** Schreibt eine geprüfte Kontenauswahl, ohne zu prüfen oder zu verwerfen */
+export function writeSelection(tx: Tx, webhookId: string, selection: AccountSelection) {
+  if (selection === "all") {
+    tx.update(webhooks).set({ allAccounts: true }).where(eq(webhooks.id, webhookId)).run();
+    tx.delete(webhookAccounts).where(eq(webhookAccounts.webhookId, webhookId)).run();
+    return;
+  }
+  tx.update(webhooks).set({ allAccounts: false }).where(eq(webhooks.id, webhookId)).run();
+  tx.delete(webhookAccounts).where(eq(webhookAccounts.webhookId, webhookId)).run();
+  if (selection.length > 0)
+    tx.insert(webhookAccounts)
+      .values(selection.map((accountId) => ({ webhookId, accountId })))
+      .run();
 }
 
 /**
@@ -154,45 +225,13 @@ export function saveSelection(
   selection: AccountSelection,
   discardOpen: boolean,
 ) {
-  if (selection === "all") {
-    tx.update(webhooks).set({ allAccounts: true }).where(eq(webhooks.id, webhookId)).run();
-    tx.delete(webhookAccounts).where(eq(webhookAccounts.webhookId, webhookId)).run();
-    return;
-  }
   const target = tx
     .select({ id: webhooks.id, allAccounts: webhooks.allAccounts })
     .from(webhooks)
     .where(eq(webhooks.id, webhookId))
     .get();
   const previous: AccountSelection = target ? selectionOf(tx, target) : [];
-  const condition = openRemoved(webhookId, previous, selection);
-  const countOf = (where: SQL | undefined) =>
-    tx.select({ n: sql<number>`count(*)` }).from(deliveries).where(where).get()?.n ?? 0;
-  const count = countOf(condition);
-  if (count > 0 && !discardOpen) {
-    // Davon von Rechnungen ohne Konto: die Rückfrage nennt sie, sonst versteht man nicht, warum ein Konto ohne
-    // Rechnungen nachfragt
-    const withoutAccount = countOf(
-      and(
-        condition,
-        inArray(
-          deliveries.invoiceId,
-          sql`(select ${invoices.id} from ${invoices} where ${invoices.accountId} is null)`,
-        ),
-      ),
-    );
-    throw new ServiceError(
-      409,
-      "target_discards_open_deliveries",
-      `${count} wartende oder gescheiterte Zustellungen würden verworfen`,
-      { params: { count, withoutAccount } },
-    );
-  }
-  if (count > 0) tx.delete(deliveries).where(condition).run();
-  tx.update(webhooks).set({ allAccounts: false }).where(eq(webhooks.id, webhookId)).run();
-  tx.delete(webhookAccounts).where(eq(webhookAccounts.webhookId, webhookId)).run();
-  if (selection.length > 0)
-    tx.insert(webhookAccounts)
-      .values(selection.map((accountId) => ({ webhookId, accountId })))
-      .run();
+  const condition = openDeliveriesFor(webhookId, accountRemoved(previous, selection));
+  discardOpenDeliveries(tx, condition, discardOpen);
+  writeSelection(tx, webhookId, selection);
 }

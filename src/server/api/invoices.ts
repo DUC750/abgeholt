@@ -13,6 +13,7 @@ const getInvoices = createRoute({
     query: z.object({
       recipeId: z.string().optional(),
       accountId: z.string().optional(),
+      documentKind: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(500).optional(),
       offset: z.coerce.number().int().min(0).optional(),
     }),
@@ -42,7 +43,7 @@ const getInvoicesIdFile = createRoute({
   method: "get",
   path: "/invoices/{id}/file",
   tags: ["Invoices"],
-  summary: "Datei der Rechnung (PDF oder XML)",
+  summary: "Datei des Dokuments (PDF, XML oder CSV)",
   request: {
     params: idParam,
     query: z.object({ download: z.enum(["1"]).optional() }),
@@ -53,6 +54,7 @@ const getInvoicesIdFile = createRoute({
       content: {
         "application/pdf": { schema: z.any() },
         "application/xml": { schema: z.any() },
+        "text/csv": { schema: z.any() },
       },
     },
     ...errors,

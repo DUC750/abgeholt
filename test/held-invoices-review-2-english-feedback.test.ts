@@ -81,7 +81,7 @@ describe("Nachprüfung 2 #84 (TDD): Rückmeldung auf Englisch", () => {
     const page = await open("en-US");
     await page.getByRole("button", { name: "Don’t send, only future ones" }).click();
     await uiPoll(() => page.getByRole("status").textContent()).toBe(
-      "Vodafone is released: future invoices go out.",
+      "Vodafone is released: future documents go out.",
     );
     expect(await app.service.listDeliveries({})).toHaveLength(0);
   });

@@ -116,7 +116,7 @@ describe("Nachprüfung 3 #84 (TDD): Rückmeldung, wenn die Antwort scheitert", (
       await page.waitForTimeout(1500);
       expect(await send.count()).toBe(1);
       expect(
-        await page.getByText("2 Rechnungen von Telekom abgeholt", { exact: false }).count(),
+        await page.getByText("2 Dokumente von Telekom abgeholt", { exact: false }).count(),
       ).toBe(1);
       expect(await page.locator("p[role=status].text-success").textContent()).toBe("");
       expect(await app.service.listDeliveries({})).toHaveLength(0);

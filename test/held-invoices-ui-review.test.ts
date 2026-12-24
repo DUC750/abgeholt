@@ -120,7 +120,7 @@ describe("Nachprüfung #84 (TDD): Frage in der Oberfläche", () => {
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1500);
     expect(await page.getByRole("status").textContent()).toBe(
-      "Vodafone ist freigegeben: Künftige Rechnungen gehen raus.",
+      "Vodafone ist freigegeben: Künftige Dokumente gehen raus.",
     );
     const active = await focused(page);
     expect(active.tag).toBe("LI");

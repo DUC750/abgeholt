@@ -183,7 +183,7 @@ describe("Frage nach dem ersten Abruf in der Oberfläche (#84)", () => {
     const page = await open();
     await page.getByRole("button", { name: "Nicht senden, nur künftige" }).click();
     await uiPoll(() => page.getByRole("status").textContent()).toBe(
-      "Vodafone ist freigegeben: Künftige Rechnungen gehen raus.",
+      "Vodafone ist freigegeben: Künftige Dokumente gehen raus.",
     );
     const active = await focused(page);
     expect(active.tag).toBe("LI");

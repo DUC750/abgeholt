@@ -245,7 +245,13 @@ export async function testRecipe(
   const access = account ? await readAccess(c, account) : { secrets: {}, credentials: null };
   const log: string[] = [];
   const listed: InvoiceRef[] = [];
-  const samples: { id: string; kind: string; bytes: number; filename: string | null }[] = [];
+  const samples: {
+    id: string;
+    kind: string;
+    documentKind: string;
+    bytes: number;
+    filename: string | null;
+  }[] = [];
   const probeRecipe = {
     ...recipe,
     listInvoices: async (ctx: never, options: { since: string }) => {
@@ -273,6 +279,7 @@ export async function testRecipe(
       samples.push({
         id: invoice.id,
         kind: file.kind,
+        documentKind: invoice.documentKind,
         bytes: file.bytes.length,
         filename: file.filename ?? null,
       });
@@ -294,6 +301,7 @@ export async function testRecipe(
       amount: i.total === undefined ? null : i.total / 100,
       currency: i.currency ?? "EUR",
       title: i.title ?? null,
+      documentKind: i.documentKind ?? "invoice",
     })),
     samples,
     errors: result.errors.map(({ step, message }) => ({ step, message })),

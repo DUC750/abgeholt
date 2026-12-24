@@ -46,6 +46,7 @@ export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) =>
     version: field("version") ?? "1.0.0",
     readme: readmes[path.replace("recipe.ts", "README.md")] ?? null,
     secrets,
+    documentKinds: [],
     autoLogin: kind === "browser" && /\basync login\(/.test(source),
     origin: "builtin" as const,
     hosts: [],
@@ -174,6 +175,7 @@ const sampleWebhooks = (): DemoState["webhooks"] =>
       kind: "webhook",
       headerNames: Object.keys(headers),
       accounts: "all",
+      documentKinds: ["invoice"],
       createdAt: daysAgo(40),
     };
   });
@@ -266,6 +268,7 @@ export function initialState(): DemoState {
         total: total,
         currency: currency,
         title: title,
+        documentKind: "invoice",
         kind: "pdf",
         sha256: "",
         size: 0,

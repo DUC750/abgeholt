@@ -12,8 +12,10 @@ import { samplePdf } from "./pdf.ts";
 import { type Body, DemoError, type Route } from "./route.ts";
 import { resetSettings, settingsRoutes } from "./settings.ts";
 import {
+  discardChanged,
   discardForDeletedAccount,
   discardOutside,
+  kindsFrom,
   receivesAccount,
   selectionFrom,
   toggledSelection,
@@ -183,12 +185,15 @@ function deliver(d: DemoState["deliveries"][number]) {
   );
 }
 
-/** Rechnungen der ausgewählten Konten, die noch nicht an das Ziel gingen */
+/** Dokumente der ausgewählten Konten und Arten, die noch nicht an das Ziel gingen */
 function existingFor(webhookId: string) {
-  const selection = state.webhooks.find((w) => w.id === webhookId)?.accounts ?? "all";
+  const target = state.webhooks.find((w) => w.id === webhookId);
+  const selection = target?.accounts ?? "all";
+  const kinds = target?.documentKinds ?? ["invoice"];
   return state.invoices.filter(
     (i) =>
       receivesAccount(selection, i.accountId) &&
+      kinds.includes(i.documentKind) &&
       !state.deliveries.some((d) => d.webhookId === webhookId && d.invoiceId === i.id),
   );
 }
@@ -312,13 +317,17 @@ function saveWebhook(id: string | null, b: Body) {
   const existing = state.webhooks[index];
   const accounts = selectionFrom(state, b.accounts);
   if (existing) {
-    const { accounts: _, discardOpen, ...rest } = b;
-    if (accounts !== undefined) discardOutside(state, existing.id, accounts, discardOpen === true);
+    const { accounts: _, discardOpen, documentKinds: rawKinds, ...rest } = b;
+    const nextKinds = kindsFrom(rawKinds);
+    const kinds = nextKinds ?? existing.documentKinds;
+    if (accounts !== undefined || nextKinds !== undefined)
+      discardChanged(state, existing.id, accounts, nextKinds, discardOpen === true);
     const merged = { ...existing, ...rest } as Body;
     state.webhooks[index] = {
       ...existing,
       ...targetData(existing.kind, merged),
       accounts: accounts ?? existing.accounts,
+      documentKinds: kinds,
     } as DemoTarget;
     return webhook(state.webhooks[index]!);
   }
@@ -328,6 +337,7 @@ function saveWebhook(id: string | null, b: Body) {
     createdAt: now(),
     template: typeof b.template === "string" ? b.template : null,
     accounts: accounts ?? "all",
+    documentKinds: kindsFrom(b.documentKinds) ?? ["invoice"],
     ...targetData(kind, b),
   } as DemoTarget;
   state.webhooks.push(created);

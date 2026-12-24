@@ -18,6 +18,7 @@ import {
   type Recipe,
   RecipeStepError,
 } from "./contract.ts";
+import { DEFAULT_DOCUMENT_KIND, documentKindOf, isKnownDocumentKind } from "./document-kind.ts";
 import { detectFileKind, type FileKind } from "./file-kind.ts";
 import { runTexts } from "./run-texts.ts";
 import { parseTotpSecret, totp } from "./totp.ts";
@@ -44,8 +45,11 @@ export interface ExecuteOptions {
   since: string;
   /** Schon abgeholt? Dann lädt der Abruf die Rechnung nicht erneut. */
   isKnown(invoiceId: string): boolean;
-  /** Neue Rechnung mit Datei; der Aufrufer speichert sie. */
-  onInvoice(invoice: InvoiceRef, file: InvoiceFile & { kind: FileKind }): Promise<void>;
+  /** Neues Dokument mit Datei und aufgelöster Art; der Aufrufer speichert sie. */
+  onInvoice(
+    invoice: InvoiceRef & { documentKind: string },
+    file: InvoiceFile & { kind: FileKind },
+  ): Promise<void>;
   /** Fragt den Nutzer nach einem Code (UI-Dialog); fehlt es, scheitert ctx.ask.code. */
   askCode?(label: string, signal: AbortSignal): Promise<string>;
   /** Code aus dem hinterlegten Postfach; null, wenn keins da ist oder keine Mail kam. */
@@ -295,7 +299,7 @@ async function run<C extends ApiContext | BrowserContextForRecipe>(
   }
 
   const errors: RunError[] = [];
-  const valid: InvoiceRef[] = [];
+  const valid: (InvoiceRef & { documentKind: string })[] = [];
   const seen = new Set<string>();
   for (const invoice of invoices) {
     if (!invoice || typeof invoice.id !== "string" || invoice.id === "") {
@@ -306,9 +310,18 @@ async function run<C extends ApiContext | BrowserContextForRecipe>(
         message: t.invalidDate(invoice.date),
         invoiceId: invoice.id,
       });
+    } else if (
+      invoice.documentKind !== undefined &&
+      !isKnownDocumentKind(recipe, invoice.documentKind)
+    ) {
+      errors.push({
+        step: t.listInvoices,
+        message: t.unknownDocumentKind(String(invoice.documentKind).slice(0, 80)),
+        invoiceId: invoice.id,
+      });
     } else if (!seen.has(invoice.id)) {
       seen.add(invoice.id);
-      valid.push(invoice);
+      valid.push({ ...invoice, documentKind: documentKindOf(invoice) });
     }
   }
   log(t.found(valid.length));
@@ -325,9 +338,18 @@ async function run<C extends ApiContext | BrowserContextForRecipe>(
         ctx,
         invoice,
       );
-      const kind = detectFileKind(file.bytes);
-      if (!kind) {
-        throw new RecipeStepError(recipe.id, recipe.version, t.checkFile, t.notPdfOrXml);
+      const kind = detectFileKind(file.bytes, file.filename);
+      const invoiceDocument = invoice.documentKind === DEFAULT_DOCUMENT_KIND;
+      const allowed = invoiceDocument
+        ? kind === "pdf" || kind === "xml"
+        : kind === "pdf" || kind === "csv";
+      if (!kind || !allowed) {
+        throw new RecipeStepError(
+          recipe.id,
+          recipe.version,
+          t.checkFile,
+          invoiceDocument ? t.notPdfOrXml : t.notPdfOrCsv,
+        );
       }
       await options.onInvoice(invoice, { bytes: file.bytes, filename: file.filename, kind });
       downloaded++;

@@ -5,6 +5,9 @@ import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { Input } from "../components/input.tsx";
 import { Textarea } from "../components/textarea.tsx";
+import { DiscardConfirmDialog } from "../discard-confirm.tsx";
+import { type Discard, discardOf } from "../discard-text.ts";
+import { DEFAULT_TARGET_KINDS, DocumentKindsField } from "../document-kinds-field.tsx";
 import { m } from "../paraglide/messages.js";
 import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
 import { AccountsSummary, createAccountsField } from "./TargetAccounts.tsx";
@@ -65,7 +68,7 @@ export const EnabledField = (props: { checked: boolean }) => {
   const id = createUniqueId();
   return (
     <div class="flex flex-col gap-1">
-      <label class="flex min-h-9 items-center gap-2">
+      <label class="flex min-h-9 items-center gap-2 max-md:min-h-11">
         <input
           type="checkbox"
           name="enabled"
@@ -98,6 +101,73 @@ export const PlaceholderList = (props: { placeholders: Record<string, string> })
   </details>
 );
 
+const WebhookFields = (props: {
+  webhook: WebhookTarget | null;
+  draft: Draft;
+  placeholders: Record<string, string>;
+  accounts: ReturnType<typeof createAccountsField>;
+  documentKinds: string[];
+  onDocumentKinds: (next: string[]) => void;
+  onChangeAccounts: () => void;
+}) => {
+  const accounts = props.accounts;
+  return (
+    <>
+      <Show when={!props.webhook}>
+        <p class="text-muted-foreground">{m.target_intro()}</p>
+      </Show>
+      <Input label={m.field_name()} name="name" required value={props.draft.name} />
+      <Input
+        label={m.field_url()}
+        name="url"
+        type="url"
+        required
+        spellcheck="false"
+        autocapitalize="off"
+        value={props.draft.url}
+      />
+      <Textarea
+        label={m.field_headers()}
+        name="headers"
+        rows={2}
+        value={props.draft.headers}
+        hint={props.webhook ? m.headers_hint_edit() : m.headers_hint_new()}
+      />
+      <Input
+        label={m.field_file_field()}
+        name="fileField"
+        required
+        spellcheck="false"
+        autocapitalize="off"
+        value={props.draft.fileField}
+      />
+      <Textarea
+        label={m.field_parameters()}
+        name="params"
+        rows={4}
+        value={props.draft.params}
+        hint={m.parameters_hint()}
+      />
+      <EnabledField checked={props.webhook?.enabled ?? true} />
+      <DocumentKindsField selected={props.documentKinds} onChange={props.onDocumentKinds} />
+      <Show when={props.webhook} fallback={<accounts.Field />}>
+        {(w) => <AccountsSummary selection={w().accounts} onChange={props.onChangeAccounts} />}
+      </Show>
+      <PlaceholderList placeholders={props.placeholders} />
+    </>
+  );
+};
+
+const webhookBody = (form: FormData, documentKinds: string[]) => ({
+  name: String(form.get("name")).trim(),
+  url: String(form.get("url")).trim(),
+  fileField: String(form.get("fileField")).trim(),
+  headers: parseLines(String(form.get("headers") ?? ""), ":"),
+  params: parseLines(String(form.get("params") ?? ""), "="),
+  documentKinds,
+  enabled: form.get("enabled") === "on",
+});
+
 export const WebhookForm = (props: {
   webhook: WebhookTarget | null;
   draft: Draft;
@@ -107,26 +177,37 @@ export const WebhookForm = (props: {
 }) => {
   const save = createAction();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
+  const [discard, setDiscard] = createSignal<{
+    body: Record<string, unknown>;
+    discard: Discard;
+  } | null>(null);
+  const [documentKinds, setDocumentKinds] = createSignal<string[]>(
+    props.webhook?.documentKinds ?? DEFAULT_TARGET_KINDS,
+  );
   const accounts = createAccountsField();
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const selection = accounts.selection();
-    const body = {
-      name: String(form.get("name")).trim(),
-      url: String(form.get("url")).trim(),
-      fileField: String(form.get("fileField")).trim(),
-      headers: parseLines(String(form.get("headers") ?? ""), ":"),
-      params: parseLines(String(form.get("params") ?? ""), "="),
-      enabled: form.get("enabled") === "on",
-    };
+    const body = webhookBody(form, documentKinds());
     const ok = await save.run(async () => {
-      if (props.webhook) return api.updateWebhook(props.webhook.id, body);
+      if (props.webhook) {
+        try {
+          return await api.updateWebhook(props.webhook.id, body);
+        } catch (error) {
+          const problem = discardOf(error);
+          if (problem) {
+            setDiscard({ body, discard: problem });
+            return;
+          }
+          throw error;
+        }
+      }
       if (selection === null) throw new Error(m.target_accounts_required());
       return api.createWebhook({ ...body, accounts: selection });
     });
-    if (ok) props.onDone();
+    if (ok && !discard()) props.onDone();
   };
 
   return (
@@ -151,7 +232,8 @@ export const WebhookForm = (props: {
           <Button
             type="submit"
             form="webhook-form"
-            disabled={save.running() || (!props.webhook && accounts.selection() === null)}
+            locked={save.running()}
+            disabled={!props.webhook && accounts.selection() === null}
           >
             {m.save()}
           </Button>
@@ -159,47 +241,16 @@ export const WebhookForm = (props: {
       }
     >
       <form id="webhook-form" class="flex flex-col gap-4" onSubmit={submit}>
-        <Show when={!props.webhook}>
-          <p class="text-muted-foreground">{m.target_intro()}</p>
-        </Show>
         <ErrorMessage text={save.error()} />
-        <Input label={m.field_name()} name="name" required value={props.draft.name} />
-        <Input
-          label={m.field_url()}
-          name="url"
-          type="url"
-          required
-          spellcheck="false"
-          autocapitalize="off"
-          value={props.draft.url}
+        <WebhookFields
+          webhook={props.webhook}
+          draft={props.draft}
+          placeholders={props.placeholders}
+          accounts={accounts}
+          documentKinds={documentKinds()}
+          onDocumentKinds={(next) => setDocumentKinds(next)}
+          onChangeAccounts={props.onChangeAccounts}
         />
-        <Textarea
-          label={m.field_headers()}
-          name="headers"
-          rows={2}
-          value={props.draft.headers}
-          hint={props.webhook ? m.headers_hint_edit() : m.headers_hint_new()}
-        />
-        <Input
-          label={m.field_file_field()}
-          name="fileField"
-          required
-          spellcheck="false"
-          autocapitalize="off"
-          value={props.draft.fileField}
-        />
-        <Textarea
-          label={m.field_parameters()}
-          name="params"
-          rows={4}
-          value={props.draft.params}
-          hint={m.parameters_hint()}
-        />
-        <EnabledField checked={props.webhook?.enabled ?? true} />
-        <Show when={props.webhook} fallback={<accounts.Field />}>
-          {(w) => <AccountsSummary selection={w().accounts} onChange={props.onChangeAccounts} />}
-        </Show>
-        <PlaceholderList placeholders={props.placeholders} />
       </form>
       <Show when={confirmDelete() && props.webhook}>
         {(webhook) => (
@@ -215,6 +266,21 @@ export const WebhookForm = (props: {
           />
         )}
       </Show>
+      <DiscardConfirmDialog
+        pending={discard()}
+        targetName={props.webhook?.name ?? ""}
+        onCancel={() => setDiscard(null)}
+        onConfirm={async () => {
+          const pending = discard();
+          if (!pending || !props.webhook) return;
+          await api.updateWebhook(props.webhook.id, {
+            ...pending.body,
+            discardOpen: true,
+          });
+          setDiscard(null);
+          props.onDone();
+        }}
+      />
     </Dialog>
   );
 };

@@ -103,6 +103,8 @@ const texts: Record<ServiceErrorCode, Translate> = {
   target_account_unknown: m.error_target_account_unknown,
   target_discards_open_deliveries: m.error_target_discards_open_deliveries,
   target_field_not_applicable: m.error_target_field_not_applicable,
+  target_kind_duplicate: m.error_target_kind_duplicate,
+  target_kind_invalid: m.error_target_kind_invalid,
   target_not_found: m.error_target_not_found,
   target_template_unknown: m.error_target_template_unknown,
   token_name_missing: m.error_token_name_missing,

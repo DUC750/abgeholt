@@ -6,8 +6,15 @@
 import { m } from "./paraglide/messages.js";
 import type { Locale } from "./paraglide/runtime.js";
 
-/** Was die 409-Antwort des Servers meldet: Anzahl, davon Rechnungen ohne Konto */
+/** Was die 409-Antwort des Servers meldet: Anzahl, davon Dokumente ohne Konto */
 export type Discard = { count: number; withoutAccount: number };
+
+/** Die Rückfrage des Servers (409), oder null bei einem anderen Fehler */
+export const discardOf = (error: unknown): Discard | null => {
+  const e = error as { messageCode?: string; params?: { count?: number; withoutAccount?: number } };
+  if (e?.messageCode !== "target_discards_open_deliveries") return null;
+  return { count: e.params?.count ?? 0, withoutAccount: e.params?.withoutAccount ?? 0 };
+};
 
 export function discardText(d: Discard, target: string, locale?: Locale) {
   const options = locale ? { locale } : undefined;

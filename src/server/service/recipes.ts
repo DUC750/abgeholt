@@ -10,6 +10,8 @@ export function listRecipes(c: Ctx) {
     version: recipe.version,
     kind: recipe.kind,
     secrets: recipe.secrets ?? [],
+    /** Zusätzliche Dokumentarten neben Rechnungen (`invoice`), mit Anzeigename deutsch und englisch */
+    documentKinds: recipe.documentKinds ?? [],
     /** Kann sich mit hinterlegten Zugangsdaten selbst anmelden */
     autoLogin: recipe.kind === "browser" && typeof recipe.login === "function",
     readme,

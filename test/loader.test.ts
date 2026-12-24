@@ -82,6 +82,50 @@ describe("Rezepte aus den Länderordnern laden", () => {
     }
   });
 
+  it("prüft deklarierte Dokumentenarten: gültig geladen, invoice verboten, Dopplung und ungültige Kennung abgelehnt", async () => {
+    const { dir, cleanup } = await testDir("loader-kinds");
+    try {
+      const withKinds = (id: string, kinds: string) =>
+        `export default {
+  id: "${id}",
+  name: "${id}",
+  version: "1.0.0",
+  kind: "api",
+  documentKinds: ${kinds},
+  async listInvoices() { return []; },
+  async download() { return { bytes: new Uint8Array() }; },
+};
+`;
+      await mkdir(join(dir, "global/gut"), { recursive: true });
+      await writeFile(
+        join(dir, "global/gut/recipe.ts"),
+        withKinds("gut", '[{ id: "payout", label: { de: "Auszahlung", en: "Payout" } }]'),
+      );
+      for (const [name, kinds] of [
+        ["verboten", '[{ id: "invoice", label: { de: "Rechnung", en: "Invoice" } }]'],
+        [
+          "doppelt",
+          '[{ id: "payout", label: { de: "A", en: "B" } }, { id: "payout", label: { de: "C", en: "D" } }]',
+        ],
+        ["gross", '[{ id: "Payout", label: { de: "A", en: "B" } }]'],
+        ["label", '[{ id: "payout", label: { de: "A" } }]'],
+      ] as const) {
+        await mkdir(join(dir, `global/${name}`), { recursive: true });
+        await writeFile(join(dir, `global/${name}/recipe.ts`), withKinds(name, kinds));
+      }
+      const { recipes, errors } = await loadRecipes(dir);
+      expect([...recipes.keys()]).toEqual(["gut"]);
+      expect(recipes.get("gut")?.recipe.documentKinds).toEqual([
+        { id: "payout", label: { de: "Auszahlung", en: "Payout" } },
+      ]);
+      expect(errors.map((e) => e.id).sort()).toEqual(["doppelt", "gross", "label", "verboten"]);
+      expect(errors.find((e) => e.id === "verboten")?.message).toContain("invoice");
+      expect(errors.find((e) => e.id === "doppelt")?.message).toContain("doppelt");
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("lädt alle Rezepte des Repos ohne Fehler", async () => {
     const root = join(import.meta.dirname, "../recipes");
     const expected = readdirSync(root, { withFileTypes: true })

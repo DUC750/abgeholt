@@ -90,6 +90,8 @@ export const serviceErrorCodes = [
   "target_account_unknown",
   "target_discards_open_deliveries",
   "target_field_not_applicable",
+  "target_kind_duplicate",
+  "target_kind_invalid",
   "target_not_found",
   "target_template_unknown",
   "token_name_missing",

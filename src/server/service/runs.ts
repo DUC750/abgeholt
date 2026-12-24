@@ -218,7 +218,7 @@ function logFor(c: Ctx, scope: Scope): ExecuteOptions["log"] {
   };
 }
 
-/** Neue Rechnung: Datei ablegen, Zeile anlegen, Zustellungen einreihen (außer das neue Konto hält sie zurück, #84) */
+/** Neues Dokument: Datei ablegen, Zeile anlegen, Zustellungen einreihen (außer das neue Konto hält sie zurück, #84) */
 function storeInvoiceFor(c: Ctx, scope: Scope, known: Set<string>): ExecuteOptions["onInvoice"] {
   const { db, dataDir, iso } = c;
   const { recipe, accountId } = scope;
@@ -237,6 +237,7 @@ function storeInvoiceFor(c: Ctx, scope: Scope, known: Set<string>): ExecuteOptio
           total: Number.isInteger(ref.total) ? ref.total : null,
           currency: ref.total !== undefined ? (ref.currency ?? "EUR") : null,
           title: ref.title ?? null,
+          documentKind: ref.documentKind,
           kind: file.kind,
           path: stored.path,
           sha256: stored.sha256,

@@ -56,16 +56,16 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 | `GET /runs` | List fetches, newest first |
 | `GET /runs/{id}` | Read a fetch, with error report (recipe, version, step) |
 | `POST /runs/{id}/answer` | Answer an open question of a fetch (code by SMS or e-mail) |
-| `GET /invoices` | List invoices, newest first |
-| `GET /invoices/{id}` | Read an invoice, with the state of its deliveries |
-| `GET /invoices/{id}/file` | The invoice's file (PDF or XML); `?download=1` as an attachment |
-| `GET /webhooks` | List destinations (`kind`: `webhook` or `email`, `template`: the template it came from, `accounts`: [which accounts](#konten-je-ziel)), with placeholders |
-| `POST /webhooks` | Add a destination: a webhook, or with `kind: "email"` one e-mail per invoice (`to`, `subject`, `text`, `from`); optionally `template` with the ID of the [template](weitergabe.md#vorlagen) it was filled from and `accounts` (default `"all"`) |
-| `PATCH /webhooks/{id}` | Change a destination (empty header values stay unchanged; the kind stays), also `accounts` with `discardOpen` |
+| `GET /invoices` | List documents, newest first; optionally filtered by `documentKind` |
+| `GET /invoices/{id}` | Read a document, with its `documentKind`, file `kind` (`pdf`, `xml` or `csv`) and the state of its deliveries |
+| `GET /invoices/{id}/file` | The document's file (PDF, XML or CSV); `?download=1` as an attachment |
+| `GET /webhooks` | List destinations (`kind`: `webhook` or `email`, `documentKinds`: [which kinds](#arten-je-ziel), `template`: the template it came from, `accounts`: [which accounts](#konten-je-ziel)), with placeholders |
+| `POST /webhooks` | Add a destination: a webhook, or with `kind: "email"` one e-mail per document (`to`, `subject`, `text`, `from`); optionally `template` with the ID of the [template](weitergabe.md#vorlagen) it was filled from, `accounts` (default `"all"`) and `documentKinds` (default `["invoice"]`) |
+| `PATCH /webhooks/{id}` | Change a destination (empty header values stay unchanged; the kind stays), also `accounts` and `documentKinds` with `discardOpen` |
 | `PUT /webhooks/{id}/accounts/{accountId}` | Tick or untick one account for a destination (`selected`, `discardOpen`) |
 | `DELETE /webhooks/{id}` | Delete a destination |
-| `GET /webhooks/{id}/send-existing` | How many invoices of its accounts fetched so far `send-existing` would send (`count`) |
-| `POST /webhooks/{id}/send-existing` | Send all invoices of its accounts fetched so far to this destination |
+| `GET /webhooks/{id}/send-existing` | How many documents of its accounts and kinds fetched so far `send-existing` would send (`count`) |
+| `POST /webhooks/{id}/send-existing` | Send all documents of its accounts and kinds fetched so far to this destination |
 | `GET /target-templates` | [Destination templates](weitergabe.md#vorlagen): fields to enter and the webhook with `{{field}}`, never credentials |
 | `GET /deliveries` | List deliveries, with the last error (`lastError`, `lastErrorCode`, `lastErrorParams`, `lastErrorDetail`) |
 | `POST /deliveries/{id}/retry` | Retry a delivery right away |
@@ -118,7 +118,7 @@ curl -s -X POST localhost:4317/api/v1/accounts -H 'Content-Type: application/jso
 
 ## First fetch of a new account { #erster-abruf }
 
-A new account holds its invoices back up to and including its first successful fetch and asks before they go to the
+A new account holds its documents back up to and including its first successful fetch and asks before they go to the
 destinations; the rules are under [Forwarding](weitergabe.md#erster-abruf). The account shows the open question as
 `heldInvoices`:
 
@@ -126,20 +126,21 @@ destinations; the rules are under [Forwarding](weitergabe.md#erster-abruf). The 
 "heldInvoices": { "count": 3, "targets": [{ "id": "…", "name": "Tax advisor" }] }
 ```
 
-`count` is the number of held invoices, `targets` the enabled destinations that get the account right now. Without
-a held invoice, without such a destination, or once answered, `heldInvoices` is `null`. Such an account counts in
-`accountsNeedingAttention` of `GET /overview`.
+`count` is the number of held documents that would go to at least one enabled destination, by account and kind;
+`targets` are those enabled destinations. Without such a held document, without such a destination, or once
+answered, `heldInvoices` is `null`. Such an account counts in `accountsNeedingAttention` of `GET /overview`.
 
 - `POST /accounts/{id}/release` answers it: `{ "send": true }` is **Send**, `{ "send": false }` is **Don't send,
   only future ones**. The response is `{ "queued": n, "targets": [{ "id": "…", "name": "…" }] }`: the number of new
-  deliveries and the enabled destinations of the account at the moment of the request, to which the held invoices
-  were handed over, with ID and name only; for `false`, `0` and an empty list. When the account is released and what
-  happens after that is described under [Forwarding](weitergabe.md#erster-abruf).
+  deliveries and the enabled destinations of the account at the moment of the request that get at least one held
+  document, with ID and name only; for `false`, `0` and an empty list. Each held document is handed only to
+  destinations that get its kind. When the account is released and what happens after that is described under
+  [Forwarding](weitergabe.md#erster-abruf).
 - An unknown account gives `404` (`not_found`, `messageCode` `account_not_found`), an account already released
   `409` (`conflict`, `messageCode` `account_already_released`); neither sends anything.
-- `{ "send": true }` when no enabled destination gets the account any more gives `409` (`conflict`, `messageCode`
-  `release_no_target`): nothing is sent and the account is not released, so the question appears again once a
-  destination gets it. `{ "send": false }` releases the account even then.
+- `{ "send": true }` when no enabled destination gets the account and the kind of any held document gives `409`
+  (`conflict`, `messageCode` `release_no_target`): nothing is sent and the account is not released, so the question
+  appears again once such a destination gets it. `{ "send": false }` releases the account even then.
 - With a token the answer is `403`, as for everything that changes accounts (see above).
 
 ```sh
@@ -173,4 +174,32 @@ curl -s -X PUT localhost:4317/api/v1/webhooks/<id>/accounts/<account-id> \
   -H 'Content-Type: application/json' -d '{"selected":false,"discardOpen":true}'
 curl -s -X PATCH localhost:4317/api/v1/webhooks/<id> \
   -H 'Content-Type: application/json' -d '{"accounts":"all"}'
+```
+
+## Kinds per destination { #arten-je-ziel }
+
+`documentKinds` on a destination is a list of kind IDs: `invoice` and the kinds recipes declare; an empty list means
+the destination gets nothing of any kind ([Forwarding](weitergabe.md#arten-je-ziel)). Existing destinations and new
+ones without `documentKinds` get only `["invoice"]`.
+
+- `POST /webhooks` and `PATCH /webhooks/{id}` take `documentKinds`; without it, `PATCH` keeps the choice. A kind ID
+  begins with a lowercase letter, continues with lowercase letters, digits and `-`, and has at most 32 characters.
+  An invalid ID gives `400` with `code` `validation_failed` and `messageCode` `target_kind_invalid`, a duplicate
+  `400` with `target_kind_duplicate`; a wrong type or more than 100 entries fails the schema check without a
+  `messageCode`.
+- Removing a kind works like unticking an account: if waiting or failed deliveries of that kind would be discarded,
+  the answer is `409` `target_discards_open_deliveries` with `params.count` and `params.withoutAccount`; repeat with
+  `"discardOpen": true` to discard them. Delivered ones stay. `accounts` and `documentKinds` in one request are
+  checked together.
+- `GET /invoices?documentKind=payout` filters the document list; `GET /recipes` lists each recipe's declared
+  `documentKinds` with German and English labels. Documents always carry `documentKind`; their `kind` remains the file
+  format (`pdf`, `xml`, `csv`). A CSV file is served as `text/csv; charset=utf-8`.
+- `send-existing` and its count only include documents of the destination's accounts and kinds; the
+  [first-fetch question](#erster-abruf) likewise counts only held documents that would go to an enabled destination.
+
+```sh
+curl -s -X PATCH localhost:4317/api/v1/webhooks/<id> \
+  -H 'Content-Type: application/json' \
+  -d '{"documentKinds":["invoice","payout"],"discardOpen":true}'
+curl -s localhost:4317/api/v1/invoices?documentKind=payout
 ```

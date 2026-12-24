@@ -8,20 +8,13 @@ import { createSignal, For, Show } from "solid-js";
 import { type Account, api, type Webhook } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
-import { type Discard, discardText } from "../discard-text.ts";
+import { type Discard, discardOf, discardText } from "../discard-text.ts";
 import { m } from "../paraglide/messages.js";
 import { afterAllClick, receives, triState } from "../target-selection.ts";
 import { ConfirmDialog, createAction, ErrorMessage, StatusMessage } from "./Shared.tsx";
 import { TriCheckbox } from "./TargetAccounts.tsx";
 
 type Save = (discardOpen: boolean) => Promise<unknown>;
-
-/** Die Rückfrage des Servers (409): wie viele Zustellungen wegfielen, davon wie viele von Rechnungen ohne Konto */
-const discardOf = (error: unknown): Discard | null => {
-  const e = error as { messageCode?: string; params?: { count?: number; withoutAccount?: number } };
-  if (e?.messageCode !== "target_discards_open_deliveries") return null;
-  return { count: e.params?.count ?? 0, withoutAccount: e.params?.withoutAccount ?? 0 };
-};
 
 /**
  * Speichern der Haken. Solange ein Klick gespeichert wird oder die Rückfrage offen ist, sind die Haken gesperrt:

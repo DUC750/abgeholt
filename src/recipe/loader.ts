@@ -6,6 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { Recipe } from "./contract.ts";
+import { DEFAULT_DOCUMENT_KIND, DOCUMENT_KIND_ID } from "./document-kind.ts";
 import { OWN_CONTRACT, REPO_CONTRACT, recipeIdFromPath } from "./recipe-path.ts";
 
 const fn = z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", {
@@ -18,6 +19,21 @@ const recipeSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "semver, z. B. 1.0.0"),
   kind: z.enum(["api", "browser"]),
   secrets: z.array(z.object({ name: z.string().min(1), label: z.string().min(1) })).optional(),
+  documentKinds: z
+    .array(
+      z
+        .object({
+          id: z
+            .string()
+            .regex(
+              DOCUMENT_KIND_ID,
+              "beginnt mit einem Kleinbuchstaben, danach Kleinbuchstaben, Ziffern und -, höchstens 32 Zeichen",
+            ),
+          label: z.object({ de: z.string().min(1), en: z.string().min(1) }).strict(),
+        })
+        .strict(),
+    )
+    .optional(),
   listInvoices: fn,
   download: fn,
   isLoggedIn: fn.optional(),
@@ -211,5 +227,19 @@ function checkRecipe(mod: { default?: unknown }, id: string): Recipe {
   if (recipe.kind === "browser" && typeof recipe.isLoggedIn !== "function") {
     throw new Error("Browser-Rezepte brauchen isLoggedIn");
   }
+  checkDocumentKinds(recipe.documentKinds ?? []);
   return recipe;
+}
+
+function checkDocumentKinds(kinds: { id: string }[]) {
+  if (kinds.some((k) => k.id === DEFAULT_DOCUMENT_KIND)) {
+    throw new Error(
+      `documentKinds: „${DEFAULT_DOCUMENT_KIND}“ ist die Vorgabe und wird nicht deklariert`,
+    );
+  }
+  const ids = new Set<string>();
+  for (const { id } of kinds) {
+    if (ids.has(id)) throw new Error(`documentKinds: „${id}“ doppelt`);
+    ids.add(id);
+  }
 }

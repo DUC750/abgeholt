@@ -79,7 +79,7 @@
   "field_code": "Code",
   "invoices_title": "Invoices",
   "invoices_label": "Fetched invoices",
-  "invoices_empty": "No invoice fetched yet.",
+  "invoices_empty": "No document fetched yet.",
   "column_date": "Date",
   "column_number": "Number",
   "column_title": "Title",
@@ -87,6 +87,8 @@
   "column_forwarding": "Forwarding",
   "fetched_at": "fetched {time}",
   "invoice_title": "Invoice {number}",
+  "document_title": "{kind} {number}",
+  "download_document": "Download {kind} {number}",
   "count_delivered": "{count} delivered",
   "count_pending": "{count} waiting",
   "count_failed": "{count} failed",
@@ -98,7 +100,7 @@
   "target_delete_question": "Delete target “{name}”?",
   "target_off": "off",
   "existing_send": "Send existing",
-  "existing_queued": "{count} existing invoices queued for “{target}”.",
+  "existing_queued": "{count} existing documents queued for “{target}”.",
   "deliveries_title": "Deliveries",
   "deliveries_empty": "Nothing delivered yet.",
   "send_now": "Send now",
@@ -111,7 +113,7 @@
   "field_parameters": "Parameters",
   "parameters_hint": "One form field per line, “name=value”.",
   "enabled": "Enabled",
-  "enabled_hint": "On: every new invoice of the selected accounts goes to this destination. Off: the destination stays saved but gets nothing; send invoices from that time with “Send existing” after switching it back on.",
+  "enabled_hint": "On: every new document of the selected accounts and kinds goes to this destination. Off: the destination stays saved but gets nothing; send documents from that time with “Send existing” after switching it back on.",
   "placeholders": "Placeholders",
   "placeholder_recipe": "Recipe ID, e.g. amazon-de",
   "placeholder_recipe_name": "Name of the recipe, e.g. Amazon.de",
@@ -153,8 +155,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Fetched 1 invoice from {name}. Send it to {targets}?",
-        "countPlural=other": "Fetched {count} invoices from {name}. Send them to {targets}?"
+        "countPlural=one": "Fetched 1 document from {name}. Send it to {targets}?",
+        "countPlural=other": "Fetched {count} documents from {name}. Send them to {targets}?"
       }
     }
   ],
@@ -170,7 +172,7 @@
       }
     }
   ],
-  "held_kept": "{name} is released: future invoices go out.",
+  "held_kept": "{name} is released: future documents go out.",
   "quoted": "“{name}”",
   "fetch_all_queued": "{count} accounts will be fetched one after another.",
   "enter_code": "Enter code",
@@ -185,7 +187,11 @@
   "log_lines": "Log ({count} lines)",
   "later": "Later",
   "account_delete_title": "Delete account",
-  "invoices_intro": "All fetched invoices, newest first. Click one to view it.",
+  "invoices_intro": "All fetched invoices and documents, newest first. Click one to view the preview.",
+  "document_kind": "Kind",
+  "all_kinds": "All kinds",
+  "document_kind_invoice": "Invoice",
+  "document_preview_unavailable": "This file cannot be shown in the preview. Please download it.",
   "go_to_accounts": "Go to accounts",
   "search": "Search",
   "search_placeholder": "Number, title or account",
@@ -195,20 +201,19 @@
   "all_months": "All months",
   "invoices_count": "{count} invoices",
   "invoices_newest": "the newest {count}",
-  "no_matches": "No invoice matches the search and filters.",
+  "no_matches": "Nothing matches the search and filters.",
   "show_more": "Show {count} more",
-  "download_number": "Download invoice {number}",
   "forwarding_title": "Forwarding",
-  "forwarding_intro": "Every new invoice goes to its account's destinations, such as bookkeeping, an archive or your tax advisor.",
+  "forwarding_intro": "Every new document goes to its account's destinations, such as bookkeeping, an archive or your tax advisor.",
   "other_target": "Other destination (webhook)",
   "target_add": "Add destination",
-  "other_target_text": "Sends every invoice of the selected accounts as a file to the address of another app; you fill in all fields yourself.",
-  "email_target_text": "Sends every invoice of the selected accounts as its own e-mail with attachment to one address.",
+  "other_target_text": "Sends every document of the selected accounts and kinds as a file to the address of another app; you fill in all fields yourself.",
+  "email_target_text": "Sends every document of the selected accounts and kinds as its own e-mail with attachment to one address.",
   "template_connect": "Connect {name}",
-  "template_destination": "Invoices and token go to this address:",
+  "template_destination": "Documents and token go to this address:",
   "template_fields_error": "Please fill in all fields, without angle brackets; an address starts with https://.",
   "targets_title": "Destinations",
-  "target_intro": "Sends every invoice of the selected accounts as a file to the address (URL) of another app: as a form with the file (multipart/form-data) via POST, like the webhook action of Paperless-ngx.",
+  "target_intro": "Sends every document of the selected accounts and kinds as a file to the address (URL) of another app: as a form with the file (multipart/form-data) via POST, like the webhook action of Paperless-ngx.",
   "target_delete_title": "Delete destination",
   "accepted_at": "accepted {time}",
   "connect": "Connect",
@@ -325,7 +330,7 @@
   "submit_done": "Submitted. After review, the recipe reaches everyone with a release.",
   "submit_retry": "Try again",
   "smtp_title": "Sending by e-mail",
-  "smtp_intro": "For e-mail destinations: Abgeholt sends each invoice an e-mail destination gets as the attachment of its own e-mail through this account (SMTP). User and password are stored encrypted in the database and are never shown again.",
+  "smtp_intro": "For e-mail destinations: Abgeholt sends each document an e-mail destination gets as the attachment of its own e-mail through this account (SMTP). User and password are stored encrypted in the database and are never shown again.",
   "smtp_none": "No account for sending yet.",
   "smtp_source": "Account",
   "smtp_source_mailbox": "Same as the mailbox for one-time codes",
@@ -348,14 +353,14 @@
   "smtp_remove": "Remove account",
   "smtp_remove_question": "Abgeholt forgets the server, user and password for sending. Deliveries to e-mail destinations are then retried for up to a day and fail after that.",
   "email_target_add": "Add e-mail target",
-  "email_target_intro": "Abgeholt sends each invoice of the selected accounts as its own e-mail with the file attached to this address, for example to your accounting app's receipt address or to your tax advisor.",
+  "email_target_intro": "Abgeholt sends each document of the selected accounts and kinds as its own e-mail with the file attached to this address, for example to your accounting app's receipt address or to your tax advisor.",
   "email_smtp_missing": "The account for sending is still missing.",
   "email_smtp_setup": "Set up sending",
   "email_to": "Recipient",
   "email_subject": "Subject",
-  "email_subject_default": "Invoice {invoice} from {portal}",
+  "email_subject_default": "Document {invoice} from {portal}",
   "email_text": "Text",
-  "email_text_default": "Invoice {invoice} from {portal} ({account}) dated {date}, attached.",
+  "email_text_default": "Document {invoice} from {portal} ({account}) dated {date}, attached.",
   "email_from": "Different sender (optional)",
   "email_from_hint": "Empty: the account's address. Some receipt addresses only accept a certain sender; a different sender only works if your provider allows it.",
   "target_kind_email": "E-mail",
@@ -365,7 +370,7 @@
       "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "“{target}” will then get one e-mail. Send?",
-        "countPlural=other": "“{target}” will then get {count} e-mails, one per invoice. Send?"
+        "countPlural=other": "“{target}” will then get {count} e-mails, one per document. Send?"
       }
     }
   ],
@@ -484,21 +489,27 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "One delivery to “{target}” is still waiting or has failed. It will be discarded and the invoice no longer goes to this destination; delivered invoices stay.",
-        "countPlural=other": "{count} deliveries to “{target}” are still waiting or have failed. They will be discarded and the invoices no longer go to this destination; delivered invoices stay."
+        "countPlural=one": "One delivery to “{target}” is still waiting or has failed. It will be discarded and the document no longer goes to this destination; delivered documents stay.",
+        "countPlural=other": "{count} deliveries to “{target}” are still waiting or have failed. They will be discarded and the documents no longer go to this destination; delivered documents stay."
       }
     }
   ],
   "target_accounts_discard_confirm": "Discard",
   "target_accounts_field": "Accounts",
   "target_accounts_field_all": "All accounts, including future ones",
-  "target_accounts_field_hint": "The destination gets the invoices of these accounts. You can change that later here under Forwarding or on the account.",
+  "target_accounts_field_hint": "The destination gets the documents of these accounts. You can change that later here under Forwarding or on the account.",
   "target_accounts_required": "Select at least one account or “all”.",
-  "target_accounts_no_accounts": "No accounts yet. With “all”, the destination also receives the invoices of accounts you add later.",
+  "target_accounts_no_accounts": "No accounts yet. With “all”, the destination also receives the documents of accounts you add later.",
   "target_accounts_label": "Accounts: {accounts}",
   "target_accounts_change": "change",
   "error_target_account_duplicate": "Account given twice: {id}",
   "error_target_account_unknown": "Unknown account: {id}",
+  "error_target_kind_duplicate": "Document kind given twice: {kind}",
+  "error_target_kind_invalid": "Invalid document kind: {kind}",
+  "target_kinds_field": "Kinds",
+  "target_kinds_field_hint": "The destination gets only documents of these kinds. Without a tick it gets nothing.",
+  "target_kinds_none_selected": "No kind selected",
+  "target_kinds_label": "Kinds: {kinds}",
   "error_target_discards_open_deliveries": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -514,8 +525,8 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "One of the deliveries to be discarded belongs to an invoice without an account (its account was deleted).",
-        "countPlural=other": "{count} of the deliveries to be discarded belong to invoices without an account (their account was deleted)."
+        "countPlural=one": "One of the deliveries to be discarded belongs to a document without an account (its account was deleted).",
+        "countPlural=other": "{count} of the deliveries to be discarded belong to documents without an account (their account was deleted)."
       }
     }
   ],
@@ -524,8 +535,8 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "It belongs to an invoice without an account (its account was deleted).",
-        "countPlural=other": "All of them belong to invoices without an account (their account was deleted)."
+        "countPlural=one": "It belongs to a document without an account (its account was deleted).",
+        "countPlural=other": "All of them belong to documents without an account (their account was deleted)."
       }
     }
   ],
@@ -572,9 +583,9 @@
   "goes_to_change": "Goes to: {targets} – change destinations of {account}",
   "goes_to_none": "no destination",
   "account_targets_title": "Destinations of {account}",
-  "account_targets_hint": "The invoices of the account go to these destinations. Every click is saved right away.",
+  "account_targets_hint": "The documents of the account go to these destinations. Every click is saved right away.",
   "target_accounts_dialog_title": "Accounts for “{target}”",
-  "target_accounts_dialog_hint": "The destination gets the invoices of these accounts. Every click is saved right away.",
+  "target_accounts_dialog_hint": "The destination gets the documents of these accounts. Every click is saved right away.",
   "target_accounts_change_for": "change accounts for “{target}”",
   "existing_send_for": "Send existing: {target}",
   "send_now_for": "Send now: {number} to {target}",

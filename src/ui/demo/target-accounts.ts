@@ -35,24 +35,49 @@ export function toggledSelection(state: DemoState, current: Selection, b: Body):
 const accountOf = (state: DemoState, invoiceId: string) =>
   state.invoices.find((i) => i.id === invoiceId)?.accountId ?? null;
 
+const KIND_ID = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** Dokumentenarten aus einem Aufruf; ungültige oder doppelte wie der Server ablehnen */
+export function kindsFrom(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string"))
+    throw new DemoError("Dokumentenarten müssen eine Liste von Kennungen sein");
+  const kinds = value as string[];
+  const duplicate = kinds.find((kind, i) => kinds.indexOf(kind) !== i);
+  if (duplicate) throw new DemoError(`Dokumentenart doppelt angegeben: ${duplicate}`);
+  const invalid = kinds.find((kind) => !KIND_ID.test(kind));
+  if (invalid) throw new DemoError(`Ungültige Dokumentenart: ${invalid}`);
+  return [...kinds].sort();
+}
+
 /**
- * Offene Zustellungen, die genau diese Änderung wegnimmt (wie openRemoved auf dem Server): aus „all“ alle, deren
- * Rechnung die neue Auswahl nicht bekommt, auch ohne Konto; aus einer Liste nur die der abgewählten Konten. Ohne
- * Bestätigung ein Fehler mit Anzahl. Vor dem Speichern der neuen Auswahl rufen: die alte steht noch am Ziel.
+ * Offene Zustellungen, die genau diese Änderung wegnimmt (wie der Server): Konten- und Artenauswahl werden
+ * gemeinsam geprüft. Ohne Bestätigung ein Fehler mit Anzahl, sonst sind sie danach aus den Zustellungen entfernt.
  */
-export function discardOutside(
+export function discardChanged(
   state: DemoState,
   webhookId: string,
-  next: Selection,
+  nextAccounts: Selection | undefined,
+  nextKinds: string[] | undefined,
   confirmed: boolean,
 ) {
-  if (next === "all") return;
-  const previous = state.webhooks.find((w) => w.id === webhookId)?.accounts ?? [];
+  const target = state.webhooks.find((w) => w.id === webhookId);
+  if (!target) return;
   const removed = state.deliveries.filter((d) => {
     if (d.webhookId !== webhookId || d.status === "sent") return false;
-    const accountId = accountOf(state, d.invoiceId);
-    if (previous === "all") return accountId === null || !next.includes(accountId);
-    return accountId !== null && previous.includes(accountId) && !next.includes(accountId);
+    const invoice = state.invoices.find((i) => i.id === d.invoiceId);
+    const accountId = invoice?.accountId ?? null;
+    const accountRemoved =
+      nextAccounts !== undefined &&
+      nextAccounts !== "all" &&
+      (target.accounts === "all"
+        ? accountId === null || !nextAccounts.includes(accountId)
+        : accountId !== null &&
+          target.accounts.includes(accountId) &&
+          !nextAccounts.includes(accountId));
+    const kindRemoved =
+      nextKinds !== undefined && invoice !== undefined && !nextKinds.includes(invoice.documentKind);
+    return accountRemoved || kindRemoved;
   });
   if (removed.length > 0 && !confirmed) {
     const count = removed.length;
@@ -63,6 +88,16 @@ export function discardOutside(
     });
   }
   state.deliveries = state.deliveries.filter((d) => !removed.includes(d));
+}
+
+/** Nur die Kontenauswahl ändern (Haken eines Paares); die Arten bleiben wie sie sind */
+export function discardOutside(
+  state: DemoState,
+  webhookId: string,
+  next: Selection,
+  confirmed: boolean,
+) {
+  discardChanged(state, webhookId, next, undefined, confirmed);
 }
 
 /** Ein Konto wird gelöscht: seine offenen Zustellungen an Ziele ohne „all“ fallen weg (wie auf dem Server) */

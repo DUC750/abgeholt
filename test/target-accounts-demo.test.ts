@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest";
 import { demoResponse, resetDemo } from "../src/ui/demo/api.ts";
 import type { DemoState } from "../src/ui/demo/data.ts";
 import {
+  discardChanged,
   discardForDeletedAccount,
   discardOutside,
+  kindsFrom,
   toggledSelection,
 } from "../src/ui/demo/target-accounts.ts";
 
@@ -78,6 +80,34 @@ describe("Demo wie Server", () => {
         accounts: [id, id],
       }),
     ).rejects.toThrow("doppelt");
+  });
+});
+
+describe("Demo: Dokumentenarten", () => {
+  it("entfernt Arten nur nach Rückfrage und verwirft nur offene Zustellungen der entfernten Art", () => {
+    const s = {
+      accounts: [{ id: "a" }],
+      webhooks: [{ id: "w", accounts: "all", documentKinds: ["invoice", "payout"] }],
+      invoices: [
+        { id: "i-pay", accountId: "a", documentKind: "payout" },
+        { id: "i-inv", accountId: "a", documentKind: "invoice" },
+        { id: "i-sent", accountId: "a", documentKind: "payout" },
+      ],
+      deliveries: [
+        { id: "d-pay", webhookId: "w", invoiceId: "i-pay", status: "pending" },
+        { id: "d-inv", webhookId: "w", invoiceId: "i-inv", status: "pending" },
+        { id: "d-sent", webhookId: "w", invoiceId: "i-sent", status: "sent" },
+      ],
+    } as unknown as DemoState;
+    expect(() => discardChanged(s, "w", undefined, ["invoice"], false)).toThrow(
+      expect.objectContaining({ params: { count: 1, withoutAccount: 0 } }),
+    );
+    expect(s.deliveries).toHaveLength(3);
+    discardChanged(s, "w", undefined, ["invoice"], true);
+    expect(s.deliveries.map((d) => d.id).sort()).toEqual(["d-inv", "d-sent"]);
+    expect(kindsFrom(["payout", "invoice"])).toEqual(["invoice", "payout"]);
+    expect(() => kindsFrom(["GIFT"])).toThrow("Ungültige Dokumentenart");
+    expect(() => kindsFrom(["invoice", "invoice"])).toThrow("doppelt");
   });
 });
 

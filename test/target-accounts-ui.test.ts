@@ -204,7 +204,7 @@ describe("Konten je Ziel in der Oberfläche (#64)", () => {
     const dialog = page.getByRole("dialog", { name: "Offene Zustellungen verwerfen?" });
     await uiPoll(() => dialog.textContent()).toContain("3 Zustellungen");
     expect(await dialog.textContent()).toContain(
-      "Eine der Zustellungen, die verworfen würden, gehört zu einer Rechnung ohne Konto",
+      "Eine der Zustellungen, die verworfen würden, gehört zu einem Dokument ohne Konto",
     );
     await dialog.getByRole("button", { name: "Abbrechen" }).click();
     expect(await selectionOf(hook.id)).toBe("all");

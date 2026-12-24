@@ -121,6 +121,7 @@ const postTestRoute = createRoute({
                 amount: z.number().nullable(),
                 currency: z.string(),
                 title: z.string().nullable(),
+                documentKind: z.string(),
               })
               .passthrough(),
           ),
@@ -129,6 +130,7 @@ const postTestRoute = createRoute({
               .object({
                 id: z.string(),
                 kind: z.string(),
+                documentKind: z.string(),
                 bytes: z.number().int(),
                 filename: z.string().nullable(),
               })

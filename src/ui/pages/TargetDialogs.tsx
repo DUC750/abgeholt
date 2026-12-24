@@ -10,6 +10,7 @@ import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Input } from "../components/input.tsx";
+import { DEFAULT_TARGET_KINDS, DocumentKindsField } from "../document-kinds-field.tsx";
 import { m } from "../paraglide/messages.js";
 import { getLocale } from "../paraglide/runtime.js";
 import {
@@ -115,6 +116,7 @@ const TemplateInput = (props: { field: TemplateField; onInput: (value: string) =
 
 export const TemplateDialog = (props: { template: TargetTemplate; onDone: () => void }) => {
   const [values, setValues] = createSignal<Record<string, string>>({});
+  const [documentKinds, setDocumentKinds] = createSignal<string[]>(DEFAULT_TARGET_KINDS);
   const save = createAction();
   const accounts = createAccountsField();
   const submit = async (event: SubmitEvent) => {
@@ -127,6 +129,7 @@ export const TemplateDialog = (props: { template: TargetTemplate; onDone: () => 
       await api.createWebhook({
         ...targetFromTemplate(props.template, values()),
         accounts: selection,
+        documentKinds: documentKinds(),
       });
     });
     if (ok) props.onDone();
@@ -144,7 +147,8 @@ export const TemplateDialog = (props: { template: TargetTemplate; onDone: () => 
           <Button
             type="submit"
             form="template-form"
-            disabled={save.running() || accounts.selection() === null}
+            locked={save.running()}
+            disabled={accounts.selection() === null}
           >
             {m.connect()}
           </Button>
@@ -163,6 +167,10 @@ export const TemplateDialog = (props: { template: TargetTemplate; onDone: () => 
           )}
         </For>
         <Destination url={templateUrl(props.template, values())} />
+        <DocumentKindsField
+          selected={documentKinds()}
+          onChange={(next) => setDocumentKinds(next)}
+        />
         <accounts.Field />
       </form>
     </Dialog>

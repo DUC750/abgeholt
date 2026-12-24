@@ -91,7 +91,7 @@ describe("Nachprüfung #84: Desktop-Meldung je Konto genau einmal", () => {
     expect(questionNotices()).toEqual([
       {
         title: "Abgeholt: Telekom",
-        text: "2 Rechnungen abgeholt. An Buchhaltung, Steuerberatung senden? Antwort in Abgeholt unter „Konten“",
+        text: "2 Dokumente abgeholt. An Buchhaltung, Steuerberatung senden? Antwort in Abgeholt unter „Konten“",
       },
     ]);
   });
@@ -123,7 +123,7 @@ describe("Nachprüfung #84: Desktop-Meldung je Konto genau einmal", () => {
     offer("R1");
     await fetchNow(a.id);
     expect(questionNotices()).toHaveLength(1);
-    expect(questionNotices()[0]!.text).toMatch(/^1 Rechnung abgeholt\. An Steuerberatung senden\?/);
+    expect(questionNotices()[0]!.text).toMatch(/^1 Dokument abgeholt\. An Steuerberatung senden\?/);
     offer("R1", "R2");
     await fetchNow(a.id);
     expect(questionNotices()).toHaveLength(1);

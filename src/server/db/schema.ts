@@ -82,7 +82,10 @@ export const invoices = sqliteTable(
     total: integer("total"),
     currency: text("currency"),
     title: text("title"),
-    kind: text("kind").$type<"pdf" | "xml">().notNull(),
+    /** Dokumentenart: Rechnung (`invoice`) oder eine vom Rezept deklarierte Art */
+    documentKind: text("document_kind").notNull().default("invoice"),
+    /** Dateiformat */
+    kind: text("kind").$type<"pdf" | "xml" | "csv">().notNull(),
     /** Pfad relativ zum Datenordner */
     path: text("path").notNull(),
     sha256: text("sha256").notNull(),
@@ -144,6 +147,21 @@ export const webhookAccounts = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.webhookId, t.accountId] }),
     index("webhook_accounts_account_idx").on(t.accountId),
+  ],
+);
+
+/** Dokumentenarten, die ein Ziel bekommt; je Paar eine Zeile. Leer: das Ziel bekommt nichts. */
+export const webhookDocumentKinds = sqliteTable(
+  "webhook_document_kinds",
+  {
+    webhookId: text("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    documentKind: text("document_kind").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.webhookId, t.documentKind] }),
+    index("webhook_document_kinds_kind_idx").on(t.documentKind),
   ],
 );
 

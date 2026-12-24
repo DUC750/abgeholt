@@ -373,3 +373,44 @@ describe("Migration account_released: bestehende Konten sind freigegeben (#84)",
     }
   });
 });
+
+describe("Migration document_kinds: Dokumentenarten und Arten je Ziel (#123)", () => {
+  it("bestehende Rechnungen und Ziele bekommen Rechnung als Art, damit das Update nichts Neues sendet", async () => {
+    const { dir, cleanup } = await testDir("migration-document-kinds");
+    try {
+      const file = join(dir, "abgeholt.db");
+      const journal = JSON.parse(
+        await readFile(join(migrationsDir, "meta/_journal.json"), "utf8"),
+      ) as { entries: { idx: number; tag: string }[] };
+      const own = journal.entries.find((e) => e.tag.endsWith("_document_kinds"));
+      expect(own, "Migration *_document_kinds fehlt").toBeDefined();
+      await migrationsUpTo(join(dir, "alt"), own!.idx - 1);
+      openDb(file, join(dir, "alt"));
+      const old = new Database(file, { strict: true });
+      old.run("INSERT INTO accounts (id, recipe_id, name) VALUES ('a1', 'github', 'GitHub')");
+      old.run(
+        "INSERT INTO invoices (id, recipe_id, account_id, invoice_id, date, kind, path, sha256, size) VALUES ('i1', 'github', 'a1', 'X1', '2026-01-01', 'pdf', 'x.pdf', 'h', 1)",
+      );
+      old.run(
+        "INSERT INTO webhooks (id, name, url) VALUES ('w1', 'Haben', 'https://haben.example/upload'), ('w2', 'Aus', 'https://b.example/upload')",
+      );
+      old.close();
+      openDb(file);
+      const reopened = new Database(file, { strict: true });
+      expect(reopened.query("SELECT id, document_kind FROM invoices ORDER BY id").all()).toEqual([
+        { id: "i1", document_kind: "invoice" },
+      ]);
+      expect(
+        reopened
+          .query("SELECT webhook_id, document_kind FROM webhook_document_kinds ORDER BY webhook_id")
+          .all(),
+      ).toEqual([
+        { webhook_id: "w1", document_kind: "invoice" },
+        { webhook_id: "w2", document_kind: "invoice" },
+      ]);
+      reopened.close();
+    } finally {
+      await cleanup();
+    }
+  });
+});

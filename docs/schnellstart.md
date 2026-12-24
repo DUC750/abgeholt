@@ -70,7 +70,7 @@ bun run start                      # http://localhost:4317
 5. Under **Invoices** you can then view and download them; under **Forwarding** you send them
    [to Haben or another app](weitergabe.md). A new account goes to every destination with all accounts; which
    accounts a destination gets, you choose at the account under **Goes to** or at the destination ([Forwarding](weitergabe.md#konten-je-ziel)). The
-   first fetch of a new account sends nothing yet: the account asks whether to send the invoices fetched to its
+   first fetch of a new account sends nothing yet: the account asks whether to send the documents fetched to its
    destinations, with **Send** and **Don't send, only future ones** ([first fetch](weitergabe.md#erster-abruf)).
 6. Under **Settings › Fetching › Fetch automatically**, Abgeholt fetches all accounts daily at the time you choose,
    as long as it is running, and catches up on a missed fetch at the next start. If an account needs you
@@ -89,7 +89,7 @@ host or origin). All data is in the data folder: from source `data/`, as an app
 | File | Contents |
 |---|---|
 | `abgeholt.db` | SQLite: accounts, fetches, invoices, webhook destinations, deliveries, settings |
-| `invoices/<recipe>/` | The invoices as PDF or XML |
+| `invoices/<recipe>/` | The documents: invoices as PDF or XML, other kinds as PDF or CSV |
 | `secret.key` | Key that encrypts sessions, tokens, credentials and webhook headers (AES-256-GCM) in the database |
 | `recipes/<id>/` | Your own recipes, by you or your agent ([Developing recipes](rezepte-entwickeln.md#aus-der-app)); next to them `src/recipe/contract.ts`, the contract they import |
 | `window/` | Browser profile of the app window (size, position) |

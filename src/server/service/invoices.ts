@@ -31,6 +31,7 @@ export function listInvoices(
   filter: {
     recipeId?: string;
     accountId?: string;
+    documentKind?: string;
     limit?: number;
     offset?: number;
   },
@@ -39,6 +40,7 @@ export function listInvoices(
   const where = and(
     filter.recipeId ? eq(invoices.recipeId, filter.recipeId) : undefined,
     filter.accountId ? eq(invoices.accountId, filter.accountId) : undefined,
+    filter.documentKind ? eq(invoices.documentKind, filter.documentKind) : undefined,
   );
   const limit = filter.limit ?? 100;
   const offset = filter.offset ?? 0;

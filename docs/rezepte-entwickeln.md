@@ -163,6 +163,38 @@ stays as it was. An API recipe has no login window: there it is an ordinary erro
 Testing: `bun run start`, add an account, fetch, look at every step in the log. Then `bun run check` and a pull
 request.
 
+## Documents other than invoices { #dokumentenarten }
+
+A recipe can fetch more than invoices, for example payout statements. It declares its additional kinds in the recipe
+metadata and names one on each document; without `documentKind`, a document is an invoice (`invoice`):
+
+```ts
+export default defineApiRecipe({
+  // …
+  documentKinds: [{ id: "payout", label: { de: "Auszahlung", en: "Payout" } }],
+  async listInvoices() {
+    return [
+      { id: "INV-1", date: "2026-11-01" }, // invoice
+      { id: "PAYOUT-1-PDF", date: "2026-11-02", documentKind: "payout" },
+      { id: "PAYOUT-1-CSV", date: "2026-11-02", documentKind: "payout" },
+    ];
+  },
+  // …
+});
+```
+
+- Kind IDs begin with a lowercase letter, continue with lowercase letters, digits and `-`, and have at most 32
+  characters; `invoice` is always present and must not be declared. Every kind needs a German and an English label.
+  Documents naming an undeclared kind fail the fetch with an error.
+- One document is one file (an `InvoiceRef` becomes one download). PDF and CSV of the same payout are separate
+  documents with their own IDs, so each is fetched once.
+- Invoices accept PDF and XML (including e-invoices). Other kinds accept PDF and CSV; XML fails the file check.
+  CSV is recognized by a `filename` ending in `.csv` and must be valid UTF-8 text without NUL bytes, not empty and
+  not starting with `<` (an HTML page instead of the file fails the check); set the filename in `download`.
+  Invoices with CSV fail the file check.
+- Destinations receive only invoices by default. In Abgeholt you tick which kinds a destination gets; the
+  [forwarding docs](weitergabe.md#arten-je-ziel) describe the rules.
+
 ## Rules { #regeln }
 
 - No AI at runtime.
