@@ -1,7 +1,7 @@
 /**
  * Auswahl „Rezept“ im Dialog „Konto anlegen“: die Rezepte stehen alphabetisch nach Namen, unabhängig vom Land (wie auf
- * der Seite „Rezepte“). Ohne die Regel stünden zuerst alle deutschen Rezepte, dann alle globalen. Vorausgewählt ist das
- * erste Rezept dieser Liste. Echte Oberfläche (im Test gebaut), echter Server, Chromium von Playwright.
+ * der Seite „Rezepte“). Ohne die Regel stünden zuerst alle deutschen Rezepte, dann alle globalen. Vorausgewählt ist
+ * nichts (#204). Echte Oberfläche (im Test gebaut), echter Server, Chromium von Playwright.
  */
 import { type Browser, chromium } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -81,9 +81,9 @@ describe("Konto anlegen: Rezepte alphabetisch (Oberfläche)", () => {
     expect(globalIndexes.length).toBeGreaterThan(0);
     expect(Math.min(...globalIndexes)).toBeLessThan(Math.max(...germanIndexes));
 
-    // Vorausgewählt ist das erste Rezept der sortierten Liste, und das Namensfeld folgt ihm
-    expect(await select.inputValue()).toBe(options[0]?.value);
-    expect(await page.getByLabel("Name", { exact: true }).inputValue()).toBe(names[0]);
+    // Nichts vorausgewählt (#204), das Namensfeld bleibt leer
+    expect(await select.inputValue()).toBe("");
+    expect(await page.getByLabel("Name", { exact: true }).inputValue()).toBe("");
 
     await context.close();
   });

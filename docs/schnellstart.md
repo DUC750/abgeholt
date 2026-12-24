@@ -52,8 +52,10 @@ bun run start                      # http://localhost:4317
 
 ## The first account { #das-erste-konto }
 
-1. **Accounts › Add account**, choose a [recipe](rezepte.md) and give it a name. If your portal is missing, your
-   agent builds the recipe with you: **Recipes › Create recipe** ([Developing recipes](rezepte-entwickeln.md#aus-der-app)).
+The empty **Accounts** page shows the way in three steps: account, sign in, destination.
+
+1. **Accounts › Add account**, search for your portal, choose its [recipe](rezepte.md) and give the account a name.
+   If your portal is missing, your agent builds the recipe with you: **Recipes › Create recipe** ([Developing recipes](rezepte-entwickeln.md#aus-der-app)).
 2. For an **API recipe**, enter the token; how to create it is described in the recipe under “Requirements”.
    For a **browser recipe**, save and then click **Sign in**: the portal's login page opens
    ([Signing in](anmelden.md)).
@@ -73,7 +75,9 @@ bun run start                      # http://localhost:4317
    first fetch of a new account sends nothing yet: the account asks whether to send the documents fetched to its
    destinations, with **Send** and **Don't send, only future ones** ([first fetch](weitergabe.md#erster-abruf)).
 6. Under **Settings › Fetching › Fetch automatically**, Abgeholt fetches all accounts daily at the time you choose,
-   as long as it is running, and catches up on a missed fetch at the next start. If an account needs you
+   as long as it is running, and catches up on a missed fetch at the next start. After the first successful fetch of
+   your first account, the Accounts page offers to turn this on; nothing is on until you do, and turning it on
+   fetches once right away. If an account needs you
    (sign-in, code, error, the question after the first fetch), it notifies you on the desktop.
 
 ![Accounts in Abgeholt: Amazon, Cloudflare, GitHub, mobile contract and eBay with sign-in, destinations, last fetch and the next step](assets/screenshots/konten-hell.png#only-light)

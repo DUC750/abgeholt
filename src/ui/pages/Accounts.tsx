@@ -4,12 +4,14 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  Errored,
+  Loading,
   onSettled,
   refresh,
   Show,
 } from "solid-js";
 import { accountOrder } from "../account-order.ts";
-import { type Account, api } from "../api.ts";
+import { type Account, api, type Recipe } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Icon } from "../components/icon.tsx";
 import { takePendingRecipe } from "../navigation.ts";
@@ -18,10 +20,11 @@ import { m } from "../paraglide/messages.js";
 import { CodeDialog, RunLog } from "./AccountDialogs.tsx";
 import { AccountForm } from "./AccountForm.tsx";
 import { AccountList, accountRowId, isBusy, type Step } from "./AccountList.tsx";
+import { AccountsEmpty } from "./AccountsEmpty.tsx";
 import { createAccountTargets } from "./AccountTargets.tsx";
+import { DailyOffer } from "./DailyOffer.tsx";
 import {
   createAction,
-  Empty,
   ErrorMessage,
   LoadingArea,
   LoadingText,
@@ -97,13 +100,14 @@ export const Accounts = () => {
     <>
       <AccountsHeader
         locked={allAction.running()}
+        hasAccounts={accounts().length > 0}
         onFetchAll={fetchAll}
         onAdd={() => setForm({ account: null })}
       />
       <ErrorMessage text={stepAction.error() ?? allAction.error() ?? accountTargets.error()} />
       <StatusMessage text={notice()} reserve />
       <LoadingArea fallback={<LoadingText />}>
-        <Show when={accounts().length > 0} fallback={<Empty>{m.accounts_empty()}</Empty>}>
+        <Show when={accounts().length > 0} fallback={<AccountsEmpty />}>
           <AccountList
             accounts={sorted}
             recipes={recipes().data}
@@ -116,6 +120,7 @@ export const Accounts = () => {
             onRelease={release}
           />
         </Show>
+        <DailyOffer accounts={accounts()} action={stepAction} onNotice={setNotice} />
         <accountTargets.Dialogs />
         <CodePrompt
           accounts={accounts()}
@@ -123,22 +128,17 @@ export const Accounts = () => {
           onPostpone={(id) => setPostponed((s) => new Set([...s, id]))}
           onAnswered={afterAction}
         />
-        <Show when={form()}>
-          {(f) => (
-            <AccountForm
-              recipes={recipes().data}
-              account={f().account}
-              recipeId={f().recipeId}
-              onDone={() => {
-                setForm(null);
-                refresh(accounts);
-                // Ein neues oder gelöschtes Konto ändert die Auswahl der Ziele
-                refresh(targets);
-                void refreshOverview();
-              }}
-            />
-          )}
-        </Show>
+        <FormDialog
+          form={form()}
+          recipes={recipes().data}
+          onDone={() => {
+            setForm(null);
+            refresh(accounts);
+            // Ein neues oder gelöschtes Konto ändert die Auswahl der Ziele
+            refresh(targets);
+            void refreshOverview();
+          }}
+        />
       </LoadingArea>
       <Show when={details()}>
         {(account) => <RunLog account={account()} onClose={() => setDetails(null)} />}
@@ -147,21 +147,54 @@ export const Accounts = () => {
   );
 };
 
-const AccountsHeader = (props: { locked: boolean; onFetchAll: () => void; onAdd: () => void }) => (
+/** „Konto anlegen“ oder „Konto bearbeiten“, solange eins offen ist */
+const FormDialog = (props: {
+  form: AccountFormState | null;
+  recipes: Recipe[];
+  onDone: () => void;
+}) => (
+  <Show when={props.form}>
+    {(f) => (
+      <AccountForm
+        recipes={props.recipes}
+        account={f().account}
+        recipeId={f().recipeId}
+        onDone={props.onDone}
+      />
+    )}
+  </Show>
+);
+
+const AccountsHeader = (props: {
+  locked: boolean;
+  hasAccounts: boolean;
+  onFetchAll: () => void;
+  onAdd: () => void;
+}) => (
   <PageHeader
     title={m.accounts_title()}
     description={m.accounts_intro()}
     actions={
       <>
-        <Button
-          variant="outline"
-          class="min-w-40"
-          locked={props.locked || overview().fetchingAll}
-          onClick={props.onFetchAll}
-        >
-          <Icon icon={RefreshCw} class={overview().fetchingAll ? "animate-spin" : undefined} />
-          {overview().fetchingAll ? m.fetch_all_running() : m.fetch_all()}
-        </Button>
+        {/* Ohne Konto gibt es nichts abzurufen. Die Konten laden eigenständig, der Kopf steht sofort */}
+        <Errored fallback={null}>
+          <Loading fallback={null}>
+            <Show when={props.hasAccounts}>
+              <Button
+                variant="outline"
+                class="min-w-40"
+                locked={props.locked || overview().fetchingAll}
+                onClick={props.onFetchAll}
+              >
+                <Icon
+                  icon={RefreshCw}
+                  class={overview().fetchingAll ? "animate-spin" : undefined}
+                />
+                {overview().fetchingAll ? m.fetch_all_running() : m.fetch_all()}
+              </Button>
+            </Show>
+          </Loading>
+        </Errored>
         <Button onClick={props.onAdd}>
           <Icon icon={Plus} />
           {m.account_add()}

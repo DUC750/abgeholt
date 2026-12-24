@@ -8,6 +8,7 @@ import { Select } from "../components/select.tsx";
 import { m } from "../paraglide/messages.js";
 import { CredentialFields, credentialFrom, RAW_INPUT } from "./CredentialFields.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { RecipePicker } from "./RecipePicker.tsx";
 import { ConfirmDialog, createAction, ErrorMessage } from "./Shared.tsx";
 
 /** Tag als YYYY-MM-DD in Ortszeit, `daysBack` Tage vor heute */
@@ -64,6 +65,31 @@ const StartChoice = () => {
   );
 };
 
+/** Was das gewählte Rezept für den Zugang braucht: Hinweis, automatische Anmeldung, Geheimnisse */
+const AccessFields = (props: { account: Account | null; recipe: Recipe | undefined }) => (
+  <>
+    <Show when={props.recipe?.kind === "browser"}>
+      <p class="text-muted-foreground">{m.browser_hint()}</p>
+    </Show>
+    <Show when={props.recipe?.autoLogin}>
+      <CredentialFields account={props.account} recipe={props.recipe} />
+    </Show>
+    <For each={props.recipe?.secrets ?? []}>
+      {(s) => (
+        <Input
+          label={s.label}
+          name={`secret:${s.name}`}
+          type="password"
+          autocomplete="off"
+          {...RAW_INPUT}
+          required={!props.account}
+          hint={props.account?.secretNames.includes(s.name) ? m.saved() : undefined}
+        />
+      )}
+    </For>
+  </>
+);
+
 export const AccountForm = (props: {
   recipes: Recipe[];
   account: Account | null;
@@ -71,14 +97,14 @@ export const AccountForm = (props: {
   recipeId?: string;
   onDone: () => void;
 }) => {
-  /** Nach Namen sortiert, wie die Seite „Rezepte“; ihr erstes Rezept ist die Vorauswahl */
+  /** Nach Namen sortiert, wie die Seite „Rezepte“ */
   const byName = createMemo(() => [...props.recipes].sort((a, b) => a.name.localeCompare(b.name)));
-  const [recipeId, setRecipeId] = createSignal(
-    props.account?.recipeId ?? props.recipeId ?? byName()[0]?.id ?? "",
-  );
+  const [recipeId, setRecipeId] = createSignal(props.account?.recipeId ?? props.recipeId ?? "");
   const recipe = () => props.recipes.find((r) => r.id === recipeId());
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const save = createAction();
+  // Ein selbst gegebener Name bleibt, wenn sich die Wahl des Rezepts ändert; ein geleerter folgt wieder dem Rezept
+  const [ownName, setOwnName] = createSignal<string>();
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -134,46 +160,21 @@ export const AccountForm = (props: {
         <Show when={props.account?.secretsUnreadable}>
           <p class="text-danger">{m.account_secrets_unreadable()}</p>
         </Show>
-        <Select
-          label={m.field_recipe()}
-          name="recipeId"
-          disabled={Boolean(props.account)}
-          onChange={(e) => setRecipeId(e.currentTarget.value)}
-        >
-          <For each={byName()}>
-            {(r) => (
-              <option value={r.id} selected={r.id === recipeId()}>
-                {r.name} ({r.kind === "api" ? m.kind_api() : m.kind_browser()})
-              </option>
-            )}
-          </For>
-        </Select>
+        <RecipePicker
+          recipes={byName()}
+          value={recipeId()}
+          locked={Boolean(props.account)}
+          onChange={setRecipeId}
+        />
         <Input
           label={m.field_name()}
           name="name"
           required
           {...RAW_INPUT}
-          value={props.account?.name ?? recipe()?.name ?? ""}
+          value={ownName() ?? props.account?.name ?? recipe()?.name ?? ""}
+          onChange={(e) => setOwnName(e.currentTarget.value || undefined)}
         />
-        <Show when={recipe()?.kind === "browser"}>
-          <p class="text-muted-foreground">{m.browser_hint()}</p>
-        </Show>
-        <Show when={recipe()?.autoLogin}>
-          <CredentialFields account={props.account} recipe={recipe()} />
-        </Show>
-        <For each={recipe()?.secrets ?? []}>
-          {(s) => (
-            <Input
-              label={s.label}
-              name={`secret:${s.name}`}
-              type="password"
-              autocomplete="off"
-              {...RAW_INPUT}
-              required={!props.account}
-              hint={props.account?.secretNames.includes(s.name) ? m.saved() : undefined}
-            />
-          )}
-        </For>
+        <AccessFields account={props.account} recipe={recipe()} />
         <Show when={!props.account}>
           <StartChoice />
         </Show>

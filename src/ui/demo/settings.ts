@@ -9,6 +9,9 @@ let smtp: SmtpSettings | null = null;
 let microsoft: { user: string; folder: string; polls: number } | null = null;
 // let: Zustand der Demo, den resetSettings zurücksetzt
 let sender: { user: string; from?: string; polls: number } | null = null;
+const noSchedule = { enabled: false, time: "07:00", lastRun: null };
+// let: Zustand der Demo, den resetSettings zurücksetzt
+let schedule = noSchedule;
 
 // i18n-ignore: Hostnamen der Anbieter
 const presets = {
@@ -221,8 +224,16 @@ export const settingsRoutes: Route[] = [
   ["POST", /^\/settings\/smtp\/test$/, refuse("In der Demo werden keine Mails gesendet")],
   ["GET", /^\/settings\/window$/, () => ({ open: "app", browser: null, local: true })],
   ["PUT", /^\/settings\/window$/, refuse("In der Demo öffnet sich die Oberfläche im Browser")],
-  ["GET", /^\/settings\/schedule$/, () => ({ enabled: false, time: "07:00", lastRun: null })],
-  ["PUT", /^\/settings\/schedule$/, refuse("In der Demo läuft nichts automatisch")],
+  ["GET", /^\/settings\/schedule$/, () => schedule],
+  [
+    "PUT",
+    /^\/settings\/schedule$/,
+    // Nur gemerkt: In der Demo läuft nichts automatisch
+    (_, b) => {
+      schedule = { ...schedule, ...(b as { enabled: boolean; time: string }) };
+      return schedule;
+    },
+  ],
   ["GET", /^\/settings\/access$/, () => ({ enabled: false, tokens: [], calls: [] })],
   ["PUT", /^\/settings\/access$/, refuse("In der Demo gibt es keinen Zugang für KI-Assistenten")],
   ["POST", /^\/settings\/access\/tokens$/, refuse("In der Demo gibt es keine API-Tokens")],
@@ -234,4 +245,5 @@ export function resetSettings() {
   smtp = null;
   microsoft = null;
   sender = null;
+  schedule = noSchedule;
 }

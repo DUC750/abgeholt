@@ -69,7 +69,11 @@ Kein Rot/Grün als einziges Merkmal: dazu immer Text. Text auf `--warning-surfac
 - **Kopf der Seite**: Titel (`text-page`), ein Satz zur Einordnung, rechts die Aktionen; höchstens eine `primary`.
 - **Inhalt** höchstens 72 rem breit, mittig; Listen in einer umrandeten Fläche, Abschnitte mit Titel links und
   Aktion rechts. Ein Link „Zum Inhalt springen“ steht als erstes im Tab-Ablauf.
-- **Leer**: gestrichelter Kasten mit einem Satz, was hier erscheint und wie es dahin kommt.
+- **Leer**: gestrichelter Kasten mit einem Satz, was hier erscheint und wie es dahin kommt. Ohne Konto führt er auf
+  der Seite Konten in drei nummerierten Schritten (Konto, Anmelden, Ziel), und „Alle abrufen“ fehlt.
+- **Angebot**: Was Abgeholt von allein tun könnte, bietet es an, statt es einzuschalten: eine umrandete Fläche unter
+  der Liste mit `outline` („Täglich um 07:00 abrufen“) und `ghost` („Nicht jetzt“). Den täglichen Abruf bietet es
+  nach dem ersten erfolgreichen Abruf des ersten Kontos an.
 - **Wenig Platz (Handy, Tablet)**: Auf Konten, Rechnungen, Weitergabe und Rezepte scrollt nichts seitlich; Listen stapeln
   ihre Zeilen, sobald die Liste selbst zu schmal ist (Container-Abfrage, nicht `md`: am Tablet nimmt die Seitenleiste Platz),
   und Rechnungen werden unter 1100 px zur Liste. Eine Tabelle, die
@@ -94,6 +98,7 @@ Eigene Komponenten in `src/ui/components/`, ohne Bibliothek, auf nativen Element
 | Menü „Mehr“ | Popover-API (`components/menu.tsx`) | seltene Aktionen einer Zeile, je Icon und Wort; der wichtigste Schritt steht nie nur im Menü |
 | Badge | `<span>` | Ton `neutral`, `success`, `warning`, `danger`, immer mit Wort; `success` ohne Fläche, mit Häkchen |
 | Eingabe, Auswahl | `<input>`, `<select>` mit `<label>` | Hinweis und Fehler darunter, per `aria-describedby` verbunden |
+| Suche mit Liste | `<input type="search">` über `<select size="6">` (`RecipePicker`) | für die Wahl des Portals: nichts vorausgewählt (außer aus dem Rezeptkatalog), was die Suche ausblendet, ist nicht mehr gewählt; das gewählte bleibt auch ohne Fokus hervorgehoben, am Handy 44 px je Portal |
 | Wahl aus zweien (Radio) | `<input type="radio">` mit `<label>` in einem `radiogroup` (`ModeChoice` in `pages/CredentialFields.tsx`) | nebeneinander, bei wenig Platz untereinander, am Handy 44 px hoch; eine gesperrte Wahl bekommt darunter den leeren Zustand mit dem Grund |
 | Dialog | `<dialog>` mit `showModal()` | Fokusfalle und Esc vom Browser; Hauptaktion rechts unten, Löschen links; `width="wide"` für Vorschau und Protokoll; `closeLabel` für die Vorschau: „Schließen“ oben mit dem ersten Fokus, weil Esc aus einem PDF den Dialog nicht erreicht; der Fokus geht danach dorthin zurück, wo der Dialog geöffnet wurde |
 | Rückfrage | Dialog `ConfirmDialog` | vor Löschen und Entfernen (Knopf `danger`), vor dem Verwerfen offener Zustellungen beim Abwählen eines Kontos (Knopf `danger`, mit Anzahl) und vor vielen Mails auf einmal (`primary`), nie `confirm()` |
