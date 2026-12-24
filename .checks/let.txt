@@ -73,7 +73,6 @@
 1 src/recipe/loader.ts let id
 1 src/recipe/loader.ts let loadCount
 1 src/recipe/login-window.ts let checkedUrl
-1 src/recipe/login-window.ts let closed
 1 src/recipe/login-window.ts let context
 1 src/recipe/login-window.ts let ok
 1 src/recipe/login-window.ts let opened

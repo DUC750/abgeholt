@@ -58,8 +58,8 @@ export interface BaseContext {
   /** Geheimnisse des Kontos (API-Token …), nie im Protokoll. */
   secrets: Readonly<Record<string, string>>;
   /**
-   * Bricht ab, wenn der Abruf abgebrochen wird. Im Login-Fenster (`isLoggedIn`): wenn die Frist des Fensters abläuft
-   * oder der Aufrufer von `interactiveLogin` abbricht; das Schließen des Fensters bricht es nicht ab.
+   * Bricht ab, wenn der Abruf abgebrochen wird. Im Login-Fenster (`isLoggedIn`): wenn die Frist des Fensters abläuft,
+   * der Aufrufer von `interactiveLogin` abbricht oder das Fenster geschlossen wird.
    */
   signal: AbortSignal;
   /** Ist am Konto ein TOTP-Geheimnis hinterlegt? */
