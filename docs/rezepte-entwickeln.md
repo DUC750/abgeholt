@@ -188,7 +188,10 @@ export default defineApiRecipe({
   Documents naming an undeclared kind fail the fetch with an error.
 - One document is one file (an `InvoiceRef` becomes one download). PDF and CSV of the same payout are separate
   documents with their own IDs, so each is fetched once.
-- Invoices accept PDF and XML (including e-invoices). Other kinds accept PDF and CSV; XML fails the file check.
+- Invoices accept PDF and e-invoice XML: root element `Invoice` or `CreditNote` (UBL), `CrossIndustryInvoice` (CII),
+  `CrossIndustryDocument` (ZUGFeRD 1), `FatturaElettronica`, `FatturaElettronicaSemplificata` or `Facturae`. Any other
+  XML or HTML, such as an error page, fails the file check, and the next run fetches the document again. Other kinds
+  accept PDF and CSV; XML fails the file check.
   CSV is recognized by a `filename` ending in `.csv` and must be valid UTF-8 text without NUL bytes, not empty and
   not starting with `<` (an HTML page instead of the file fails the check); set the filename in `download`.
   Invoices with CSV fail the file check.
