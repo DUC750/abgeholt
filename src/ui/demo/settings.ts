@@ -7,6 +7,8 @@ let mail: MailSettings | null = null;
 let smtp: SmtpSettings | null = null;
 /** „Mit Microsoft verbinden“ in der Demo: nach zwei Nachfragen bestätigt */
 let microsoft: { user: string; folder: string; polls: number } | null = null;
+// let: Zustand der Demo, den resetSettings zurücksetzt
+let sender: { user: string; polls: number } | null = null;
 
 // i18n-ignore: Hostnamen der Anbieter
 const presets = {
@@ -75,6 +77,36 @@ function microsoftStatus(): MicrosoftStatus {
   };
 }
 
+/** Server und Port eines Microsoft-Kontos, wie auf dem Server */
+function serverOf(user: string) {
+  const preset = presetOf(presets, presets.microsoft.host, user);
+  return { host: preset?.host ?? "", port: preset?.port ?? 587 };
+}
+
+/** Wie microsoftStatus, für das eigene Versandkonto */
+function senderStatus(): MicrosoftStatus {
+  if (!sender) return idle;
+  sender.polls += 1;
+  const { user, polls } = sender;
+  const running = {
+    ...idle,
+    userCode: "ABCD-1234",
+    verificationUri: "https://microsoft.com/devicelogin",
+    user,
+  };
+  if (polls < 3) return { ...running, status: "pending" };
+  sender = null;
+  smtp = {
+    source: "own",
+    ...serverOf(user),
+    user,
+    hasPassword: false,
+    serverFromMailbox: false,
+    microsoft: { clientId: "", tenant: "common", needsReconnect: false },
+  };
+  return { ...running, status: "connected" };
+}
+
 const refuse = (message: string) => () => {
   throw new DemoError(message);
 };
@@ -125,6 +157,26 @@ export const settingsRoutes: Route[] = [
     },
   ],
   ["POST", /^\/settings\/mail\/test$/, () => ({ messages: 42 })],
+  [
+    "POST",
+    /^\/settings\/smtp\/microsoft$/,
+    (_, b) => {
+      sender = { user: String(b.user), polls: 0 };
+      return {
+        userCode: "ABCD-1234",
+        verificationUri: "https://microsoft.com/devicelogin",
+        expiresIn: 900,
+      };
+    },
+  ],
+  ["GET", /^\/settings\/smtp\/microsoft$/, senderStatus],
+  [
+    "DELETE",
+    /^\/settings\/smtp\/microsoft$/,
+    () => {
+      sender = null;
+    },
+  ],
   ["GET", /^\/settings\/smtp$/, () => ({ data: smtp })],
   [
     "PUT",
@@ -141,6 +193,7 @@ export const settingsRoutes: Route[] = [
         user: own ? String(b.user) : (mail?.user ?? ""),
         hasPassword: own || !mail?.microsoft,
         serverFromMailbox: Boolean(preset),
+        microsoft: undefined,
       };
       return smtp;
     },
@@ -167,4 +220,5 @@ export function resetSettings() {
   mail = null;
   smtp = null;
   microsoft = null;
+  sender = null;
 }

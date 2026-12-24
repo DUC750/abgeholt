@@ -2,7 +2,8 @@
  * Zugang zum Senden per E-Mail (Weitergabe an E-Mail-Ziele): der Zugang des Postfachs für Einmalcodes oder ein
  * eigener. Beim Zugang des Postfachs steht die übernommene Anmeldung als eigener Block (Passwort nie, nur „übernommen“),
  * und der Server zum Senden folgt der Vorlage des Postfachs wie auf dem Server (service/smtp.ts); ohne Vorlage trägt
- * man ihn ein. Beim eigenen Zugang alle Felder; das Passwort erscheint nie, nur „Gespeichert“.
+ * man ihn ein. Beim eigenen Zugang alle Felder; das Passwort erscheint nie, nur „Gespeichert“. Statt eines Passworts
+ * kann ein eigenes Konto mit Microsoft verbunden sein (#170); dann gibt es nichts zu speichern.
  */
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
@@ -10,8 +11,10 @@ import { api, type MailPreset, type MailSettings, type SmtpSettings } from "../a
 import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
 import { presetOf, serverStart } from "../smtp-form.ts";
+import { MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
 import { PROVIDER_NAMES, ServerFields } from "./ServerFields.tsx";
 import { createAction, ErrorMessage, SettingsActions, StatusMessage } from "./Shared.tsx";
+import { AuthChoice, createSenderAuth, createSenderTest, MicrosoftServer } from "./smtp-auth.tsx";
 
 type Source = SmtpSettings["source"];
 
@@ -130,7 +133,7 @@ const ServerGroup = (props: {
   onHost: (host: string) => void;
   onPort: (port: string) => void;
 }) => {
-  // Microsoft sendet nur über das verbundene Postfach, nie mit Passwort: keine Vorlage für den eigenen Zugang
+  // Microsoft meldet sich nie mit Passwort an („Mit Microsoft verbinden“): keine Vorlage für diese Felder
   const smtpPresets = () =>
     Object.fromEntries(
       Object.entries(props.presets)
@@ -164,6 +167,20 @@ const ServerGroup = (props: {
   );
 };
 
+/** Server zum Senden; bei Microsoft folgt er der Adresse und ist nicht wählbar */
+const ServerSection = (
+  props: Parameters<typeof ServerGroup>[0] & {
+    microsoft: boolean;
+    connected: SmtpSettings | null;
+  },
+) => (
+  <Show when={props.microsoft} fallback={<ServerGroup {...props} />}>
+    <Group title={m.smtp_server_title()}>
+      <MicrosoftServer connected={props.connected} />
+    </Group>
+  </Show>
+);
+
 /**
  * Server und Port je Zugang getrennt (eigener Zugang, Postfach ohne Vorlage), damit beim Umschalten nichts vom einen
  * ins andere rutscht; Startwerte aus serverStart.
@@ -196,10 +213,59 @@ function smtpBody(
   return presetFromMailbox ? { source } : { source, ...server };
 }
 
+/**
+ * Meldungen und Knöpfe. Sagt der Alarm oben schon „Verbindung gilt nicht mehr“, kommt dafür kein zweiter roter Kasten,
+ * sondern der Hinweis bei den Knöpfen. Bei Microsoft gibt es erst nach dem Verbinden etwas zu testen, nie zu speichern.
+ */
+const SmtpFooter = (props: {
+  saved: SmtpSettings | null;
+  microsoft: boolean;
+  connected: boolean;
+  confirming: boolean;
+  saving: boolean;
+  testing: boolean;
+  saveError: string | null;
+  testError: string | null;
+  testCode: string | undefined;
+  notice: string | null;
+  onTest: () => void;
+  onRemoved: () => void;
+}) => {
+  const needsReconnect = () => props.connected && Boolean(props.saved?.microsoft?.needsReconnect);
+  const saidAbove = () => needsReconnect() && props.testCode === "microsoft_smtp_reconnect";
+  return (
+    <>
+      <ErrorMessage text={props.saveError ?? (saidAbove() ? null : props.testError)} />
+      <StatusMessage text={props.notice} />
+      <Show when={needsReconnect() && !props.confirming}>
+        <ReconnectHint />
+      </Show>
+      <Show when={!props.microsoft || props.connected}>
+        <SettingsActions
+          noSave={props.microsoft}
+          saved={Boolean(props.saved)}
+          saving={props.saving}
+          testing={props.testing}
+          testLabel={m.smtp_test()}
+          testingLabel={m.smtp_testing()}
+          removeLabel={m.smtp_remove()}
+          removeQuestion={
+            props.saved?.microsoft ? m.smtp_remove_question_microsoft() : m.smtp_remove_question()
+          }
+          onTest={props.onTest}
+          onRemove={api.deleteSmtpSettings}
+          onRemoved={props.onRemoved}
+        />
+      </Show>
+    </>
+  );
+};
+
 export const SmtpForm = (props: {
   saved: SmtpSettings | null;
   mailbox: MailSettings | null;
   presets: Record<string, MailPreset>;
+  builtInClientId: boolean;
   onChanged: () => void;
 }) => {
   const fromMailbox = () => presetOf(props.presets, props.mailbox?.host, props.mailbox?.user);
@@ -209,11 +275,21 @@ export const SmtpForm = (props: {
   const [server, setServer] = createServerState(source, () => props.saved);
   const [notice, setNotice] = createSignal<string | null>(null);
   const save = createAction();
-  const test = createAction();
+  // Bei Microsoft zeigt das Neuladen nach einem Fehler, ob die Verbindung nicht mehr gilt („erneut verbinden“)
+  const test = createSenderTest(setNotice, () => props.saved?.microsoft && props.onChanged());
+  const forget = () => {
+    setNotice(null);
+    save.setError(null);
+    test.setError(null);
+  };
+  const sender = createSenderAuth(() => props.saved, source, setSource, forget);
+  const { microsoft, connected } = sender;
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     setNotice(null);
+    // Enter in einem Feld: Bei Microsoft speichert „Verbinden“, nicht das Formular
+    if (microsoft()) return;
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const current = { host: server().host.trim(), port: Number(server().port) };
     const body = smtpBody(source(), form, current, Boolean(fromMailbox()));
@@ -224,20 +300,16 @@ export const SmtpForm = (props: {
     }
   };
 
-  const sendTest = () => {
-    setNotice(null);
-    void test.run(async () => {
-      const { to } = await api.testSmtp();
-      setNotice(m.smtp_test_sent({ to }));
-    });
-  };
-
   return (
     <form class="flex flex-col gap-4" onSubmit={submit}>
       <Show when={!props.saved}>
         <p class="text-muted-foreground">{m.smtp_none()}</p>
       </Show>
-      <SourceChoice source={source()} mailboxAvailable={!!props.mailbox} onChoose={setSource} />
+      <SourceChoice
+        source={source()}
+        mailboxAvailable={!!props.mailbox}
+        onChoose={sender.chooseSource}
+      />
       <Group title={m.smtp_login_title()}>
         <Show
           when={source() === "own"}
@@ -248,10 +320,26 @@ export const SmtpForm = (props: {
             />
           }
         >
-          <OwnLogin saved={props.saved} />
+          <AuthChoice auth={sender.auth()} onChoose={sender.chooseAuth} />
+          <Show when={microsoft()} fallback={<OwnLogin saved={props.saved} />}>
+            <MicrosoftConnect
+              target="sender"
+              saved={connected()}
+              builtInClientId={props.builtInClientId}
+              askStatus={sender.askStatus}
+              onPending={sender.setConfirming}
+              onConnected={(user) => {
+                test.setError(null);
+                setNotice(m.microsoft_connected({ user }));
+                props.onChanged();
+              }}
+            />
+          </Show>
         </Show>
       </Group>
-      <ServerGroup
+      <ServerSection
+        microsoft={microsoft()}
+        connected={connected()}
         mailboxMode={source() === "mailbox"}
         preset={fromMailbox()}
         presets={props.presets}
@@ -261,18 +349,18 @@ export const SmtpForm = (props: {
         onPort={(port) => setServer({ port })}
       />
       <p class="text-meta text-muted-foreground">{m.smtp_sender_hint()}</p>
-      <ErrorMessage text={save.error() ?? test.error()} />
-      <StatusMessage text={notice()} />
-      <SettingsActions
-        saved={Boolean(props.saved)}
+      <SmtpFooter
+        saved={props.saved}
+        microsoft={microsoft()}
+        connected={Boolean(connected())}
+        confirming={sender.confirming()}
         saving={save.running()}
         testing={test.running()}
-        testLabel={m.smtp_test()}
-        testingLabel={m.smtp_testing()}
-        removeLabel={m.smtp_remove()}
-        removeQuestion={m.smtp_remove_question()}
-        onTest={sendTest}
-        onRemove={api.deleteSmtpSettings}
+        saveError={save.error()}
+        testError={test.error()}
+        testCode={test.code()}
+        notice={notice()}
+        onTest={test.start}
         onRemoved={() => {
           setNotice(null);
           props.onChanged();

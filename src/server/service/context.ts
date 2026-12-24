@@ -95,6 +95,14 @@ export const LOGIN_KEYS = {
   totp: "login.totp",
 };
 
+const microsoftSlot = () => ({
+  flow: null as MicrosoftFlow | null,
+  generation: 0,
+  refreshing: null as { refreshToken: string; done: Promise<string> } | null,
+});
+
+const storedSlot = () => ({ writes: Promise.resolve() as Promise<void>, generation: 0 });
+
 export function createContext(options: ServiceOptions) {
   const { db, dataDir, recipes, cipher } = options;
   const now = options.now ?? (() => new Date());
@@ -120,18 +128,17 @@ export function createContext(options: ServiceOptions) {
       delivering: null as Promise<void> | null,
       /** „Alle abrufen“: die Konten nacheinander */
       batch: null as Promise<void> | null,
-      /** „Mit Microsoft verbinden“: das laufende oder zuletzt beendete Verbinden (Gerätecode bleibt im Ablauf) */
-      microsoft: null as MicrosoftFlow | null,
-      /** Zählt die Abbrüche des Verbindens; ein Start, der noch auf den Gerätecode wartet, merkt so einen Abbruch */
-      microsoftGeneration: 0,
-      /** Änderungen am Postfach laufen nacheinander (service/mail-store.ts) */
-      mailWrites: Promise.resolve() as Promise<void>,
-      /** Zählt „Postfach entfernt“, damit eine laufende Änderung danach nichts mehr schreibt */
-      mailGeneration: 0,
+      /**
+       * „Mit Microsoft verbinden“ je Ziel (Postfach, Versandkonto): das laufende oder zuletzt beendete Verbinden
+       * (Gerätecode bleibt im Ablauf); `generation` zählt die Abbrüche, so merkt ihn auch ein Start, der noch auf den
+       * Gerätecode wartet; `refreshing` ist die laufende Erneuerung des Access-Tokens, geteilt von allen, die es für
+       * dieselbe Verbindung brauchen
+       */
+      microsoft: { mailbox: microsoftSlot(), smtp: microsoftSlot() },
+      /** Änderungen an Postfach und Versand laufen je Eintrag nacheinander; `generation` zählt „entfernt“ */
+      stored: { mail: storedSlot(), smtp: storedSlot() },
       /** Zählt „Speichern“ des Postfachs durch die Person; erneutes Verbinden erkennt so einen gespeicherten Ordner */
       mailSaves: 0,
-      /** Laufende Erneuerung des Access-Tokens von Microsoft, geteilt von allen, die es für dieselbe Verbindung brauchen */
-      refreshing: null as { refreshToken: string; done: Promise<string> } | null,
       /** Eigene Rezepte im Datenordner (Kennungen) und ihre Ladefehler */
       own: new Set<string>(),
       ownErrors: [] as RecipeLoadError[],

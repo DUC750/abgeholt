@@ -15,9 +15,19 @@
  */
 export const MICROSOFT_CLIENT_ID = "";
 
-/** Delegierte Rechte: Postfach lesen (IMAP), senden (SMTP), Refresh-Token (offline_access) */
-const MICROSOFT_SCOPE =
-  "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
+/**
+ * Delegierte Rechte je Verbindung: Postfach lesen (IMAP), senden (SMTP), Refresh-Token (offline_access). Ein eigenes
+ * Versandkonto ohne Postfach fragt nur nach Senden und Refresh-Token (#170). Scope-Namen:
+ * learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth
+ */
+export const MICROSOFT_SCOPES = {
+  mailbox:
+    "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access",
+  smtp: "https://outlook.office.com/SMTP.Send offline_access",
+} as const;
+
+/** Wofür verbunden wird: Postfach für Einmalcodes oder eigenes Versandkonto */
+export type MicrosoftTarget = keyof typeof MICROSOFT_SCOPES;
 
 export const DEFAULT_TENANT = "common";
 
@@ -141,10 +151,11 @@ async function post(fetcher: typeof fetch, url: string, form: Record<string, str
 export async function requestDeviceCode(
   fetcher: typeof fetch,
   app: MicrosoftApp,
+  target: MicrosoftTarget,
 ): Promise<DeviceCode> {
   const body = await post(fetcher, endpoint(app.tenant, "devicecode"), {
     client_id: app.clientId,
-    scope: MICROSOFT_SCOPE,
+    scope: MICROSOFT_SCOPES[target],
   });
   return {
     deviceCode: String(body.device_code ?? ""),
@@ -183,13 +194,14 @@ export async function refreshTokens(
   fetcher: typeof fetch,
   app: MicrosoftApp,
   refreshToken: string,
+  target: MicrosoftTarget,
 ) {
   return tokens(
     await post(fetcher, endpoint(app.tenant, "token"), {
       grant_type: "refresh_token",
       client_id: app.clientId,
       refresh_token: refreshToken,
-      scope: MICROSOFT_SCOPE,
+      scope: MICROSOFT_SCOPES[target],
     }),
   );
 }

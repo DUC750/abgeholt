@@ -5,6 +5,15 @@ import { CLIENT_ID_PATTERN, TENANT_PATTERN } from "../microsoft.ts";
 import type { Service } from "../service.ts";
 import { body, errors, json } from "./schemas.ts";
 
+/** Verbindung eines mit Microsoft verbundenen Kontos, ohne Tokens */
+const MicrosoftConnection = z.object({
+  /** Eigene Client-ID, leer bei der mitgelieferten */
+  clientId: z.string(),
+  tenant: z.string(),
+  /** Microsoft hat die Verbindung abgelehnt (abgelaufen, widerrufen): erneut verbinden */
+  needsReconnect: z.boolean(),
+});
+
 const MailSettings = z
   .object({
     host: z.string(),
@@ -12,16 +21,8 @@ const MailSettings = z
     user: z.string(),
     folder: z.string(),
     hasPassword: z.boolean(),
-    /** Nur bei einem mit Microsoft verbundenen Konto; Tokens kommen nie heraus */
-    microsoft: z
-      .object({
-        /** Eigene Client-ID, leer bei der mitgelieferten */
-        clientId: z.string(),
-        tenant: z.string(),
-        /** Microsoft hat die Verbindung abgelehnt (abgelaufen, widerrufen): erneut verbinden */
-        needsReconnect: z.boolean(),
-      })
-      .optional(),
+    /** Nur bei einem mit Microsoft verbundenen Konto */
+    microsoft: MicrosoftConnection.optional(),
   })
   .openapi("MailSettings");
 
@@ -102,6 +103,23 @@ const MicrosoftStatus = z
   })
   .openapi("MicrosoftStatus");
 
+/** Adresse (Anmeldung an IMAP und SMTP) und App, für Postfach und Versandkonto */
+const microsoftAccount = {
+  user: z
+    .string()
+    .max(320)
+    .regex(/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, "E-Mail-Adresse"),
+  /** Eigene App bei Microsoft; leer nimmt die mitgelieferte */
+  clientId: z.union([z.literal(""), z.string().regex(CLIENT_ID_PATTERN, "GUID")]).optional(),
+  tenant: z.union([z.literal(""), z.string().regex(TENANT_PATTERN, "Mandant")]).optional(),
+};
+
+const DeviceCodeStart = z.object({
+  userCode: z.string(),
+  verificationUri: z.string(),
+  expiresIn: z.number(),
+});
+
 const postSettingsMailMicrosoft = createRoute({
   method: "post",
   path: "/settings/mail/microsoft",
@@ -111,23 +129,14 @@ const postSettingsMailMicrosoft = createRoute({
   request: body(
     z
       .object({
-        /** Adresse des Microsoft-Kontos (Anmeldung an IMAP und SMTP) */
-        user: z
-          .string()
-          .max(320)
-          .regex(/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, "E-Mail-Adresse"),
+        ...microsoftAccount,
         folder: z.string().max(200).optional(),
-        /** Eigene App bei Microsoft; leer nimmt die mitgelieferte */
-        clientId: z.union([z.literal(""), z.string().regex(CLIENT_ID_PATTERN, "GUID")]).optional(),
-        tenant: z.union([z.literal(""), z.string().regex(TENANT_PATTERN, "Mandant")]).optional(),
       })
       .strict()
       .openapi("MicrosoftConnectInput"),
   ),
   responses: {
-    200: json(
-      z.object({ userCode: z.string(), verificationUri: z.string(), expiresIn: z.number() }),
-    ),
+    200: json(DeviceCodeStart),
     ...errors,
   },
 });
@@ -160,6 +169,8 @@ const SmtpSettings = z
     hasPassword: z.boolean(),
     /** Der Server zum Senden folgt der Anbieter-Vorlage des Postfachs */
     serverFromMailbox: z.boolean(),
+    /** Nur bei einem eigenen, mit Microsoft verbundenen Konto; Tokens kommen nie heraus */
+    microsoft: MicrosoftConnection.optional(),
   })
   .openapi("SmtpSettings");
 
@@ -208,6 +219,32 @@ const deleteSettingsSmtp = createRoute({
   tags: ["Settings"],
   summary: "Zugang zum Senden entfernen",
   responses: { 204: { description: "Entfernt" } },
+});
+
+const postSettingsSmtpMicrosoft = createRoute({
+  method: "post",
+  path: "/settings/smtp/microsoft",
+  tags: ["Settings"],
+  summary:
+    "Eigenes Versandkonto mit Microsoft verbinden (Gerätecode, nur SMTP.Send): nach der Bestätigung ist es der Zugang zum Senden",
+  request: body(z.object(microsoftAccount).strict().openapi("MicrosoftSenderInput")),
+  responses: { 200: json(DeviceCodeStart), ...errors },
+});
+
+const getSettingsSmtpMicrosoft = createRoute({
+  method: "get",
+  path: "/settings/smtp/microsoft",
+  tags: ["Settings"],
+  summary: "Stand von „Mit Microsoft verbinden“ für das Versandkonto",
+  responses: { 200: json(MicrosoftStatus) },
+});
+
+const deleteSettingsSmtpMicrosoft = createRoute({
+  method: "delete",
+  path: "/settings/smtp/microsoft",
+  tags: ["Settings"],
+  summary: "Laufendes Verbinden des Versandkontos abbrechen",
+  responses: { 204: { description: "Abgebrochen" } },
 });
 
 const postSettingsSmtpTest = createRoute({
@@ -306,6 +343,14 @@ export function registerSettings(api: OpenAPIHono, service: Service) {
   );
   api.openapi(deleteSettingsSmtp, (c) => {
     service.deleteSmtpSettings();
+    return c.body(null, 204);
+  });
+  api.openapi(postSettingsSmtpMicrosoft, async (c) =>
+    c.json(await service.startMicrosoft(c.req.valid("json"), "smtp"), 200),
+  );
+  api.openapi(getSettingsSmtpMicrosoft, (c) => c.json(service.getMicrosoftStatus("smtp"), 200));
+  api.openapi(deleteSettingsSmtpMicrosoft, (c) => {
+    service.cancelMicrosoft("smtp");
     return c.body(null, 204);
   });
   api.openapi(postSettingsSmtpTest, async (c) => c.json(await service.testSmtp(), 200));

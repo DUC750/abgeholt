@@ -7,8 +7,9 @@ import { goTo, part } from "../navigation.ts";
 import { m } from "../paraglide/messages.js";
 import { ThemePicker } from "../theme-picker.tsx";
 import { Access } from "./Access.tsx";
-import { type AskStatus, MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
+import { MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
 import { createMailboxHost, createMailboxTest } from "./mailbox-state.ts";
+import type { AskStatus } from "./microsoft-status.ts";
 import { ScheduleSettings } from "./ScheduleSettings.tsx";
 import { ServerFields } from "./ServerFields.tsx";
 import {
@@ -162,6 +163,7 @@ export const Settings = () => {
                 saved={smtp()}
                 mailbox={mail().data}
                 presets={mail().presets}
+                builtInClientId={mail().microsoft.builtInClientId}
                 onChanged={() => refresh(smtp)}
               />
             </LoadingArea>

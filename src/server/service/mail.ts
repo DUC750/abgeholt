@@ -22,7 +22,9 @@ export async function mailboxForUse(c: Ctx): Promise<MailSettings | null> {
   const stored = await loadMailSettings(c);
   if (!stored) return null;
   const { microsoft, ...mail } = stored;
-  return microsoft ? { ...mail, accessToken: await microsoftAccessToken(c, stored) } : mail;
+  return microsoft
+    ? { ...mail, accessToken: await microsoftAccessToken(c, "mailbox", microsoft) }
+    : mail;
 }
 
 /** Einstellungen ohne Passwort und ohne Tokens, für die Oberfläche */

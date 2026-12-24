@@ -155,6 +155,15 @@ export const api = {
   microsoftStatus: (signal?: AbortSignal) =>
     call<MicrosoftStatus>("GET", "/settings/mail/microsoft", undefined, signal),
   cancelMicrosoft: () => call<void>("DELETE", "/settings/mail/microsoft"),
+  startSenderMicrosoft: (body: unknown) =>
+    call<{ userCode: string; verificationUri: string; expiresIn: number }>(
+      "POST",
+      "/settings/smtp/microsoft",
+      body,
+    ),
+  senderMicrosoftStatus: (signal?: AbortSignal) =>
+    call<MicrosoftStatus>("GET", "/settings/smtp/microsoft", undefined, signal),
+  cancelSenderMicrosoft: () => call<void>("DELETE", "/settings/smtp/microsoft"),
   smtpSettings: () =>
     call<{ data: SmtpSettings | null }>("GET", "/settings/smtp").then((r) => r.data),
   saveSmtpSettings: (body: unknown) => call<SmtpSettings>("PUT", "/settings/smtp", body),

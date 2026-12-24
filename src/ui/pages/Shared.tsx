@@ -230,10 +230,11 @@ const RemoveWithConfirm = (props: {
 };
 
 /**
- * Knopfleiste einer Einstellung mit Zugang (Postfach, Versand per E-Mail): Speichern, und wenn etwas gespeichert ist,
- * Testen und Entfernen mit Rückfrage.
+ * Knopfleiste einer Einstellung mit Zugang (Postfach, Versand per E-Mail): Speichern (außer es gibt nichts zu
+ * speichern, `noSave`), und wenn etwas gespeichert ist, Testen und Entfernen mit Rückfrage.
  */
 export const SettingsActions = (props: {
+  noSave?: boolean;
   saved: boolean;
   saving: boolean;
   testing: boolean;
@@ -246,9 +247,11 @@ export const SettingsActions = (props: {
   onRemoved: () => void;
 }) => (
   <div class="flex flex-wrap gap-2 pt-1">
-    <Button type="submit" disabled={props.saving}>
-      {m.save()}
-    </Button>
+    <Show when={!props.noSave}>
+      <Button type="submit" disabled={props.saving}>
+        {m.save()}
+      </Button>
+    </Show>
     <Show when={props.saved}>
       <Button variant="outline" disabled={props.testing} onClick={props.onTest}>
         {props.testing ? props.testingLabel : props.testLabel}

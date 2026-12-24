@@ -1,10 +1,10 @@
 /**
- * „Mit Microsoft verbinden“ (#85): der Gerätecode-Ablauf im Hintergrund und das Access-Token für Postfach und
- * Versand. Der Gerätecode und die Tokens bleiben auf dem Server; die Oberfläche sieht nur den Code zum Eintippen, den
+ * „Mit Microsoft verbinden“ (#85): der Gerätecode-Ablauf im Hintergrund und das Access-Token, für das Postfach
+ * (`mailbox`, auch zum Versand) und ein eigenes Versandkonto (`smtp`, #170). Beide sind unabhängig voneinander. Der Gerätecode und die Tokens bleiben auf dem Server; die Oberfläche sieht nur den Code zum Eintippen, den
  * Link und den Stand. Teil von createService (../service.ts).
  */
 
-import { mailPresets } from "../mail.ts";
+import { mailPresets, microsoftSmtpServer } from "../mail.ts";
 import {
   DEFAULT_TENANT,
   type DeviceCode,
@@ -12,6 +12,7 @@ import {
   MICROSOFT_CLIENT_ID,
   type MicrosoftApp,
   MicrosoftError,
+  type MicrosoftTarget,
   pollDeviceCode,
   refreshTokens,
   requestDeviceCode,
@@ -19,12 +20,15 @@ import {
 } from "../microsoft.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 import type { ServiceErrorCode } from "./error-codes.ts";
-import { type StoredMail, updateMailSettings } from "./mail-store.ts";
+import { updateMailSettings } from "./mail-store.ts";
+import type { MicrosoftLogin } from "./microsoft-login.ts";
+import { updateSmtpSettings } from "./smtp-store.ts";
 
 /** Stand des Verbindens für die Oberfläche */
 export type MicrosoftStatus = "idle" | "pending" | "connected" | "declined" | "expired" | "failed";
 
 export interface MicrosoftFlow {
+  target: MicrosoftTarget;
   status: MicrosoftStatus;
   userCode: string;
   verificationUri: string;
@@ -57,7 +61,7 @@ const ERROR_CODES: Partial<Record<FailureReason, ServiceErrorCode>> = {
 };
 
 /** Fehler beim Gerätecode oder bei der Erneuerung als Meldung mit Code */
-function microsoftServiceError(error: unknown): ServiceError {
+function microsoftServiceError(error: unknown, target: MicrosoftTarget): ServiceError {
   if (!(error instanceof MicrosoftError)) {
     const detail = error instanceof Error ? error.message : String(error);
     return new ServiceError(
@@ -67,6 +71,14 @@ function microsoftServiceError(error: unknown): ServiceError {
       {
         detail,
       },
+    );
+  }
+  // Die Meldung zu „erneut verbinden“ nennt, wo: beim Versandkonto unter Weitergabe statt beim Postfach
+  if (error.reason === "revoked" && target === "smtp") {
+    return new ServiceError(
+      400,
+      "microsoft_smtp_reconnect",
+      "Die Verbindung zu Microsoft gilt nicht mehr (abgelaufen oder widerrufen). Verbinde das Konto unter Einstellungen → Weitergabe → Versand per E-Mail erneut",
     );
   }
   return new ServiceError(400, ERROR_CODES[error.reason] ?? "microsoft_refused", error.message, {
@@ -82,7 +94,11 @@ const expiresAt = (c: Ctx, tokens: Tokens) =>
   new Date(c.now().getTime() + tokens.expiresIn * 1000).toISOString();
 
 /** Startet das Verbinden: Gerätecode bei Microsoft holen, im Hintergrund auf die Bestätigung warten */
-export async function startMicrosoft(c: Ctx, input: MicrosoftInput) {
+export async function startMicrosoft(
+  c: Ctx,
+  input: MicrosoftInput,
+  target: MicrosoftTarget = "mailbox",
+) {
   const app: MicrosoftApp = {
     clientId: input.clientId?.trim() || MICROSOFT_CLIENT_ID,
     tenant: input.tenant?.trim() || DEFAULT_TENANT,
@@ -94,17 +110,19 @@ export async function startMicrosoft(c: Ctx, input: MicrosoftInput) {
       "Abgeholt bringt noch keine Client-ID für Microsoft mit: Trag unter „Eigene App bei Microsoft“ die Client-ID deiner App ein",
     );
   }
-  cancelMicrosoft(c);
-  // Vor dem Warten auf Microsoft gemerkt: Entfernen oder Speichern eines anderen Postfachs bricht auch diesen Start ab
-  const generation = c.state.microsoftGeneration;
+  cancelMicrosoft(c, target);
+  const slot = c.state.microsoft[target];
+  // Vor dem Warten auf Microsoft gemerkt: Entfernen oder Speichern eines anderen Zugangs bricht auch diesen Start ab
+  const generation = slot.generation;
   const savesAtStart = c.state.mailSaves;
   let code: DeviceCode;
   try {
-    code = await requestDeviceCode(fetcher(c), app);
+    code = await requestDeviceCode(fetcher(c), app, target);
   } catch (error) {
-    throw microsoftServiceError(error);
+    throw microsoftServiceError(error, target);
   }
   const flow: MicrosoftFlow = {
+    target,
     status: "pending",
     userCode: code.userCode,
     verificationUri: code.verificationUri,
@@ -113,13 +131,14 @@ export async function startMicrosoft(c: Ctx, input: MicrosoftInput) {
     message: null,
     messageCode: null,
     detail: null,
-    cancelled: generation !== c.state.microsoftGeneration,
+    cancelled: generation !== slot.generation,
     savesAtStart,
   };
   // Abgebrochen, während der Gerätecode geholt wurde: nicht warten, der Stand bleibt „idle“
   if (!flow.cancelled) {
-    c.state.microsoft = flow;
-    void waitForConfirmation(c, flow, app, code, input);
+    slot.flow = flow;
+    const save = target === "mailbox" ? saveMailbox : saveSender;
+    void waitForConfirmation(c, flow, app, code, (tokens) => save(c, flow, input, app, tokens));
   }
   return {
     userCode: code.userCode,
@@ -134,7 +153,7 @@ async function waitForConfirmation(
   flow: MicrosoftFlow,
   app: MicrosoftApp,
   code: DeviceCode,
-  input: MicrosoftInput,
+  save: (tokens: Tokens) => Promise<void>,
 ) {
   let interval = Math.max(0, code.interval);
   // Echte Uhr, nicht c.now: Tests halten c.now fest
@@ -149,7 +168,7 @@ async function waitForConfirmation(
     try {
       const tokens = await pollDeviceCode(fetcher(c), app, code.deviceCode);
       if (flow.cancelled) return;
-      await saveConnection(c, flow, input, app, tokens);
+      await save(tokens);
       flow.status = "connected";
       return;
     } catch (error) {
@@ -169,7 +188,13 @@ async function waitForConfirmation(
 function finishFailed(flow: MicrosoftFlow, error: unknown) {
   const reason = error instanceof MicrosoftError ? error.reason : "other";
   flow.message = (error as Error).message;
-  if (reason === "declined" || reason === "expired") flow.status = reason;
+  // Beim Versandkonto nennt „erneut verbinden“ die Weitergabe, nicht das Postfach
+  if (reason === "revoked" && flow.target === "smtp") {
+    const coded = microsoftServiceError(error, flow.target);
+    flow.status = "failed";
+    flow.message = coded.message;
+    flow.messageCode = coded.messageCode ?? null;
+  } else if (reason === "declined" || reason === "expired") flow.status = reason;
   else {
     flow.status = "failed";
     flow.reason = reason === "consent" || reason === "client" ? reason : null;
@@ -179,8 +204,45 @@ function finishFailed(flow: MicrosoftFlow, error: unknown) {
   }
 }
 
+const loginFrom = (
+  c: Ctx,
+  input: MicrosoftInput,
+  app: MicrosoftApp,
+  tokens: Tokens,
+): MicrosoftLogin => ({
+  clientId: input.clientId?.trim() ?? "",
+  tenant: app.tenant,
+  refreshToken: tokens.refreshToken ?? "",
+  accessToken: tokens.accessToken,
+  accessExpires: expiresAt(c, tokens),
+  needsReconnect: false,
+});
+
+/** Das verbundene Konto als eigenes Versandkonto speichern; ein früherer Zugang zum Senden wird ersetzt */
+async function saveSender(
+  c: Ctx,
+  flow: MicrosoftFlow,
+  input: MicrosoftInput,
+  app: MicrosoftApp,
+  tokens: Tokens,
+) {
+  const user = input.user.trim();
+  await updateSmtpSettings(c, () =>
+    flow.cancelled
+      ? null
+      : {
+          source: "own",
+          ...microsoftSmtpServer(user),
+          user,
+          password: "",
+          mailboxHost: "",
+          microsoft: loginFrom(c, input, app, tokens),
+        },
+  );
+}
+
 /** Das verbundene Konto als Postfach speichern; ein früheres Postfach (auch mit Passwort) wird ersetzt */
-async function saveConnection(
+async function saveMailbox(
   c: Ctx,
   flow: MicrosoftFlow,
   input: MicrosoftInput,
@@ -201,20 +263,13 @@ async function saveConnection(
             current?.microsoft && c.state.mailSaves !== flow.savesAtStart
               ? current.folder
               : input.folder?.trim() || current?.folder || "INBOX",
-          microsoft: {
-            clientId: input.clientId?.trim() ?? "",
-            tenant: app.tenant,
-            refreshToken: tokens.refreshToken ?? "",
-            accessToken: tokens.accessToken,
-            accessExpires: expiresAt(c, tokens),
-            needsReconnect: false,
-          },
+          microsoft: loginFrom(c, input, app, tokens),
         },
   );
 }
 
-export function getMicrosoftStatus(c: Ctx) {
-  const flow = c.state.microsoft;
+export function getMicrosoftStatus(c: Ctx, target: MicrosoftTarget = "mailbox") {
+  const { flow } = c.state.microsoft[target];
   if (!flow) {
     return {
       status: "idle" as const,
@@ -232,10 +287,11 @@ export function getMicrosoftStatus(c: Ctx) {
 }
 
 /** Bricht ein laufendes Verbinden ab; danach fragt Abgeholt Microsoft nicht mehr */
-export function cancelMicrosoft(c: Ctx) {
-  c.state.microsoftGeneration += 1;
-  if (c.state.microsoft) c.state.microsoft.cancelled = true;
-  c.state.microsoft = null;
+export function cancelMicrosoft(c: Ctx, target: MicrosoftTarget = "mailbox") {
+  const slot = c.state.microsoft[target];
+  slot.generation += 1;
+  if (slot.flow) slot.flow.cancelled = true;
+  slot.flow = null;
 }
 
 /**
@@ -243,8 +299,11 @@ export function cancelMicrosoft(c: Ctx) {
  * ab (abgelaufen, widerrufen, Zustimmung entzogen), merkt sich Abgeholt das, damit die Oberfläche „erneut verbinden“
  * anbietet, und wirft eine verständliche Meldung.
  */
-export async function microsoftAccessToken(c: Ctx, stored: StoredMail): Promise<string> {
-  const ms = stored.microsoft;
+export async function microsoftAccessToken(
+  c: Ctx,
+  target: MicrosoftTarget,
+  ms: MicrosoftLogin | undefined,
+): Promise<string> {
   if (!ms)
     throw new ServiceError(
       400,
@@ -256,30 +315,30 @@ export async function microsoftAccessToken(c: Ctx, stored: StoredMail): Promise<
   }
   // Mehrere gleichzeitige Nutzer (Abruf, Zustellung, Test) teilen sich eine Erneuerung, aber nur für dieselbe
   // Verbindung (derselbe Refresh-Token): nach einem neuen Verbinden bekommt niemand das Token der alten
-  const running = c.state.refreshing;
-  if (running?.refreshToken === ms.refreshToken) return running.done;
-  const done = renew(c, ms).finally(() => {
-    if (c.state.refreshing?.done === done) c.state.refreshing = null;
+  const slot = c.state.microsoft[target];
+  if (slot.refreshing?.refreshToken === ms.refreshToken) return slot.refreshing.done;
+  const done = renew(c, target, ms).finally(() => {
+    if (slot.refreshing?.done === done) slot.refreshing = null;
   });
-  c.state.refreshing = { refreshToken: ms.refreshToken, done };
+  slot.refreshing = { refreshToken: ms.refreshToken, done };
   return done;
 }
 
-async function renew(c: Ctx, ms: NonNullable<StoredMail["microsoft"]>) {
+async function renew(c: Ctx, target: MicrosoftTarget, ms: MicrosoftLogin) {
   const app = { clientId: ms.clientId || MICROSOFT_CLIENT_ID, tenant: ms.tenant || DEFAULT_TENANT };
   let tokens: Tokens;
   try {
-    tokens = await refreshTokens(fetcher(c), app, ms.refreshToken);
+    tokens = await refreshTokens(fetcher(c), app, ms.refreshToken, target);
   } catch (error) {
     if (
       error instanceof MicrosoftError &&
       ["revoked", "consent", "client"].includes(error.reason)
     ) {
-      await updateLogin(c, ms.refreshToken, { needsReconnect: true });
+      await updateLogin(c, target, ms.refreshToken, { needsReconnect: true });
     }
-    throw microsoftServiceError(error);
+    throw microsoftServiceError(error, target);
   }
-  await updateLogin(c, ms.refreshToken, {
+  await updateLogin(c, target, ms.refreshToken, {
     accessToken: tokens.accessToken,
     // Ein neuer Refresh-Token ersetzt den alten; ohne neuen bleibt der bisherige
     ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
@@ -290,18 +349,19 @@ async function renew(c: Ctx, ms: NonNullable<StoredMail["microsoft"]>) {
 }
 
 /**
- * Ändert die Anmeldung im gerade gespeicherten Postfach (frisch gelesen, damit eine Änderung am Ordner bleibt), aber
+ * Ändert die Anmeldung im gerade gespeicherten Zugang (frisch gelesen, damit eine Änderung am Ordner bleibt), aber
  * nur, wenn es noch die Verbindung ist, für die die Erneuerung lief (`refreshToken`): Wurde das Konto inzwischen neu
- * verbunden oder das Postfach entfernt, schreibt eine ältere Erneuerung nichts.
+ * verbunden oder entfernt, schreibt eine ältere Erneuerung nichts.
  */
 async function updateLogin(
   c: Ctx,
+  target: MicrosoftTarget,
   refreshToken: string,
-  patch: Partial<NonNullable<StoredMail["microsoft"]>>,
+  patch: Partial<MicrosoftLogin>,
 ) {
-  await updateMailSettings(c, (latest) =>
+  const apply = <T extends { microsoft?: MicrosoftLogin }>(latest: T | null): T | null =>
     latest?.microsoft?.refreshToken === refreshToken
       ? { ...latest, microsoft: { ...latest.microsoft, ...patch } }
-      : null,
-  );
+      : null;
+  await (target === "mailbox" ? updateMailSettings(c, apply) : updateSmtpSettings(c, apply));
 }

@@ -62,7 +62,8 @@ of a tenant may register apps by default; if your company has turned off app reg
   Microsoft rejects personal accounts such as Outlook.com.
 - Under **Authentication**, turn on **Allow public client flows**.
 - Under **API permissions › Microsoft Graph › Delegated permissions**, add `IMAP.AccessAsUser.All`, `SMTP.Send` and
-  `offline_access`. No client secret.
+  `offline_access`. No client secret. If you only [send by e-mail](#microsoft-send), `SMTP.Send` and `offline_access`
+  are enough.
 - Note the **Application (client) ID**.
 
 Then choose **Microsoft** as provider in Abgeholt, enter your address and, under **Your own app at Microsoft**, the
@@ -74,7 +75,8 @@ domain. Click **Connect with Microsoft**:
    your mail (IMAP) and send mail (SMTP); confirm.
 3. Back in Abgeholt the mailbox shows **Connected**. **Test connection** checks it.
 
-The connection also works for [sending by e-mail](weitergabe.md#per-e-mail), you connect only once. Abgeholt never sees
+The connection also works for [sending by e-mail](weitergabe.md#per-e-mail), you connect only once. To send with a
+different Microsoft account, or without a mailbox, see [sending only](#microsoft-send). Abgeholt never sees
 your password; it keeps only the tokens from Microsoft, encrypted like the other logins, and never shows them in the
 interface, the API, the MCP server or a log.
 
@@ -90,6 +92,20 @@ interface, the API, the MCP server or a log.
   even though **Connected** is shown.
 - **No longer valid:** if the connection expires or you remove Abgeholt's access in your Microsoft account, the test
   and the fetch say so, and the mailbox offers **Reconnect**, with a note next to its buttons.
+
+#### Sending only, without a mailbox { #microsoft-send }
+
+If Abgeholt should only send, for example to an accounting app, you need no mailbox for one-time codes. Register the
+app as in step 0, then under **Settings › Forwarding › Sending by e-mail** choose **Own account** and **Connect with
+Microsoft**, enter your address and, under **Your own app at Microsoft**, the client ID. Click **Connect with
+Microsoft** and confirm the code at Microsoft as above.
+
+Abgeholt asks only for `SMTP.Send` and `offline_access`, the rights to send and to stay connected, not to read your
+mailbox. The connection
+is separate from the mailbox, so both can be different Microsoft accounts, and removing one keeps the other. Server
+and port follow the address. For company accounts, an administrator may have to turn on **Authenticated SMTP** for
+your mailbox (see above). If the connection is no longer valid, the settings offer **Reconnect**, and deliveries
+show the same message.
 
 ## On a server { #auf-einem-server }
 

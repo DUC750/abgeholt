@@ -2,7 +2,7 @@
 import { createSignal, onSettled } from "solid-js";
 import { api } from "../api.ts";
 import { m } from "../paraglide/messages.js";
-import { createStatusAsker } from "./MicrosoftConnect.tsx";
+import { createStatusAsker } from "./microsoft-status.ts";
 import { createAction } from "./Shared.tsx";
 
 /**

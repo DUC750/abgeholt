@@ -6,21 +6,10 @@
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
 import type { Ctx } from "./context.ts";
+import { type MicrosoftLogin, microsoftRecord, readMicrosoftLogin } from "./microsoft-login.ts";
+import { deleteSetting, updateSetting } from "./settings-store.ts";
 
 const KEY = "mail";
-
-/** Anmeldung eines mit Microsoft verbundenen Kontos */
-export interface MicrosoftLogin {
-  /** Eigene Client-ID; leer heißt die mitgelieferte (MICROSOFT_CLIENT_ID) */
-  clientId: string;
-  tenant: string;
-  refreshToken: string;
-  accessToken: string;
-  /** Ablauf des Access-Tokens (ISO) */
-  accessExpires: string;
-  /** Microsoft hat den Refresh-Token abgelehnt: neu verbinden */
-  needsReconnect: boolean;
-}
 
 export interface StoredMail {
   host: string;
@@ -43,18 +32,8 @@ export async function loadMailSettings(c: Ctx): Promise<StoredMail | null> {
     password: v.password ?? "",
     folder: v.folder || "INBOX",
   };
-  if (v.auth !== "microsoft") return mail;
-  return {
-    ...mail,
-    microsoft: {
-      clientId: v.clientId ?? "",
-      tenant: v.tenant ?? "",
-      refreshToken: v.refreshToken ?? "",
-      accessToken: v.accessToken ?? "",
-      accessExpires: v.accessExpires ?? "",
-      needsReconnect: v.needsReconnect === "1",
-    },
-  };
+  const microsoft = readMicrosoftLogin(v);
+  return microsoft ? { ...mail, microsoft } : mail;
 }
 
 /** Der Eintrag zum Verschlüsseln; ohne `microsoft` nur Server, Benutzer, Passwort und Ordner (alte Tokens fallen weg) */
@@ -65,50 +44,26 @@ function toRecord(mail: StoredMail): Record<string, string> {
     user: mail.user.trim(),
     folder: mail.folder.trim() || "INBOX",
   };
-  const ms = mail.microsoft;
-  return ms
-    ? {
-        ...base,
-        auth: "microsoft",
-        clientId: ms.clientId,
-        tenant: ms.tenant,
-        refreshToken: ms.refreshToken,
-        accessToken: ms.accessToken,
-        accessExpires: ms.accessExpires,
-        needsReconnect: ms.needsReconnect ? "1" : "",
-      }
+  return mail.microsoft
+    ? { ...base, ...microsoftRecord(mail.microsoft) }
     : { ...base, password: mail.password };
 }
 
 /**
  * Ändert das Postfach: `change` bekommt den gerade gespeicherten Stand (frisch gelesen) und gibt den neuen zurück,
- * oder null für „nichts schreiben“. Alle Änderungen laufen nacheinander, damit keine einen Stand zurückschreibt, den
- * eine andere inzwischen ersetzt hat (etwa einen neuen Refresh-Token). Wird das Postfach währenddessen entfernt, auch
- * mitten im Verschlüsseln, schreibt die Änderung nichts mehr.
+ * oder null für „nichts schreiben“ (Reihenfolge und Entfernen: settings-store.ts).
  */
 export function updateMailSettings(
   c: Ctx,
   change: (latest: StoredMail | null) => StoredMail | null,
 ): Promise<void> {
-  // Beim Einreihen gemerkt: auch ein „Postfach entfernen“, während die Änderung noch wartet, zählt
-  const generation = c.state.mailGeneration;
-  const run = c.state.mailWrites.then(async () => {
+  return updateSetting(c, KEY, async () => {
     const next = change(await loadMailSettings(c));
-    if (!next) return;
-    const valueCiphertext = await c.cipher.encrypt(toRecord(next));
-    if (generation !== c.state.mailGeneration) return;
-    c.db
-      .insert(settings)
-      .values({ key: KEY, valueCiphertext, updatedAt: c.iso() })
-      .onConflictDoUpdate({ target: settings.key, set: { valueCiphertext, updatedAt: c.iso() } })
-      .run();
+    return next ? toRecord(next) : null;
   });
-  c.state.mailWrites = run.catch(() => {});
-  return run;
 }
 
-/** Entfernt das Postfach sofort; eine laufende Änderung schreibt danach nichts mehr (updateMailSettings) */
+/** Entfernt das Postfach sofort; eine laufende Änderung schreibt danach nichts mehr */
 export function deleteStoredMail(c: Ctx) {
-  c.state.mailGeneration += 1;
-  c.db.delete(settings).where(eq(settings.key, KEY)).run();
+  deleteSetting(c, KEY);
 }

@@ -1,8 +1,8 @@
 /**
- * „Mit Microsoft verbinden“ im Postfach für Einmalcodes (#85): Adresse, Ordner, auf Wunsch eine eigene App bei
- * Microsoft (Client-ID, Mandant), und der Gerätecode: Abgeholt zeigt Code und Link, du bestätigst bei Microsoft, dann
- * ist das Konto verbunden. Ein Passwortfeld gibt es bei Microsoft nicht. Die Felder gehören zum Formular des Postfachs,
- * damit „Speichern“ Adresse und Ordner mitnimmt.
+ * „Mit Microsoft verbinden“ im Postfach für Einmalcodes (#85) und beim eigenen Versandkonto (#170): Adresse, beim
+ * Postfach der Ordner, auf Wunsch eine eigene App bei Microsoft (Client-ID, Mandant), und der Gerätecode: Abgeholt zeigt
+ * Code und Link, du bestätigst bei Microsoft, dann ist das Konto verbunden. Ein Passwortfeld gibt es bei Microsoft
+ * nicht. Die Felder gehören zum Formular darum, damit beim Postfach „Speichern“ Adresse und Ordner mitnimmt.
  */
 
 import type { JSX } from "@solidjs/web";
@@ -15,7 +15,33 @@ import { Icon } from "../components/icon.tsx";
 import { Input } from "../components/input.tsx";
 import { errorText } from "../errors.ts";
 import { m } from "../paraglide/messages.js";
+import { type AskStatus, type Pending, resumeStatus, watchStatus } from "./microsoft-status.ts";
 import { createAction, ErrorMessage } from "./Shared.tsx";
+
+/** Was Postfach und Versandkonto beim Verbinden unterscheidet */
+const TARGETS = {
+  mailbox: {
+    start: api.startMicrosoft,
+    cancel: api.cancelMicrosoft,
+    intro: m.microsoft_intro,
+    codeWhere: m.microsoft_code_where,
+    folder: true,
+  },
+  sender: {
+    start: api.startSenderMicrosoft,
+    cancel: api.cancelSenderMicrosoft,
+    intro: m.smtp_microsoft_intro,
+    codeWhere: m.smtp_microsoft_code_where,
+    folder: false,
+  },
+};
+
+/** Das gespeicherte Konto, soweit das Verbinden es braucht (Postfach oder eigenes Versandkonto) */
+type ConnectedAccount = {
+  user: string;
+  folder?: string;
+  microsoft?: NonNullable<MailSettings["microsoft"]>;
+};
 
 // i18n-ignore: Wert des Mandanten bei Microsoft, kein Text
 const DEFAULT_TENANT = "common";
@@ -36,7 +62,7 @@ function failureText(status: MicrosoftStatus): string | null {
 }
 
 /** Stand des gespeicherten Kontos: verbunden (Badge) oder „gilt nicht mehr“ (Alarm mit „Erneut verbinden“ darin) */
-const ConnectionState = (props: { saved: MailSettings; reconnect: JSX.Element }) => (
+const ConnectionState = (props: { saved: ConnectedAccount; reconnect: JSX.Element }) => (
   <Show
     when={props.saved.microsoft?.needsReconnect}
     fallback={
@@ -61,7 +87,7 @@ export const ReconnectHint = () => (
 );
 
 /** Eigene App bei Microsoft; offen, wenn Abgeholt keine Client-ID mitbringt oder eine eigene gespeichert ist */
-const OwnApp = (props: { saved: MailSettings | null; builtIn: boolean }) => (
+const OwnApp = (props: { saved: ConnectedAccount | null; builtIn: boolean }) => (
   <details
     class="group rounded-lg border border-border px-4 py-3"
     open={!props.builtIn || Boolean(props.saved?.microsoft?.clientId)}
@@ -99,16 +125,12 @@ const OwnApp = (props: { saved: MailSettings | null; builtIn: boolean }) => (
   </details>
 );
 
-/** Code zum Eintippen und Link zu Microsoft, solange das Verbinden läuft */
-type Pending = {
-  userCode: string;
-  verificationUri: string;
-  /** Seit wann (Date.now()); eine Abfrage, die vorher begann, sagt über dieses Verbinden nichts */
-  since: number;
-};
-
 /** Code und Link, solange Microsoft auf deine Bestätigung wartet */
-const PendingCode = (props: { pending: Pending; onCancel: () => void }) => {
+const PendingCode = (props: {
+  pending: Pending;
+  where: (values: { url: string }) => string;
+  onCancel: () => void;
+}) => {
   const [copied, setCopied] = createSignal(false);
   let code: HTMLElement | undefined;
   // Nach „Verbinden“ steht der Fokus auf dem Code, nicht im Nichts
@@ -120,9 +142,7 @@ const PendingCode = (props: { pending: Pending; onCancel: () => void }) => {
     <div class="flex flex-col gap-3 rounded-lg border border-border px-4 py-3">
       <p>{m.microsoft_code_step()}</p>
       <p class="text-muted-foreground">
-        {m.microsoft_code_where({
-          url: props.pending.verificationUri.replace(/^https:\/\//, ""),
-        })}
+        {props.where({ url: props.pending.verificationUri.replace(/^https:\/\//, "") })}
       </p>
       <div class="flex flex-col gap-1.5">
         <span class="font-medium">{m.microsoft_code()}</span>
@@ -175,82 +195,6 @@ const PendingCode = (props: { pending: Pending; onCancel: () => void }) => {
   );
 };
 
-/** So lange darf eine Abfrage des Stands dauern; danach gilt sie als gescheitert, und eine neue darf starten */
-const STATUS_TIMEOUT_MS = 10_000;
-
-/**
- * Abfragen des Stands von „Mit Microsoft verbinden“ für ein Formular: nie zwei gleichzeitig. Eine laufende teilen alle,
- * die nach ihrem Beginn nichts Neueres brauchen (`after`); sonst kommt nach ihr eine neue. Jede Abfrage endet nach
- * STATUS_TIMEOUT_MS, eine späte Antwort zählt dann nicht mehr. Gehört zum Formular, nicht zum Modul: nach einem
- * Tabwechsel fängt das neue Formular frisch an.
- */
-export function createStatusAsker() {
-  let asking: { at: number; done: Promise<MicrosoftStatus | null> } | null = null;
-  const ask = (after = 0): Promise<MicrosoftStatus | null> => {
-    if (asking && asking.at >= after) return asking.done;
-    if (asking) return asking.done.then(() => ask(after));
-    const current = {
-      at: Date.now(),
-      done: api
-        .microsoftStatus(AbortSignal.timeout(STATUS_TIMEOUT_MS))
-        .catch(() => null)
-        .finally(() => {
-          if (asking === current) asking = null;
-        }),
-    };
-    asking = current;
-    return current.done;
-  };
-  return ask;
-}
-
-export type AskStatus = ReturnType<typeof createStatusAsker>;
-
-/**
- * Solange Microsoft wartet, alle zwei Sekunden nach dem Stand fragen, nie zwei Abfragen gleichzeitig; `onDone`
- * bekommt das Ende
- */
-function watchStatus(
-  ask: AskStatus,
-  pending: () => Pending | null,
-  onDone: (status: MicrosoftStatus) => void,
-) {
-  onSettled(() => {
-    let waiting = false;
-    const timer = setInterval(async () => {
-      if (!pending() || waiting) return;
-      waiting = true;
-      const next = await ask(pending()?.since);
-      waiting = false;
-      if (next && next.status !== "pending" && pending()) onDone(next);
-    }, 2000);
-    return () => clearInterval(timer);
-  });
-}
-
-/**
- * Beim Anzeigen einmal nach dem Stand fragen: Wartet der Server noch (etwa nach einem Tabwechsel), erscheinen Code und
- * Link wieder, und `watchStatus` fragt weiter. Ein inzwischen verbundenes Konto zeigt schon das neu geladene Postfach.
- */
-function resumeStatus(
-  ask: AskStatus,
-  pending: () => Pending | null,
-  setPending: (p: Pending) => void,
-) {
-  onSettled(() => {
-    void ask().then((status) => {
-      // Hat inzwischen ein eigenes Verbinden begonnen, gilt dessen Code, nicht die späte Antwort
-      if (pending()) return;
-      if (status?.status === "pending" && status.userCode && status.verificationUri)
-        setPending({
-          userCode: status.userCode,
-          verificationUri: status.verificationUri,
-          since: 0,
-        });
-    });
-  });
-}
-
 /** Knopf zum Verbinden: „Mit Microsoft verbinden“, bei einem verbundenen Konto „Erneut verbinden“ */
 const ConnectButton = (props: {
   connected: boolean;
@@ -272,8 +216,8 @@ const ConnectButton = (props: {
   </div>
 );
 
-/** Adresse des Microsoft-Kontos und Ordner der Codes */
-const AccountFields = (props: { saved: MailSettings | null }) => (
+/** Adresse des Microsoft-Kontos und, beim Postfach, der Ordner der Codes */
+const AccountFields = (props: { saved: ConnectedAccount | null; folder: boolean }) => (
   <>
     <Input
       label={m.microsoft_address()}
@@ -286,19 +230,22 @@ const AccountFields = (props: { saved: MailSettings | null }) => (
       hint={m.microsoft_address_hint()}
       value={props.saved?.user ?? ""}
     />
-    <Input
-      label={m.mailbox_folder()}
-      name="folder"
-      spellcheck="false"
-      autocapitalize="off"
-      value={props.saved?.folder ?? "INBOX"}
-    />
+    <Show when={props.folder}>
+      <Input
+        label={m.mailbox_folder()}
+        name="folder"
+        spellcheck="false"
+        autocapitalize="off"
+        value={props.saved?.folder ?? "INBOX"}
+      />
+    </Show>
   </>
 );
 
-/** Felder und Ablauf von „Mit Microsoft verbinden“; `onConnected` lädt das Postfach neu */
+/** Felder und Ablauf von „Mit Microsoft verbinden“; `onConnected` lädt das Konto neu */
 export const MicrosoftConnect = (props: {
-  saved: MailSettings | null;
+  target?: keyof typeof TARGETS;
+  saved: ConnectedAccount | null;
   builtInClientId: boolean;
   askStatus: AskStatus;
   /** Ob gerade auf die Bestätigung bei Microsoft gewartet wird (der Knopf zum Verbinden ist dann weg) */
@@ -308,6 +255,7 @@ export const MicrosoftConnect = (props: {
   const [pending, setPending] = createSignal<Pending | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const start = createAction();
+  const target = () => TARGETS[props.target ?? "mailbox"];
   const connected = () => Boolean(props.saved?.microsoft);
 
   createEffect(
@@ -330,9 +278,9 @@ export const MicrosoftConnect = (props: {
     const data = new FormData(form);
     setFailure(null);
     void start.run(async () => {
-      const started = await api.startMicrosoft({
+      const started = await target().start({
         user: String(data.get("user") ?? "").trim(),
-        folder: String(data.get("folder") ?? "").trim(),
+        ...(target().folder ? { folder: String(data.get("folder") ?? "").trim() } : {}),
         clientId: String(data.get("clientId") ?? "").trim(),
         tenant: String(data.get("tenant") ?? "").trim(),
       });
@@ -345,7 +293,9 @@ export const MicrosoftConnect = (props: {
   };
 
   const cancel = async () => {
-    await api.cancelMicrosoft().catch(() => {});
+    await target()
+      .cancel()
+      .catch(() => {});
     setPending(null);
   };
 
@@ -356,17 +306,23 @@ export const MicrosoftConnect = (props: {
 
   return (
     <>
-      <p class="text-muted-foreground">{m.microsoft_intro()}</p>
+      <p class="text-muted-foreground">{target().intro()}</p>
       <Show when={props.saved?.microsoft && props.saved}>
         {(saved) => (
           <ConnectionState saved={saved()} reconnect={<Show when={!pending()}>{button()}</Show>} />
         )}
       </Show>
-      <AccountFields saved={props.saved} />
+      <AccountFields saved={props.saved} folder={target().folder} />
       <OwnApp saved={props.saved} builtIn={props.builtInClientId} />
       <ErrorMessage text={start.error() ?? failure()} />
       <Show when={pending()} fallback={<Show when={!needsReconnect()}>{button()}</Show>}>
-        {(current) => <PendingCode pending={current()} onCancel={() => void cancel()} />}
+        {(current) => (
+          <PendingCode
+            pending={current()}
+            where={target().codeWhere}
+            onCancel={() => void cancel()}
+          />
+        )}
       </Show>
       {/* Die Live-Region steht von Anfang an da, damit ein Screenreader „Warte …“ vorliest */}
       <p role="status" data-microsoft-status class="text-muted-foreground empty:hidden">

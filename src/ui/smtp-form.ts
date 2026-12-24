@@ -36,7 +36,8 @@ export function serverStart(
   saved: SmtpSettings | null,
 ): { host: string; port: string } {
   if (mode === "own") {
-    const own = saved?.source === "own" ? saved : null;
+    // Der Server eines Microsoft-Kontos folgt seiner Adresse und gehört nicht in die Felder für ein Passwort-Konto
+    const own = saved?.source === "own" && !saved.microsoft ? saved : null;
     return { host: own?.host ?? "", port: String(own?.port || 465) };
   }
   const box = saved?.source === "mailbox" && !saved.serverFromMailbox ? saved : null;
