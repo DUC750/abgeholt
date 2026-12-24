@@ -48,7 +48,7 @@ account from another country.
 | Portal | Type | What is fetched | Sign-in |
 |---|---|---|---|
 | [AliExpress](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/aliexpress) | Browser | Receipt for every paid order (payment, taxes, customs), printed as PDF | Login window |
-| [Amazon.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/amazon) | Browser | Invoices and credit notes per order | Login window |
+| [Amazon.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/amazon) | Browser | Invoices and credit notes per order; the Amazon account may be set to German or English | Login window |
 | [Amazon Seller Central – Verkaufsgebühren](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/amazon-seller-central) | Browser | Seller fee invoices and credit notes from Tax Documents | Login window |
 | [Bambu Lab](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/bambulab) | Browser | Invoices and credit notes from the EU Store | Login window |
 | [CHECK24](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/check24) | Browser | Insurance policy and premium invoice (car), invoices and installments (electricity, gas) | Login window |

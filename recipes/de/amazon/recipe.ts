@@ -5,6 +5,7 @@
  * keine hochgeladen haben) bleiben liegen und kommen bei einem späteren Abruf dran.
  * Eine API gibt es nur für Amazon Business.
  */
+import type { Page } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
 import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
 
@@ -26,18 +27,94 @@ const months = [
   "dezember",
 ];
 
-/** „1. November 2026“ → 2026-11-01 */
-function isoDate(text: string): string {
-  const m = text.match(/(\d{1,2})\.\s*([A-Za-zäÄ]+)\s+(\d{4})/);
-  const month = m ? months.indexOf(m[2]!.toLowerCase()) + 1 : 0;
-  if (!m || month === 0) return text;
-  return `${m[3]}-${String(month).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+// Die Sprache der Seiten folgt der Spracheinstellung des Kontos auf amazon.de (Cookie lc-acbde),
+// nicht dem Browser; das Präfix /-/de/ in der Adresse erzwingt kein Deutsch (geprüft 2026-12).
+// Umstellen hieße, eine Einstellung des Kontos zu ändern, deshalb liest das Rezept beide Sprachen.
+const monthsEn = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+/** „1. November 2026“ (Konto auf Deutsch) oder „1 November 2026“ (Konto auf Englisch) → 2026-11-01 */
+export function isoDate(text: string): string {
+  const [, day = "", name = "", year = ""] =
+    text.match(/(\d{1,2})\.?\s*([A-Za-zäÄ]+)\s+(\d{4})/) ?? [];
+  const lower = name.toLowerCase();
+  const month = Math.max(months.indexOf(lower), monthsEn.indexOf(lower)) + 1;
+  if (!year || month === 0) return text;
+  return `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
-/** „1.234,56 €“ → 123456 */
-function cents(text: string): number | undefined {
-  const m = text.match(/(-?[\d.]+),(\d{2})/);
-  return m ? Number(m[1]!.replace(/\./g, "")) * 100 + Number(m[2]) : undefined;
+/** „1.234,56 €“ oder „€1,234.56“ → 123456 */
+export function cents(text: string): number | undefined {
+  const [, euros, decimals] =
+    text.match(/([\d.]+),(\d{2})(?!\d)/) ?? text.match(/([\d,]+)\.(\d{2})(?!\d)/) ?? [];
+  if (!euros || !decimals) return undefined;
+  const sign = text.includes("-") ? -1 : 1;
+  return sign * (Number(euros.replace(/[.,]/g, "")) * 100 + Number(decimals));
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Rechnungs-Links aus dem Popover einer Bestellung; bei englischer Kontosprache mit Präfix /-/en/ */
+export function documentLinks(html: string): { path: string; documentId: string; label: string }[] {
+  return [
+    ...html.matchAll(
+      /href="((?:\/-\/[a-z]{2})?\/documents\/download\/([\w-]+)\/[^"]+\.pdf)"[^>]*>\s*([^<]*?)\s*</g,
+    ),
+  ].map(([, path, documentId, label]) => ({
+    path: path!.replace(/&amp;/g, "&"),
+    documentId: documentId!,
+    label: label ?? "",
+  }));
+}
+
+/**
+ * Bestellkarten der offenen Seite. Ein fehlendes Pflichtfeld ist ein Fehler statt still weniger Rechnungen
+ * (docs/rezepte-entwickeln.md, „Rules“).
+ */
+async function readCards(page: Page, since: string) {
+  const cards = await page.locator(".order-card").evaluateAll((cards) =>
+    cards.map((card) => {
+      const head = card.querySelector(".order-header") as HTMLElement | null;
+      // innerText statt textContent: die Zeilen (Beschriftung, darunter Wert) tragen das Format
+      // biome-ignore lint/performance/useDomNodeTextContent: siehe oben
+      const header = head?.innerText ?? "";
+      const after = (label: RegExp) =>
+        header
+          .split("\n")
+          .map((l) => l.trim())
+          .find((_, i, lines) => i > 0 && label.test(lines[i - 1]!)) ?? "";
+      const invoiceLink = [...card.querySelectorAll("a")].find((a) =>
+        (a.getAttribute("href") ?? "").includes("/your-orders/invoice/popover"),
+      );
+      return {
+        orderId: header.match(/\b(?:\d{3}|[A-Z]\d{2})-\d{7}-\d{7}\b/)?.[0] ?? "",
+        // Sprache folgt dem Amazon-Konto: Deutsch oder Englisch
+        // Abo-Karten (Prime …) nennen statt der Bestellung das Abrechnungsdatum
+        date: after(/BESTELLUNG AUFGEGEBEN|ORDER PLACED|ABGERECHNET AM|CHARGED ON/i),
+        total: after(/^(SUMME|TOTAL)/i),
+        popover: invoiceLink?.getAttribute("href") ?? null,
+      };
+    }),
+  );
+  if (cards.some((card) => !ISO_DATE.test(isoDate(card.date)))) {
+    throw new Error("Bestellung ohne lesbares Datum: Kopf der Bestellkarte hat sich geändert");
+  }
+  if (cards.some((card) => card.popover && !card.orderId && isoDate(card.date) >= since)) {
+    throw new Error("Bestellung ohne lesbare Nummer: Kopf der Bestellkarte hat sich geändert");
+  }
+  return cards;
 }
 
 interface AmazonInvoiceData {
@@ -47,7 +124,7 @@ interface AmazonInvoiceData {
 export default defineBrowserRecipe({
   id: "amazon-de",
   name: "Amazon.de",
-  version: "1.0.0",
+  version: "1.1.0",
   // Ohne Sitzung leitet Amazon zur Anmeldung um und danach zurück zu den Bestellungen
   loginUrl: ORDERS,
 
@@ -66,30 +143,9 @@ export default defineBrowserRecipe({
             waitUntil: "domcontentloaded",
           });
           await page
-            .getByRole("heading", { name: "Meine Bestellungen" })
+            .getByRole("heading", { name: /^(Meine Bestellungen|Your Orders)$/ })
             .waitFor({ timeout: 20_000 });
-          return page.locator(".order-card").evaluateAll((cards) =>
-            cards.map((card) => {
-              const head = card.querySelector(".order-header") as HTMLElement | null;
-              // innerText statt textContent: die Zeilen (Beschriftung, darunter Wert) tragen das Format
-              // biome-ignore lint/performance/useDomNodeTextContent: siehe oben
-              const header = head?.innerText ?? "";
-              const after = (label: RegExp) =>
-                header
-                  .split("\n")
-                  .map((l) => l.trim())
-                  .find((_, i, lines) => i > 0 && label.test(lines[i - 1]!)) ?? "";
-              const invoiceLink = [...card.querySelectorAll("a")].find((a) =>
-                (a.getAttribute("href") ?? "").includes("/your-orders/invoice/popover"),
-              );
-              return {
-                orderId: header.match(/\d{3}-\d{7}-\d{7}/)?.[0] ?? "",
-                date: after(/BESTELLUNG AUFGEGEBEN/i),
-                total: after(/^SUMME/i),
-                popover: invoiceLink?.getAttribute("href") ?? null,
-              };
-            }),
-          );
+          return readCards(page, since);
         });
         if (orders.length === 0) break;
         let older = false;
@@ -99,34 +155,29 @@ export default defineBrowserRecipe({
             older = true;
             continue;
           }
-          if (!order.orderId || !order.popover) continue;
+          if (!order.popover) continue;
           const popover = await step("Rechnungen der Bestellung abfragen", () =>
             fetchFile(order.popover!),
           );
-          const html = new TextDecoder().decode(popover.bytes);
-          const documents = [
-            ...html.matchAll(
-              /href="(\/documents\/download\/([\w-]+)\/[^"]+\.pdf)"[^>]*>\s*([^<]*?)\s*</g,
-            ),
-          ];
+          const documents = documentLinks(new TextDecoder().decode(popover.bytes));
           if (documents.length === 0) {
             log(`Bestellung vom ${date}: noch keine Rechnung`);
             continue;
           }
-          for (const [, path, documentId, label] of documents) {
+          for (const { path, documentId, label } of documents) {
             invoices.push({
               // Bestellnummer plus Dokument: kommt später eine Gutschrift dazu, bleibt die erste ID gleich
-              id: `${order.orderId}/${documentId!.slice(0, 8)}`,
+              id: `${order.orderId}/${documentId.slice(0, 8)}`,
               date,
               total: documents.length === 1 ? cents(order.total) : undefined,
               title: `Amazon ${label || "Rechnung"} ${order.orderId}`,
-              data: { path: path!.replace(/&amp;/g, "&") } satisfies AmazonInvoiceData,
+              data: { path } satisfies AmazonInvoiceData,
             });
           }
         }
         // Bestellungen kommen neueste zuerst: ab einer älteren als der Stichtag ist das Jahr fertig
         if (older) break;
-        const next = page.getByRole("link", { name: /^Weiter/ });
+        const next = page.getByRole("link", { name: /^(Weiter|Next)/ });
         if ((await next.count()) === 0) break;
       }
     }

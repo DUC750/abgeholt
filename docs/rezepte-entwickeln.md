@@ -205,7 +205,8 @@ export default defineApiRecipe({
   lines, a function at most 80.
 - Selectors by role and text (`getByRole`, `getByLabel`) or internal JSON endpoints of the portal, no generated CSS
   classes. Better still without language: roles without a name, links and their `href`, `data-` attributes, the JSON
-  calls behind the page; text only in the language of the country folder.
+  calls behind the page; text only in the language of the country folder. Exception: if the portal takes its
+  language from the user's account and not from the browser (Amazon.de), the recipe reads that language too.
 - The browser speaks the language of the recipe's country, with its time zone: `recipes/de/` German with Berlin time
   (`de-DE`), `recipes/uk/` British English (`en-GB`), `recipes/global/` English (`en-US`) with your computer's time
   zone. A country Abgeholt doesn't know yet gets the defaults of the browser; add it to the table in
