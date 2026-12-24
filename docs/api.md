@@ -81,9 +81,10 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 | `GET /settings/mail/microsoft` | State of connecting: `idle`, `pending`, `connected`, `declined`, `expired` or `failed` (with `reason` `consent`, `client` or `null`, and like an error `messageCode` and `detail`) |
 | `DELETE /settings/mail/microsoft` | Cancel connecting |
 | `GET /settings/smtp` | Account for sending e-mail destinations (without password); for an own account connected with Microsoft also `data.microsoft` (`clientId`, `tenant`, `needsReconnect`) |
-| `PUT /settings/smtp` | Save it: `source` `mailbox` (user and password of the mailbox; `host` and `port` only if the mailbox uses no provider template) or `own` (an empty password keeps the stored one) |
+| `PUT /settings/smtp` | Save it: `source` `mailbox` (user and password of the mailbox; `host` and `port` only if the mailbox uses no provider template) or `own` (an empty password keeps the stored one); optional `from`: default sender for e-mail destinations without their own (omitted or empty removes it) |
+| `PATCH /settings/smtp` | Change only the default sender (`from`, empty removes it); the account stays, also one connected with Microsoft |
 | `DELETE /settings/smtp` | Remove the account for sending |
-| `POST /settings/smtp/microsoft` | Connect an own account for sending with Microsoft (device code, only `SMTP.Send`): `user`, optionally `clientId`, `tenant`; answers like the mailbox |
+| `POST /settings/smtp/microsoft` | Connect an own account for sending with Microsoft (device code, only `SMTP.Send`): `user`, optionally `clientId`, `tenant` and `from` (without it the stored default sender stays, empty removes it); answers like the mailbox |
 | `GET /settings/smtp/microsoft` | State of connecting, like `GET /settings/mail/microsoft` |
 | `DELETE /settings/smtp/microsoft` | Cancel connecting |
 | `POST /settings/smtp/test` | Send a test e-mail to the account's own address |

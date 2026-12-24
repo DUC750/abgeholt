@@ -62,7 +62,13 @@ import {
   startRun,
 } from "./service/runs.ts";
 import { getSchedule, runScheduleIfDue, saveSchedule } from "./service/schedule.ts";
-import { deleteSmtpSettings, getSmtpSettings, saveSmtpSettings, testSmtp } from "./service/smtp.ts";
+import {
+  deleteSmtpSettings,
+  getSmtpSettings,
+  saveSmtpSender,
+  saveSmtpSettings,
+  testSmtp,
+} from "./service/smtp.ts";
 import { getSubmission, startSubmission } from "./service/submission.ts";
 import {
   countExisting,
@@ -123,6 +129,7 @@ export function createService(options: ServiceOptions) {
     cancelMicrosoft: bind(cancelMicrosoft),
     getSmtpSettings: bind(getSmtpSettings),
     saveSmtpSettings: bind(saveSmtpSettings),
+    saveSmtpSender: bind(saveSmtpSender),
     deleteSmtpSettings: bind(deleteSmtpSettings),
     testSmtp: bind(testSmtp),
     startLogin: bind(startLogin),

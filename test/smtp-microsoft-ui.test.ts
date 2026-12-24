@@ -113,6 +113,29 @@ describe("Versandkonto mit Microsoft in der Oberfläche", () => {
     expect(await page.getByRole("button", { name: en.save, exact: true }).count()).toBe(0);
   });
 
+  // #131: ohne „Speichern“ für das Konto selbst, aber der Standard-Absender lässt sich eintragen und ändern
+  it("Standard-Absender geht beim Verbinden mit und lässt sich danach ändern", async () => {
+    const replies: Reply[] = [];
+    const { page, base } = await open(replies);
+    const field = page.getByLabel(en.smtp_from);
+    const save = page.getByRole("button", { name: en.save, exact: true });
+    const stored = async () =>
+      (await (await page.request.get(`${base}/api/v1/settings/smtp`)).json()).data?.from;
+    await field.fill("belege@example.org");
+    await connect(page);
+    await page.getByText("ABCD-1234").waitFor();
+    replies.push(granted(3600));
+    await page.getByText(en.microsoft_connected_badge, { exact: true }).waitFor();
+    await uiPoll(stored).toBe("belege@example.org");
+    await uiPoll(() => field.inputValue()).toBe("belege@example.org");
+    expect(await save.count()).toBe(0);
+    await field.fill("neu@example.org");
+    await save.click();
+    await page.getByText(en.mailbox_saved).waitFor();
+    await uiPoll(stored).toBe("neu@example.org");
+    await uiPoll(() => save.count()).toBe(0);
+  });
+
   it("zurück nach einem Tabwechsel: Code steht wieder da; andere Anmeldung bricht ab", async () => {
     const { page, base } = await open([]);
     await connect(page);

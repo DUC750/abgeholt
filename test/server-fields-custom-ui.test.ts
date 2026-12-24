@@ -218,4 +218,15 @@ describe("„Anderer Server“ in den Einstellungen (Oberfläche)", () => {
       expect(await mailboxForm(page).getByText(OK).count()).toBe(0);
     });
   }
+  it("Postfach: ein Server in anderer Schreibweise (Großbuchstaben, Leerzeichen) zählt zur Vorlage (#131)", async () => {
+    const page = await open("fetching");
+    await provider(page).selectOption("gmail");
+    await provider(page).selectOption("");
+    await page.getByLabel("IMAP-Server").fill(" Outlook.Office365.com ");
+    await uiPoll(() => page.getByLabel("IMAP-Server").count()).toBe(0);
+    await uiPoll(() => provider(page).inputValue()).toBe("microsoft");
+    // „Anderer Server“ lässt sich danach wieder wählen
+    await provider(page).selectOption("");
+    await uiPoll(() => page.getByLabel("IMAP-Server").inputValue()).toBe("");
+  });
 });

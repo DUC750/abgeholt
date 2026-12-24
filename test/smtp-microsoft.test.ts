@@ -8,126 +8,26 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createApi } from "../src/server/api.ts";
-import { openDb } from "../src/server/db/index.ts";
 import { settings } from "../src/server/db/schema.ts";
-import { loadCipher } from "../src/server/secrets.ts";
-import { createService } from "../src/server/service.ts";
-import { type SmtpSettings, sendMail } from "../src/server/smtp.ts";
-import { testDir, until } from "./helpers.ts";
+import { sendMail } from "../src/server/smtp.ts";
+import { until } from "./helpers.ts";
+import {
+  CLIENT_ID,
+  expectNoSecret,
+  granted,
+  PATH,
+  REVOKED,
+  SMTP_SCOPE,
+  setup,
+  USER,
+} from "./smtp-microsoft-setup.ts";
 import { startSmtpServer } from "./smtp-server.ts";
-
-const CLIENT_ID = "11111111-2222-3333-4444-555555555555";
-const SMTP_SCOPE = "https://outlook.office.com/SMTP.Send offline_access";
-const USER = "versand@outlook.com";
-const TOKENS = ["at-1-Geheim", "rt-1-Geheim", "at-2-Geheim", "rt-2-Geheim", "dc-Geheim-0815"];
-const PATH = "/settings/smtp/microsoft";
-
-type Reply = Record<string, unknown>;
-
-function fakeMicrosoft() {
-  const calls: { url: string; body: URLSearchParams }[] = [];
-  const tokenReplies: Reply[] = [];
-  /** Hält die nächste Antwort auf token an, bis der Test sie freigibt */
-  const gate = { wait: null as Promise<void> | null };
-  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    calls.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
-    const reply = (value: Reply) =>
-      new Response(JSON.stringify(value), {
-        status: value.error ? 400 : 200,
-        headers: { "content-type": "application/json" },
-      });
-    if (url.endsWith("/devicecode")) {
-      return reply({
-        device_code: "dc-Geheim-0815",
-        user_code: "ABCD-1234",
-        verification_uri: "https://microsoft.com/devicelogin",
-        expires_in: 900,
-        interval: 0,
-      });
-    }
-    const next = tokenReplies.shift() ?? { error: "authorization_pending" };
-    if (next.access_token && gate.wait) await gate.wait;
-    return reply(next);
-  }) as typeof globalThis.fetch;
-  return { fetch: fakeFetch, calls, tokenReplies, gate };
-}
-
-const granted = (access: string, refresh: string, expiresIn = 3600): Reply => ({
-  token_type: "Bearer",
-  expires_in: expiresIn,
-  access_token: access,
-  refresh_token: refresh,
-});
-const REVOKED = { error: "invalid_grant", error_codes: [70000] };
 
 const consoleOutput: string[] = [];
 for (const level of ["log", "info", "warn", "error", "debug"] as const) {
   vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
     consoleOutput.push(args.map(String).join(" "));
   });
-}
-
-const expectNoSecret = (text: string) => {
-  for (const secret of TOKENS) expect(text).not.toContain(secret);
-};
-
-async function setup() {
-  const t = await testDir("smtp-microsoft");
-  const db = openDb(`${t.dir}/abgeholt.db`);
-  const ms = fakeMicrosoft();
-  const smtpLogins: SmtpSettings[] = [];
-  const service = createService({
-    db,
-    dataDir: t.dir,
-    recipes: new Map(),
-    cipher: await loadCipher(t.dir),
-    now: () => new Date("2026-12-05T10:00:00Z"),
-    fetch: ms.fetch,
-    sendMail: async (s) => {
-      smtpLogins.push(s);
-      return { ok: true };
-    },
-  });
-  const api = createApi(service);
-  const responses: string[] = [];
-  const call = async (method: string, path: string, body?: unknown) => {
-    const response = await api.request(`http://localhost${path}`, {
-      method,
-      headers: body ? { "content-type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await response.text();
-    responses.push(text);
-    return { status: response.status, json: text ? JSON.parse(text) : null };
-  };
-  const finished = (path = PATH) =>
-    until(
-      async () => (await call("GET", path)).json,
-      (s) => s.status !== "pending",
-    );
-  const connect = async (user = USER) => {
-    const started = await call("POST", PATH, { user, clientId: CLIENT_ID });
-    expect(started.status).toBe(200);
-    return finished();
-  };
-  return {
-    t,
-    db,
-    ms,
-    service,
-    call,
-    connect,
-    finished,
-    responses,
-    smtpLogins,
-    async close() {
-      await service.idle();
-      db.$client.close();
-      await t.cleanup();
-    },
-  };
 }
 
 describe("Versandkonto mit Microsoft ohne Postfach", () => {

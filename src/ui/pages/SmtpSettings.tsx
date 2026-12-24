@@ -3,7 +3,7 @@
  * eigener. Beim Zugang des Postfachs steht die übernommene Anmeldung als eigener Block (Passwort nie, nur „übernommen“),
  * und der Server zum Senden folgt der Vorlage des Postfachs wie auf dem Server (service/smtp.ts); ohne Vorlage trägt
  * man ihn ein. Beim eigenen Zugang alle Felder; das Passwort erscheint nie, nur „Gespeichert“. Statt eines Passworts
- * kann ein eigenes Konto mit Microsoft verbunden sein (#170); dann gibt es nichts zu speichern.
+ * kann ein eigenes Konto mit Microsoft verbunden sein (#170); dann wird nur der Standard-Absender gespeichert.
  */
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
@@ -14,7 +14,14 @@ import { presetOf, serverStart } from "../smtp-form.ts";
 import { MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
 import { PROVIDER_NAMES, ServerFields } from "./ServerFields.tsx";
 import { createAction, ErrorMessage, SettingsActions, StatusMessage } from "./Shared.tsx";
-import { AuthChoice, createSenderAuth, createSenderTest, MicrosoftServer } from "./smtp-auth.tsx";
+import {
+  AuthChoice,
+  createDefaultSender,
+  createSenderAuth,
+  createSenderTest,
+  DefaultSender,
+  MicrosoftServer,
+} from "./smtp-auth.tsx";
 
 type Source = SmtpSettings["source"];
 
@@ -202,25 +209,30 @@ function smtpBody(
   server: { host: string; port: number },
   presetFromMailbox: boolean,
 ) {
+  const from = String(form.get("from") ?? "").trim();
   if (source === "own") {
     return {
       source,
       ...server,
       user: String(form.get("user") ?? "").trim(),
       password: String(form.get("password") ?? ""),
+      from,
     };
   }
-  return presetFromMailbox ? { source } : { source, ...server };
+  return presetFromMailbox ? { source, from } : { source, ...server, from };
 }
 
 /**
  * Meldungen und Knöpfe. Sagt der Alarm oben schon „Verbindung gilt nicht mehr“, kommt dafür kein zweiter roter Kasten,
- * sondern der Hinweis bei den Knöpfen. Bei Microsoft gibt es erst nach dem Verbinden etwas zu testen, nie zu speichern.
+ * sondern der Hinweis bei den Knöpfen. Bei Microsoft gibt es erst nach dem Verbinden etwas zu testen, und zu speichern
+ * nur einen geänderten Standard-Absender.
  */
 const SmtpFooter = (props: {
   saved: SmtpSettings | null;
   microsoft: boolean;
   connected: boolean;
+  /** Der Standard-Absender im Feld weicht vom gespeicherten ab */
+  senderChanged: boolean;
   confirming: boolean;
   saving: boolean;
   testing: boolean;
@@ -242,7 +254,7 @@ const SmtpFooter = (props: {
       </Show>
       <Show when={!props.microsoft || props.connected}>
         <SettingsActions
-          noSave={props.microsoft}
+          noSave={props.microsoft && !props.senderChanged}
           saved={Boolean(props.saved)}
           saving={props.saving}
           testing={props.testing}
@@ -274,6 +286,7 @@ export const SmtpForm = (props: {
   );
   const [server, setServer] = createServerState(source, () => props.saved);
   const [notice, setNotice] = createSignal<string | null>(null);
+  const from = createDefaultSender(() => props.saved);
   const save = createAction();
   // Bei Microsoft zeigt das Neuladen nach einem Fehler, ob die Verbindung nicht mehr gilt („erneut verbinden“)
   const test = createSenderTest(setNotice, () => props.saved?.microsoft && props.onChanged());
@@ -288,12 +301,15 @@ export const SmtpForm = (props: {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     setNotice(null);
-    // Enter in einem Feld: Bei Microsoft speichert „Verbinden“, nicht das Formular
-    if (microsoft()) return;
+    // Enter in einem Feld: Ein Microsoft-Konto speichert „Verbinden“; vom Formular nur danach der Standard-Absender
+    if (microsoft() && !connected()) return;
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const current = { host: server().host.trim(), port: Number(server().port) };
-    const body = smtpBody(source(), form, current, Boolean(fromMailbox()));
-    const ok = await save.run(() => api.saveSmtpSettings(body));
+    const ok = await save.run(() =>
+      microsoft()
+        ? api.saveSmtpSender(from.value().trim())
+        : api.saveSmtpSettings(smtpBody(source(), form, current, Boolean(fromMailbox()))),
+    );
     if (ok) {
       setNotice(m.mailbox_saved());
       props.onChanged();
@@ -348,11 +364,12 @@ export const SmtpForm = (props: {
         onHost={(host) => setServer({ host })}
         onPort={(port) => setServer({ port })}
       />
-      <p class="text-meta text-muted-foreground">{m.smtp_sender_hint()}</p>
+      <DefaultSender sender={from} />
       <SmtpFooter
         saved={props.saved}
         microsoft={microsoft()}
         connected={Boolean(connected())}
+        senderChanged={from.changed()}
         confirming={sender.confirming()}
         saving={save.running()}
         testing={test.running()}

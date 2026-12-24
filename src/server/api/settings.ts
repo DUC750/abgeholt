@@ -171,6 +171,8 @@ const SmtpSettings = z
     serverFromMailbox: z.boolean(),
     /** Nur bei einem eigenen, mit Microsoft verbundenen Konto; Tokens kommen nie heraus */
     microsoft: MicrosoftConnection.optional(),
+    /** Standard-Absender aller E-Mail-Ziele; fehlt, wenn keiner eingetragen ist */
+    from: z.string().optional(),
   })
   .openapi("SmtpSettings");
 
@@ -197,6 +199,7 @@ const putSettingsSmtp = createRoute({
             source: z.literal("mailbox"),
             host: server.host.optional(),
             port: server.port.optional(),
+            from: z.string().max(320).optional(),
           })
           .strict(),
         z
@@ -205,10 +208,25 @@ const putSettingsSmtp = createRoute({
             ...server,
             user: z.string().min(1).max(320),
             password: z.string().max(1000).optional(),
+            from: z.string().max(320).optional(),
           })
           .strict(),
       ])
       .openapi("SmtpSettingsInput"),
+  ),
+  responses: { 200: json(SmtpSettings), ...errors },
+});
+
+const patchSettingsSmtp = createRoute({
+  method: "patch",
+  path: "/settings/smtp",
+  tags: ["Settings"],
+  summary: "Nur den Standard-Absender ändern (leer entfernt ihn); der Zugang bleibt",
+  request: body(
+    z
+      .object({ from: z.string().max(320) })
+      .strict()
+      .openapi("SmtpSenderInput"),
   ),
   responses: { 200: json(SmtpSettings), ...errors },
 });
@@ -227,7 +245,16 @@ const postSettingsSmtpMicrosoft = createRoute({
   tags: ["Settings"],
   summary:
     "Eigenes Versandkonto mit Microsoft verbinden (Gerätecode, nur SMTP.Send): nach der Bestätigung ist es der Zugang zum Senden",
-  request: body(z.object(microsoftAccount).strict().openapi("MicrosoftSenderInput")),
+  request: body(
+    z
+      .object({
+        ...microsoftAccount,
+        /** Standard-Absender; ohne Angabe bleibt der gespeicherte, leer entfernt ihn */
+        from: z.string().max(320).optional(),
+      })
+      .strict()
+      .openapi("MicrosoftSenderInput"),
+  ),
   responses: { 200: json(DeviceCodeStart), ...errors },
 });
 
@@ -340,6 +367,9 @@ export function registerSettings(api: OpenAPIHono, service: Service) {
   api.openapi(getSettingsSmtp, async (c) => c.json({ data: await service.getSmtpSettings() }, 200));
   api.openapi(putSettingsSmtp, async (c) =>
     c.json((await service.saveSmtpSettings(c.req.valid("json")))!, 200),
+  );
+  api.openapi(patchSettingsSmtp, async (c) =>
+    c.json(await service.saveSmtpSender(c.req.valid("json")), 200),
   );
   api.openapi(deleteSettingsSmtp, (c) => {
     service.deleteSmtpSettings();

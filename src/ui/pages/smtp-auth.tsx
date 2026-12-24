@@ -4,6 +4,7 @@
  */
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { api, type SmtpSettings } from "../api.ts";
+import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
 import { createStatusAsker } from "./microsoft-status.ts";
 import { createAction } from "./Shared.tsx";
@@ -101,6 +102,31 @@ export function createSenderAuth(
     askStatus,
   };
 }
+
+/**
+ * Standard-Absender aller E-Mail-Ziele (#131). `changed` sagt, ob das Feld vom gespeicherten abweicht: Ein
+ * Microsoft-Konto hat sonst nichts zu speichern.
+ */
+export function createDefaultSender(saved: () => SmtpSettings | null) {
+  const stored = () => saved()?.from ?? "";
+  const [value, setValue] = createSignal(stored);
+  return { value, setValue, changed: () => value().trim() !== stored() };
+}
+
+export const DefaultSender = (props: { sender: ReturnType<typeof createDefaultSender> }) => (
+  <Input
+    label={m.smtp_from()}
+    name="from"
+    type="email"
+    spellcheck="false"
+    autocapitalize="off"
+    value={props.sender.value()}
+    onInput={(event: InputEvent) =>
+      props.sender.setValue((event.currentTarget as HTMLInputElement).value)
+    }
+    hint={m.smtp_sender_hint()}
+  />
+);
 
 /** „Testmail senden“ mit dem Code des letzten Fehlers; `onFailed` nach einem Fehler */
 export function createSenderTest(setNotice: (text: string | null) => void, onFailed: () => void) {

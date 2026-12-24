@@ -2,7 +2,7 @@
  * Ziel „E-Mail“ der Weitergabe: eine Mail je Rechnung an eine Adresse, die Datei als Anhang. Das Ziel hält nur
  * Empfänger, Betreff, Text und einen abweichenden Absender; der Zugang zum Senden steht in den Einstellungen.
  */
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, onSettled, refresh, Show } from "solid-js";
 import { api, type EmailTarget } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
@@ -16,15 +16,28 @@ import { ConfirmDialog, createAction, ErrorMessage, LoadingArea } from "./Shared
 import { AccountsSummary, createAccountsField } from "./TargetAccounts.tsx";
 import { EnabledField, PlaceholderList } from "./WebhookDialogs.tsx";
 
-/** Hinweis, solange kein Zugang zum Senden eingerichtet ist, mit Link in die Einstellungen */
+/**
+ * Hinweis, solange kein Zugang zum Senden eingerichtet ist. Der Link öffnet die Einstellungen daneben, damit die
+ * Eingaben im offenen Dialog bleiben (#131); zurück im Fenster wird neu nachgesehen.
+ */
 const SmtpMissing = () => {
   const smtp = createMemo(() => api.smtpSettings());
+  onSettled(() => {
+    const check = () => void refresh(smtp);
+    addEventListener("focus", check);
+    return () => removeEventListener("focus", check);
+  });
   return (
     <LoadingArea>
       <Show when={!smtp()}>
         <p class="rounded-md bg-warning-surface px-3 py-2">
           {m.email_smtp_missing()}{" "}
-          <a href="#settings/forwarding" class="underline underline-offset-4">
+          <a
+            href="#settings/forwarding"
+            target="_blank"
+            rel="noopener"
+            class="underline underline-offset-4"
+          >
             {m.email_smtp_setup()}
           </a>
         </p>

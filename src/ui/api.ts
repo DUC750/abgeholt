@@ -167,6 +167,7 @@ export const api = {
   smtpSettings: () =>
     call<{ data: SmtpSettings | null }>("GET", "/settings/smtp").then((r) => r.data),
   saveSmtpSettings: (body: unknown) => call<SmtpSettings>("PUT", "/settings/smtp", body),
+  saveSmtpSender: (from: string) => call<SmtpSettings>("PATCH", "/settings/smtp", { from }),
   deleteSmtpSettings: () => call<void>("DELETE", "/settings/smtp"),
   testSmtp: () => call<{ to: string }>("POST", "/settings/smtp/test"),
   windowSettings: () => call<WindowSettings>("GET", "/settings/window"),

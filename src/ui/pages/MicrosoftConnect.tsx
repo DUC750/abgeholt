@@ -280,7 +280,10 @@ export const MicrosoftConnect = (props: {
     void start.run(async () => {
       const started = await target().start({
         user: String(data.get("user") ?? "").trim(),
-        ...(target().folder ? { folder: String(data.get("folder") ?? "").trim() } : {}),
+        // Je Ziel das eigene Feld des Formulars darum: Ordner der Codes oder Standard-Absender (#131)
+        ...(target().folder
+          ? { folder: String(data.get("folder") ?? "").trim() }
+          : { from: String(data.get("from") ?? "").trim() }),
         clientId: String(data.get("clientId") ?? "").trim(),
         tenant: String(data.get("tenant") ?? "").trim(),
       });

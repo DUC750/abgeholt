@@ -76,11 +76,13 @@ const ProviderChoice = (props: {
 }) => {
   // „Anderer Server“ bleibt stehen, auch wenn der eingetragene Server zu einer Vorlage passt (#131)
   const [custom, setCustom] = createSignal(false);
+  // Wie isMicrosoft (mailbox-state.ts): Großbuchstaben und Leerzeichen ändern den Server nicht
+  const host = () => props.host.trim().toLowerCase();
   const provider = () =>
     // Bei Microsoft (fixed) verschwinden die Felder mit dem Host; dort gilt die erkannte Vorlage
     custom() && !props.fixed
       ? ""
-      : (Object.entries(props.presets).find(([, p]) => p.host === props.host)?.[0] ?? "");
+      : (Object.entries(props.presets).find(([, p]) => p.host.toLowerCase() === host())?.[0] ?? "");
   return (
     <>
       <Select

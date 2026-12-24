@@ -5,7 +5,8 @@
  */
 import { eq } from "drizzle-orm";
 import { settings } from "../db/schema.ts";
-import type { Ctx } from "./context.ts";
+import { isAddress } from "../smtp.ts";
+import { type Ctx, ServiceError } from "./context.ts";
 import { type MicrosoftLogin, microsoftRecord, readMicrosoftLogin } from "./microsoft-login.ts";
 import { deleteSetting, updateSetting } from "./settings-store.ts";
 
@@ -18,10 +19,21 @@ export interface StoredSmtp {
   user: string;
   /** Leer beim Zugang des Postfachs und bei einem Microsoft-Konto */
   password: string;
+  /** Standard-Absender aller E-Mail-Ziele; leer heißt die Adresse des Zugangs */
+  from: string;
   /** IMAP-Server des Postfachs beim Speichern; fehlt bei Zugängen aus der Zeit vor #93 und zählt dann wie ein Umzug */
   mailboxHost: string;
   /** Nur beim eigenen Konto; Server und Port folgen dann der Adresse (microsoftSmtpServer) */
   microsoft?: MicrosoftLogin;
+}
+
+/** Der eingegebene Standard-Absender, getrimmt; wirft, wenn er weder leer noch eine Adresse ist */
+export function checkedSender(input: string): string {
+  const from = input.trim();
+  if (from && !isAddress(from)) {
+    throw new ServiceError(400, "email_from_invalid", "Absender ist keine E-Mail-Adresse");
+  }
+  return from;
 }
 
 export async function loadSmtpSettings(c: Ctx): Promise<StoredSmtp | null> {
@@ -35,14 +47,15 @@ export async function loadSmtpSettings(c: Ctx): Promise<StoredSmtp | null> {
     port: Number(v.port),
     user: v.user ?? "",
     password: v.password ?? "",
+    from: v.from ?? "",
     mailboxHost: v.mailboxHost ?? "",
     ...(microsoft ? { microsoft } : {}),
   };
 }
 
 function toRecord(smtp: StoredSmtp): Record<string, string> {
-  const { source, host, port, user, password, mailboxHost, microsoft } = smtp;
-  const base = { source, host, port: port ? String(port) : "" };
+  const { source, host, port, user, password, from, mailboxHost, microsoft } = smtp;
+  const base = { source, host, port: port ? String(port) : "", from };
   if (source === "mailbox") return { ...base, mailboxHost };
   return microsoft ? { ...base, user, ...microsoftRecord(microsoft) } : { ...base, user, password };
 }

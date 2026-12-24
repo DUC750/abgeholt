@@ -148,4 +148,21 @@ describe("Rückmeldung der Einstellungsformulare (Oberfläche)", () => {
       form.getByRole("button", { name: "Speichern" }),
     );
   });
+  it("Zeitplan: ein Fehler beim Speichern steht bei dem Knopf (#138)", async () => {
+    const page = await open("fetching");
+    const form = page
+      .locator("form")
+      .filter({ has: page.getByLabel("Täglich alle Konten abrufen") });
+    await page.route("**/api/v1/settings/schedule", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 500, json: { error: { message: "Zeitplan kaputt" } } })
+        : route.fallback(),
+    );
+    await form.getByRole("button", { name: "Speichern" }).click();
+    await expectAboveButtons(
+      form,
+      form.getByRole("alert").filter({ hasText: "Zeitplan kaputt" }),
+      form.getByRole("button", { name: "Speichern" }),
+    );
+  });
 });

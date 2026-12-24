@@ -103,8 +103,9 @@ Microsoft** and confirm the code at Microsoft as above.
 Abgeholt asks only for `SMTP.Send` and `offline_access`, the rights to send and to stay connected, not to read your
 mailbox. The connection
 is separate from the mailbox, so both can be different Microsoft accounts, and removing one keeps the other. Server
-and port follow the address. For company accounts, an administrator may have to turn on **Authenticated SMTP** for
-your mailbox (see above). If the connection is no longer valid, the settings offer **Reconnect**, and deliveries
+and port follow the address. A [default sender](weitergabe.md#per-e-mail) goes along when you connect; change it
+afterwards and click **Save**, without connecting again. For company accounts, an administrator may have to turn on
+**Authenticated SMTP** for your mailbox (see above). If the connection is no longer valid, the settings offer **Reconnect**, and deliveries
 show the same message.
 
 ## On a server { #auf-einem-server }

@@ -122,6 +122,8 @@ const texts: Record<ServiceErrorCode, Translate> = {
 
 /** Der Aufruf der API kam nicht beim Server an (Programm beendet, Netz weg); die rohe Browsermeldung steht in `cause` */
 export class ServerUnreachableError extends Error {
+  /** Zeitpunkt des Fehlschlags: Ein „Erneut versuchen“ danach lädt auch diesen Aufruf neu */
+  readonly at = performance.now();
   constructor(cause: unknown) {
     super("Server unreachable", { cause });
   }

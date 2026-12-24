@@ -43,7 +43,7 @@ interface CloudflareInvoiceData {
 export default defineApiRecipe({
   id: "cloudflare",
   name: "Cloudflare",
-  version: "1.0.1",
+  version: "1.0.2",
   secrets: [{ name: "token", label: "API token (permission Account › Billing › Read)" }],
 
   async listInvoices({ fetch, secrets, step }, { since }) {
@@ -77,11 +77,17 @@ export default defineApiRecipe({
           const date = item.occurred_at.slice(0, 10);
           // Nur Vorgänge mit Dokument; ältere als der Stichtag lässt Abgeholt ohnehin liegen
           if (!item.invoice_id || date < since) continue;
+          // Sonst zeigt die Historie den Betrag: Fehlt er, hat sie sich geändert (Regeln in docs/rezepte-entwickeln.md)
+          if (typeof item.amount !== "number") {
+            throw new Error(
+              "Billing history lists an entry without an amount (has the API changed?)",
+            );
+          }
           const doctype = item.type ?? "invoice";
           invoices.push({
             id: item.receipt_id || item.invoice_id,
             date,
-            total: typeof item.amount === "number" ? Math.round(item.amount * 100) : undefined,
+            total: Math.round(item.amount * 100),
             currency: item.currency?.toUpperCase(),
             title: doctype === "invoice" ? "Cloudflare invoice" : `Cloudflare ${doctype}`,
             data: {

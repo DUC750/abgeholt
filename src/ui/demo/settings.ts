@@ -8,7 +8,7 @@ let smtp: SmtpSettings | null = null;
 /** „Mit Microsoft verbinden“ in der Demo: nach zwei Nachfragen bestätigt */
 let microsoft: { user: string; folder: string; polls: number } | null = null;
 // let: Zustand der Demo, den resetSettings zurücksetzt
-let sender: { user: string; polls: number } | null = null;
+let sender: { user: string; from?: string; polls: number } | null = null;
 
 // i18n-ignore: Hostnamen der Anbieter
 const presets = {
@@ -88,6 +88,7 @@ function senderStatus(): MicrosoftStatus {
   if (!sender) return idle;
   sender.polls += 1;
   const { user, polls } = sender;
+  const from = sender.from ?? smtp?.from;
   const running = {
     ...idle,
     userCode: "ABCD-1234",
@@ -103,6 +104,7 @@ function senderStatus(): MicrosoftStatus {
     hasPassword: false,
     serverFromMailbox: false,
     microsoft: { clientId: "", tenant: "common", needsReconnect: false },
+    ...(from ? { from } : {}),
   };
   return { ...running, status: "connected" };
 }
@@ -161,7 +163,7 @@ export const settingsRoutes: Route[] = [
     "POST",
     /^\/settings\/smtp\/microsoft$/,
     (_, b) => {
-      sender = { user: String(b.user), polls: 0 };
+      sender = { user: String(b.user), from: b.from as string | undefined, polls: 0 };
       return {
         userCode: "ABCD-1234",
         verificationUri: "https://microsoft.com/devicelogin",
@@ -194,7 +196,18 @@ export const settingsRoutes: Route[] = [
         hasPassword: own || !mail?.microsoft,
         serverFromMailbox: Boolean(preset),
         microsoft: undefined,
+        ...(b.from ? { from: String(b.from) } : {}),
       };
+      return smtp;
+    },
+  ],
+  [
+    "PATCH",
+    /^\/settings\/smtp$/,
+    (_, b) => {
+      if (!smtp) throw new DemoError("Versand per E-Mail ist nicht eingerichtet");
+      const { from: _previous, ...account } = smtp;
+      smtp = { ...account, ...(b.from ? { from: String(b.from) } : {}) };
       return smtp;
     },
   ],

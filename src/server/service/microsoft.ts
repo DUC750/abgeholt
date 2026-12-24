@@ -22,7 +22,7 @@ import { type Ctx, ServiceError } from "./context.ts";
 import type { ServiceErrorCode } from "./error-codes.ts";
 import { updateMailSettings } from "./mail-store.ts";
 import type { MicrosoftLogin } from "./microsoft-login.ts";
-import { updateSmtpSettings } from "./smtp-store.ts";
+import { checkedSender, updateSmtpSettings } from "./smtp-store.ts";
 
 /** Stand des Verbindens für die Oberfläche */
 export type MicrosoftStatus = "idle" | "pending" | "connected" | "declined" | "expired" | "failed";
@@ -42,6 +42,8 @@ export interface MicrosoftFlow {
   cancelled: boolean;
   /** Stand von c.state.mailSaves beim Start; nur für saveConnection, geht nicht nach außen */
   savesAtStart: number;
+  /** Nur Versandkonto: eingegebener Standard-Absender; ohne Angabe bleibt der gespeicherte */
+  from?: string;
 }
 
 export interface MicrosoftInput {
@@ -49,6 +51,8 @@ export interface MicrosoftInput {
   folder?: string;
   clientId?: string;
   tenant?: string;
+  /** Nur Versandkonto: Standard-Absender (#131); leer entfernt ihn */
+  from?: string;
 }
 
 /** Code der Meldung je Grund (#80); was Microsoft sonst ablehnt, ist „microsoft_refused“ mit der Antwort dahinter */
@@ -110,6 +114,8 @@ export async function startMicrosoft(
       "Abgeholt bringt noch keine Client-ID für Microsoft mit: Trag unter „Eigene App bei Microsoft“ die Client-ID deiner App ein",
     );
   }
+  // Vor dem Gerätecode geprüft, damit sich niemand erst bei Microsoft anmeldet und dann nichts gespeichert wird
+  const from = input.from === undefined ? undefined : checkedSender(input.from);
   cancelMicrosoft(c, target);
   const slot = c.state.microsoft[target];
   // Vor dem Warten auf Microsoft gemerkt: Entfernen oder Speichern eines anderen Zugangs bricht auch diesen Start ab
@@ -133,6 +139,7 @@ export async function startMicrosoft(
     detail: null,
     cancelled: generation !== slot.generation,
     savesAtStart,
+    from,
   };
   // Abgebrochen, während der Gerätecode geholt wurde: nicht warten, der Stand bleibt „idle“
   if (!flow.cancelled) {
@@ -227,7 +234,7 @@ async function saveSender(
   tokens: Tokens,
 ) {
   const user = input.user.trim();
-  await updateSmtpSettings(c, () =>
+  await updateSmtpSettings(c, (current) =>
     flow.cancelled
       ? null
       : {
@@ -235,6 +242,8 @@ async function saveSender(
           ...microsoftSmtpServer(user),
           user,
           password: "",
+          // Gilt für alle E-Mail-Ziele, nicht für ein Konto: ohne Angabe bleibt er beim Wechsel
+          from: flow.from ?? current?.from ?? "",
           mailboxHost: "",
           microsoft: loginFrom(c, input, app, tokens),
         },

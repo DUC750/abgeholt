@@ -119,4 +119,42 @@ describe("Ladebereiche bei gestopptem Server (Oberfläche)", () => {
     await uiPoll(() => dialog.getByText("Lädt …").count()).toBe(0);
     await uiPoll(() => messages(page).count()).toBe(1);
   });
+  it.each([
+    ["accounts", "de-DE", "Erneut versuchen"],
+    ["invoices", "de-DE", "Erneut versuchen"],
+    ["forwarding", "de-DE", "Erneut versuchen"],
+    ["recipes", "de-DE", "Erneut versuchen"],
+    ["settings/fetching", "de-DE", "Erneut versuchen"],
+  ])(
+    "%s: „Erneut versuchen“ lädt nach, sobald Abgeholt wieder da ist",
+    async (hash, locale, label) => {
+      const context = await uiContext(browser, { locale });
+      const page = await context.newPage();
+      await page.route("**/api/v1/**", (route) => route.abort("connectionrefused"));
+      await page.goto(`http://127.0.0.1:${server.port}/#${hash}`);
+      await messages(page).first().waitFor();
+      // Je Seite ein Knopf; er lädt auch die Bereiche nach, die ihre Meldung nicht wiederholen
+      const retry = page.getByRole("button", { name: label });
+      await uiPoll(() => retry.count()).toBe(1);
+      await page.unroute("**/api/v1/**");
+      await retry.click();
+      await uiPoll(() => messages(page).count()).toBe(0);
+      await uiPoll(() => page.getByText(UNREACHABLE).count()).toBe(0);
+      await uiPoll(() => page.getByText("Lädt …").count()).toBe(0);
+      await uiPoll(() => page.getByRole("alert").count()).toBe(0);
+    },
+  );
+
+  it("„Erneut versuchen“ bleibt stehen, solange Abgeholt fehlt", async () => {
+    const page = await open("accounts");
+    await page.route("**/api/v1/**", (route) => route.abort("connectionrefused"));
+    await page
+      .getByRole("navigation", { name: "Bereiche" })
+      .getByRole("button", { name: "Rechnungen" })
+      .click();
+    const retry = page.getByRole("button", { name: "Erneut versuchen" });
+    await retry.click();
+    await messages(page).first().waitFor();
+    await uiPoll(() => retry.count()).toBe(1);
+  });
 });
