@@ -23,8 +23,10 @@ export const ScheduleSettings = () => {
 };
 
 const ScheduleForm = (props: { plan: Schedule; onSaved: () => void }) => {
-  const [enabled, setEnabled] = createSignal(props.plan.enabled);
-  const [time, setTime] = createSignal(props.plan.time);
+  // Nur einmal befüllt: Das Nachladen nach dem Speichern überschreibt nicht, was inzwischen getippt ist. Gelesen wird
+  // erst im Signal, der Zeitplan kann noch laden (sonst wirft Solid im Entwicklungsmodus)
+  const [enabled, setEnabled] = createSignal((prev?: boolean) => prev ?? props.plan.enabled);
+  const [time, setTime] = createSignal((prev?: string) => prev ?? props.plan.time);
   const [notice, setNotice] = createSignal<string | null>(null);
   const save = createAction();
   const submit = async (event: SubmitEvent) => {

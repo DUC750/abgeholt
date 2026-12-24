@@ -1,5 +1,5 @@
 /** Zustand des Postfach-Formulars (Settings.tsx): der Server mit dem Wechsel zu Microsoft und „Verbindung testen“. */
-import { createSignal, onSettled } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
 import { api } from "../api.ts";
 import { m } from "../paraglide/messages.js";
 import { createStatusAsker } from "./microsoft-status.ts";
@@ -10,12 +10,14 @@ import { createAction } from "./Shared.tsx";
  * von Microsoft wechselt, beendet ein laufendes Verbinden (ein Tabwechsel dagegen bricht nichts ab).
  */
 export function createMailboxHost(
-  initial: string,
+  saved: () => string,
   microsoftHost: () => string | undefined,
   /** Die Person wechselt zwischen IMAP und Microsoft (Anbieter oder Server) */
   onSwitch: () => void,
 ) {
-  const [host, setHost] = createSignal(initial);
+  // Über ein Memo: Nur ein anderer gespeicherter Server setzt das Feld neu, nicht jedes Neuladen des Postfachs
+  const savedHost = createMemo(saved);
+  const [host, setHost] = createSignal(() => savedHost());
   // Abfragen des Stands gehören zu diesem Formular (auch für MicrosoftConnect)
   const askStatus = createStatusAsker();
   const isMicrosoft = (value: string) => value.trim().toLowerCase() === microsoftHost();

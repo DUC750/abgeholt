@@ -49,7 +49,8 @@ export const Access = () => {
 const AccessContent = (props: { access: AccessSettings; onChanged: () => void }) => {
   const toggle = createAction();
   // Sofort umschalten, nicht erst nach dem Neuladen; scheitert das Speichern, zurück
-  const [enabled, setEnabled] = createSignal(props.access.enabled);
+  // Abgeleitet statt im Rumpf gelesen (lädt womöglich noch); nach jedem Neuladen gilt der Stand des Servers
+  const [enabled, setEnabled] = createSignal(() => props.access.enabled);
   const [creating, setCreating] = createSignal(false);
   const [revoking, setRevoking] = createSignal<AccessToken | null>(null);
   const activeTokens = () => props.access.tokens.filter((t) => !t.revokedAt);

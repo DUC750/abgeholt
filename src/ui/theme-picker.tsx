@@ -1,4 +1,4 @@
-/** Hell, dunkel oder System als drei Knöpfe, wie in Soll; in der Seitenleiste und unter Einstellungen */
+/** Hell, dunkel oder System als drei Knöpfe, wie in Soll; unter Einstellungen */
 import { Monitor, Moon, Sun } from "lucide";
 import { For } from "solid-js";
 import { cn } from "./components/cn.ts";
