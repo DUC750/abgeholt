@@ -94,6 +94,7 @@ Eigene Komponenten in `src/ui/components/`, ohne Bibliothek, auf nativen Element
 | Menü „Mehr“ | Popover-API (`components/menu.tsx`) | seltene Aktionen einer Zeile, je Icon und Wort; der wichtigste Schritt steht nie nur im Menü |
 | Badge | `<span>` | Ton `neutral`, `success`, `warning`, `danger`, immer mit Wort; `success` ohne Fläche, mit Häkchen |
 | Eingabe, Auswahl | `<input>`, `<select>` mit `<label>` | Hinweis und Fehler darunter, per `aria-describedby` verbunden |
+| Wahl aus zweien (Radio) | `<input type="radio">` mit `<label>` in einem `radiogroup` (`ModeChoice` in `pages/CredentialFields.tsx`) | nebeneinander, bei wenig Platz untereinander, am Handy 44 px hoch; eine gesperrte Wahl bekommt darunter den leeren Zustand mit dem Grund |
 | Dialog | `<dialog>` mit `showModal()` | Fokusfalle und Esc vom Browser; Hauptaktion rechts unten, Löschen links; `width="wide"` für Vorschau und Protokoll; `closeLabel` für die Vorschau: „Schließen“ oben mit dem ersten Fokus, weil Esc aus einem PDF den Dialog nicht erreicht; der Fokus geht danach dorthin zurück, wo der Dialog geöffnet wurde |
 | Rückfrage | Dialog `ConfirmDialog` | vor Löschen und Entfernen (Knopf `danger`), vor dem Verwerfen offener Zustellungen beim Abwählen eines Kontos (Knopf `danger`, mit Anzahl) und vor vielen Mails auf einmal (`primary`), nie `confirm()` |
 | Haken mit drei Zuständen | `<input type="checkbox">` mit `indeterminate` (`TriCheckbox` in `pages/TargetAccounts.tsx`) | voll = alle, Strich = einige, leer = keins |

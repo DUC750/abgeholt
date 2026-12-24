@@ -32,6 +32,8 @@ database nor in logs, API responses or error messages. Abgeholt builds the progr
   placeholders.
 - `fields`: JSON paths in the program's output for `username`, `password` and optionally `totp`.
 - `success` (optional): JSON path of a field; Abgeholt uses the output only if its value is `true`.
+- `timeoutMs` (optional): time limit for the program in milliseconds, from 1000 to 300000. Without it Abgeholt
+  stops the program after 10 s. *Agent Access* sets 135 s, because `aac connect` waits up to 120 s for your approval.
 - `env` (optional): names of environment variables from Abgeholt's environment that the program receives in
   addition to its minimal environment.
 

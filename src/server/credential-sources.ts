@@ -38,6 +38,11 @@ const templateSchema = z
       .strict(),
     /** Optionaler Pfad eines Erfolgsfeldes; die Ausgabe gilt nur bei true als Erfolg. */
     success: jsonPath.optional(),
+    /**
+     * Zeitlimit für das Programm in Millisekunden, wenn das allgemeine nicht reicht, etwa weil es auf eine Freigabe
+     * von Hand wartet.
+     */
+    timeoutMs: z.number().int().min(1000).max(300_000).optional(),
     /** Zusätzliche Umgebungsvariablen, die das Programm aus der Umgebung von Abgeholt bekommt (z. B. BW_SESSION). */
     env: z
       .array(

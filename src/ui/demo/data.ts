@@ -31,9 +31,17 @@ const readmes = import.meta.glob<string>("../../../recipes/*/*/README.md", {
   eager: true,
 });
 
+/** hosts eines Rezepts; ein Eintrag ist ein Text oder eine Konstante derselben Datei (`const SITE_HOST = "…"`) */
+const hostsOf = (source: string) =>
+  [...(source.match(/^ {2}hosts: \[([^\]]*)\]/m)?.[1] ?? "").matchAll(/"([^"]+)"|(\w+)/g)].flatMap(
+    ([, literal, constant]) =>
+      literal ?? source.match(new RegExp(`^const ${constant} = "([^"]+)"`, "m"))?.[1] ?? [],
+  );
+
 export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) => {
   const id = recipeIdFromPath(path.split("/").slice(-3, -1).join("/"));
-  const field = (name: string) => source.match(new RegExp(`${name}: "([^"]+)"`))?.[1];
+  // Nur die Felder des Rezepts selbst (erste Einrückung), nicht ein `name:` in einem Selektor
+  const field = (name: string) => source.match(new RegExp(`^  ${name}: "([^"]+)"`, "m"))?.[1];
   const kind = source.includes("defineApiRecipe") ? "api" : "browser";
   const secrets = [...source.matchAll(/\{ name: "([^"]+)", label: "([^"]+)" \}/g)].map((t) => ({
     name: t[1]!,
@@ -49,7 +57,7 @@ export const recipes: Recipe[] = Object.entries(sources).map(([path, source]) =>
     documentKinds: [],
     autoLogin: kind === "browser" && /\basync login\(/.test(source),
     origin: "builtin" as const,
-    hosts: [],
+    hosts: hostsOf(source),
     country: countryOfRecipe(id),
   };
 });

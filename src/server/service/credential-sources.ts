@@ -165,7 +165,7 @@ export async function resolveCredentialSource(
     template.command[0]!,
     args,
     env,
-    options.timeoutMs ?? DEFAULT_CREDENTIAL_TIMEOUT_MS,
+    options.timeoutMs ?? template.timeoutMs ?? DEFAULT_CREDENTIAL_TIMEOUT_MS,
     options.maxOutputBytes ?? DEFAULT_CREDENTIAL_MAX_OUTPUT_BYTES,
   );
   const parsed = (() => {

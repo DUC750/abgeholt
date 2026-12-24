@@ -14,9 +14,10 @@ field.
   the listener with `aac listen --reusable-psk`; its reusable token can be used across runs. See the
   [upstream README](https://github.com/bitwarden/agent-access#readme).
 - **Approval and time limit:** Requests are approved manually in the open `aac listen` window; if auto-approval is
-  enabled, it applies only for a few minutes. Abgeholt terminates the program after 10 s (default time limit),
-  while `aac connect` waits 120 s by default. Without auto-approval granted beforehand in the open window, the
-  fetch is practically always aborted.
+  enabled, it applies only for a few minutes. `aac connect` waits 120 s for the answer by default
+  ([`--timeout`](https://github.com/bitwarden/agent-access/blob/5127562/crates/ap-cli/src/command/connect.rs#L75-L77)),
+  so this template gives the program 135 s: the wait plus connecting. Without an approval in that time the fetch is
+  aborted, and an unattended fetch waits that long before it fails.
 - **Default proxy:** `wss://ap.lesspassword.dev` (unless configured otherwise).
 - **Reference:** Domain for which Agent Access returns the credentials, for example `example.com`. The domain from
   the recipe is only a suggestion during setup; the reference you confirm is stored and used at runtime.

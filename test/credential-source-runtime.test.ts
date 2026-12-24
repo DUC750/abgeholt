@@ -181,6 +181,18 @@ describe("Zugangsdaten-Programm ohne Shell", () => {
     expect(DEFAULT_CREDENTIAL_TIMEOUT_MS).toBe(10_000);
   });
 
+  it("nimmt das Zeitlimit der Vorlage statt des allgemeinen", async () => {
+    const bin = await fakeBin(dir, "bw", `await Bun.sleep(5000);`);
+    const started = performance.now();
+    const error = await resolveCredentialSource(
+      template(["bw", "get", "item", "{{ref}}"], { timeoutMs: 1000 }),
+      "example.com",
+      { env: envFor(bin) },
+    ).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ messageCode: "credential_source_timeout" });
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
   it("weist zu große Ausgabe ab", async () => {
     const bin = await fakeBin(dir, "bw", `process.stdout.write("x".repeat(5000));`);
     const error = await resolveCredentialSource(

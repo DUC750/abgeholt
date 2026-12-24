@@ -10,5 +10,6 @@
     "password": "credential.password",
     "totp": "credential.totp"
   },
-  "success": "success"
+  "success": "success",
+  "timeoutMs": 135000
 }

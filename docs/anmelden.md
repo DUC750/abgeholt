@@ -24,9 +24,9 @@ say a private and a business one.
 
 ## Storing credentials (optional) { #zugangsdaten-hinterlegen-optional }
 
-Under **Accounts › Edit › Sign in automatically**, for recipes that support it, choose **Credentials**:
+Under **Accounts › Edit › Sign in automatically**, for recipes that support it, choose:
 
-- **Stored on the account:** **User name or e-mail** and **Password**, and the **TOTP secret** from setting up the
+- **Enter here:** **User name or e-mail** and **Password**, and the **TOTP secret** from setting up the
   authenticator app, that is the text behind the QR code (Base32) or the `otpauth://` link. Everything is stored
   encrypted; the API only returns *that* something is stored. Leaving a field empty keeps the stored value, `-`
   deletes it.

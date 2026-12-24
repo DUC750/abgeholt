@@ -67,6 +67,19 @@ describe("Zugangsdaten-Vorlagen im Repo", () => {
     });
   });
 
+  it("geben Agent Access mehr Zeit, als `aac connect` selbst auf die Freigabe wartet (120 s)", () => {
+    const byId = Object.fromEntries(templates.map((t) => [t.id, t]));
+    expect(byId["agent-access"]?.timeoutMs).toBeGreaterThan(120_000);
+    // Bitwarden CLI antwortet ohne Freigabe: beim allgemeinen Zeitlimit bleiben
+    expect(byId.bw?.timeoutMs).toBeUndefined();
+  });
+
+  it("nimmt ein Zeitlimit der Vorlage nur in ganzen Millisekunden von 1 s bis 5 min an", () => {
+    expect(parse({ ...valid(), timeoutMs: 135_000 }).timeoutMs).toBe(135_000);
+    for (const timeoutMs of [0, 999, 1.5, 300_001, "135000"])
+      expect(() => parse({ ...valid(), timeoutMs }), String(timeoutMs)).toThrow("timeoutMs");
+  });
+
   it("erlaubt als erstes Element von command nur Programme aus der festen Liste", () => {
     for (const template of templates) {
       expect(ERLAUBTE_PROGRAMME).toContain(template.command[0]);
