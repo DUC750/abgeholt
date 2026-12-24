@@ -74,6 +74,11 @@ The empty **Accounts** page shows the way in three steps: account, sign in, dest
    accounts a destination gets, you choose at the account under **Goes to** or at the destination ([Forwarding](weitergabe.md#konten-je-ziel)). The
    first fetch of a new account sends nothing yet: the account asks whether to send the documents fetched to its
    destinations, with **Send** and **Don't send, only future ones** ([first fetch](weitergabe.md#erster-abruf)).
+   For your tax advisor, choose a **Period** there (a year, a month or your own dates) and click **Export as ZIP**:
+   the ZIP holds every document matching the filters, also those not in the list yet, and a list as CSV (date,
+   account, portal, kind, number, title, amount, currency, file). In the German interface the CSV uses semicolons,
+   decimal commas and German dates, as German spreadsheet programs expect. A file missing from the data folder is
+   marked in the list.
 6. Under **Settings › Fetching › Fetch automatically**, Abgeholt fetches all accounts daily at the time you choose,
    as long as it is running, and catches up on a missed fetch at the next start. After the first successful fetch of
    your first account, the Accounts page offers to turn this on; nothing is on until you do, and turning it on

@@ -1,7 +1,7 @@
 /** Abgeholte Rechnungen und ihre Dateien. Teil von createService (../service.ts). */
 import { readFile } from "node:fs/promises";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { deliveries, invoices } from "../db/schema.ts";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { accounts, deliveries, invoices } from "../db/schema.ts";
 import { resolveInDataDir, safeName } from "../storage.ts";
 import { type Ctx, ServiceError } from "./context.ts";
 
@@ -26,35 +26,69 @@ function invoiceView(c: Ctx, row: typeof invoices.$inferSelect) {
   return { ...rest, deliveries: states };
 }
 
-export function listInvoices(
-  c: Ctx,
-  filter: {
-    recipeId?: string;
-    accountId?: string;
-    documentKind?: string;
-    limit?: number;
-    offset?: number;
-  },
-) {
-  const { db } = c;
-  const where = and(
-    filter.recipeId ? eq(invoices.recipeId, filter.recipeId) : undefined,
-    filter.accountId ? eq(invoices.accountId, filter.accountId) : undefined,
-    filter.documentKind ? eq(invoices.documentKind, filter.documentKind) : undefined,
+export type InvoiceFilter = {
+  recipeId?: string;
+  accountId?: string;
+  documentKind?: string;
+  /** Rechnungsdatum (YYYY-MM-DD), beide Grenzen einschließlich */
+  from?: string;
+  to?: string;
+  /** Teil von Nummer, Titel oder Kontoname, ohne Groß und Klein */
+  q?: string;
+};
+
+/**
+ * Alle Rechnungen, die zum Filter passen, neueste zuerst. Die Suche läuft in JavaScript, weil `lower()` von SQLite
+ * nur ASCII kennt („MÜLLER“ fände „Müller“ nicht).
+ */
+export function matchingInvoices(c: Ctx, filter: InvoiceFilter) {
+  const rows = c.db
+    .select({ invoice: invoices, accountName: accounts.name })
+    .from(invoices)
+    .leftJoin(accounts, eq(accounts.id, invoices.accountId))
+    .where(
+      and(
+        filter.recipeId ? eq(invoices.recipeId, filter.recipeId) : undefined,
+        filter.accountId ? eq(invoices.accountId, filter.accountId) : undefined,
+        filter.documentKind ? eq(invoices.documentKind, filter.documentKind) : undefined,
+        filter.from ? gte(invoices.date, filter.from) : undefined,
+        filter.to ? lte(invoices.date, filter.to) : undefined,
+      ),
+    )
+    .orderBy(desc(invoices.date), desc(invoices.fetchedAt), invoices.id)
+    .all();
+  const q = filter.q?.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.filter(({ invoice, accountName }) =>
+    [invoice.invoiceId, invoice.title, accountName].some((text) => text?.toLowerCase().includes(q)),
   );
+}
+
+/** Summe je Währung in Cent; Rechnungen ohne Betrag zählen nicht mit */
+function sumsOf(rows: ReturnType<typeof matchingInvoices>) {
+  const sums = new Map<string, number>();
+  for (const { invoice } of rows) {
+    if (invoice.total === null) continue;
+    const currency = invoice.currency ?? "EUR";
+    sums.set(currency, (sums.get(currency) ?? 0) + invoice.total);
+  }
+  return [...sums].map(([currency, total]) => ({ currency, total }));
+}
+
+/** Monate und Arten aller Rechnungen: die Auswahl der Filter, auch jenseits der gelieferten Seite */
+function choices(c: Ctx) {
+  const month = sql<string>`substr(${invoices.date}, 1, 7)`;
+  const months = c.db.selectDistinct({ month }).from(invoices).orderBy(desc(month)).all();
+  const kinds = c.db.selectDistinct({ kind: invoices.documentKind }).from(invoices).all();
+  return { months: months.map((m) => m.month), kinds: kinds.map((k) => k.kind) };
+}
+
+export function listInvoices(c: Ctx, filter: InvoiceFilter & { limit?: number; offset?: number }) {
   const limit = filter.limit ?? 100;
   const offset = filter.offset ?? 0;
-  const data = db
-    .select()
-    .from(invoices)
-    .where(where)
-    .orderBy(desc(invoices.date), desc(invoices.fetchedAt))
-    .limit(limit)
-    .offset(offset)
-    .all()
-    .map((row) => invoiceView(c, row));
-  const total = db.select({ n: sql<number>`count(*)` }).from(invoices).where(where).get()?.n ?? 0;
-  return { data, total, limit, offset };
+  const rows = matchingInvoices(c, filter);
+  const data = rows.slice(offset, offset + limit).map(({ invoice }) => invoiceView(c, invoice));
+  return { data, total: rows.length, limit, offset, sums: sumsOf(rows), ...choices(c) };
 }
 
 export function getInvoiceRow(c: Ctx, id: string) {
@@ -68,8 +102,8 @@ export function getInvoice(c: Ctx, id: string) {
   return invoiceView(c, getInvoiceRow(c, id));
 }
 
-function fileName(row: typeof invoices.$inferSelect) {
-  return `${safeName(row.recipeId)}_${row.date}_${safeName(row.invoiceId)}.${row.kind}`;
+export function fileName(row: typeof invoices.$inferSelect) {
+  return `${safeName(row.recipeId)}_${safeName(row.date)}_${safeName(row.invoiceId)}.${row.kind}`;
 }
 
 export async function getInvoiceFile(c: Ctx, id: string) {

@@ -143,13 +143,8 @@ export const MCP_TOOLS: McpTool[] = [
       const accountNames = new Map((await service.listAccounts()).map((a) => [a.id, a.name]));
       const q = search?.toLowerCase();
       const matches = service
-        .listInvoices({ accountId, documentKind, limit: 500 })
-        .data.filter(
-          (i) =>
-            (!from || i.date >= from) &&
-            (!to || i.date <= to) &&
-            (!q || `${i.invoiceId} ${i.title ?? ""}`.toLowerCase().includes(q)),
-        );
+        .listInvoices({ accountId, documentKind, from, to, limit: 500 })
+        .data.filter((i) => !q || `${i.invoiceId} ${i.title ?? ""}`.toLowerCase().includes(q));
       return {
         count: matches.length,
         totalEuro: euros(

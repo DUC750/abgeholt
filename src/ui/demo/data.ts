@@ -240,7 +240,7 @@ export function initialState(): DemoState {
       skipped: status === "ok" ? 4 : 0,
       errors: [],
       log: [
-        "Sitzung geladen",
+        "Anmeldung geprüft",
         "Rechnungen gelesen",
         status === "ok" ? "fertig" : "Anmeldung nötig",
       ],

@@ -101,6 +101,26 @@ curl -s -X POST localhost:4317/api/v1/accounts/<id>/runs \
 curl -s localhost:4317/api/v1/runs/<run-id>
 ```
 
+## Invoices { #rechnungen }
+
+`GET /invoices` lists the documents, newest first, `limit` (at most 500) and `offset` for paging. Filters, all
+optional and combined: `accountId`, `recipeId`, `documentKind`, `from` and `to` (invoice date as `YYYY-MM-DD`, both
+included) and `q` (part of the number, title or account name). `total` and `sums` (cents per currency) count every
+match, not only the page returned; `months` and `kinds` are those of all invoices, for building a filter.
+
+```sh
+curl -s 'localhost:4317/api/v1/invoices?from=2025-01-01&to=2025-12-31'
+```
+
+`GET /invoices/export` takes the same filters and returns every match as a ZIP with the files and a CSV list;
+`language=en` writes the CSV with English headings, commas and ISO dates instead of the German format. A token needs
+the right **Read**, as for the list.
+A browser is refused if another website starts the request, so that a link there cannot start a download.
+
+```sh
+curl -sOJ 'localhost:4317/api/v1/invoices/export?from=2025-01-01&to=2025-12-31'
+```
+
 ## Start date { #startdatum }
 
 `startDate` (`YYYY-MM-DD`) is the first day from which an account fetches invoices. The interface sets it with

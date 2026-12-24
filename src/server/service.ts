@@ -35,6 +35,7 @@ import {
   testRecipe,
 } from "./service/development.ts";
 import { releaseAccount } from "./service/held-invoices.ts";
+import { exportInvoices } from "./service/invoice-export.ts";
 import { getInvoice, getInvoiceFile, listInvoices } from "./service/invoices.ts";
 import {
   deleteMailSettings,
@@ -137,6 +138,7 @@ export function createService(options: ServiceOptions) {
     listInvoices: bind(listInvoices),
     getInvoice: bind(getInvoice),
     getInvoiceFile: bind(getInvoiceFile),
+    exportInvoices: bind(exportInvoices),
     listWebhooks: bind(listWebhooks),
     listTargetTemplates: bind(listTargetTemplates),
     getWebhook: bind(getWebhook),

@@ -8,6 +8,7 @@ import { credentialFields, credentialSourceRoutes, secretNamesOf } from "./crede
 import { type DemoState, daysAgo, initialState, recipes, targetTemplates } from "./data.ts";
 import { delivery, deliveryList } from "./deliveries.ts";
 import { releaseAccount } from "./held-invoices.ts";
+import { invoiceList } from "./invoices.ts";
 import { samplePdf } from "./pdf.ts";
 import { type Body, DemoError, type Route } from "./route.ts";
 import { resetSettings, settingsRoutes } from "./settings.ts";
@@ -40,20 +41,6 @@ function account(id: string): Account {
   return { ...rest, lastRun: run(lastRunId), heldInvoices: null };
 }
 
-const invoice = (i: DemoState["invoices"][number]) => ({
-  ...i,
-  deliveries: state.deliveries
-    .filter((d) => d.invoiceId === i.id)
-    .map(({ id, webhookId, status, attempts, responseStatus, lastError }) => ({
-      id,
-      webhookId,
-      status,
-      attempts,
-      responseStatus,
-      lastError,
-    })),
-});
-
 const webhook = (w: DemoTarget) => {
   const counts: Record<string, number> = {};
   for (const d of state.deliveries.filter((x) => x.webhookId === w.id))
@@ -79,7 +66,7 @@ async function fetchRun(accountId: string): Promise<Run> {
     downloaded: 0,
     skipped: 0,
     errors: [],
-    log: ["Sitzung geladen"],
+    log: ["Anmeldung geprüft"],
     startedAt: now(),
     finishedAt: null,
     prompt: null,
@@ -250,14 +237,7 @@ const routes: Route[] = [
       data: state.runs.filter((r) => r.accountId === decodeURIComponent(m[1] ?? "")).reverse(),
     }),
   ],
-  [
-    "GET",
-    /^\/invoices/,
-    () => ({
-      data: [...state.invoices].sort((a, b) => b.date.localeCompare(a.date)).map(invoice),
-      total: state.invoices.length,
-    }),
-  ],
+  ["GET", /^\/invoices(?:\?(.*))?$/, (m) => invoiceList(state, new URLSearchParams(m[1]))],
   ["GET", /^\/webhooks$/, () => ({ data: state.webhooks.map(webhook), placeholders })],
   ["GET", /^\/target-templates$/, () => ({ data: targetTemplates })],
   ["POST", /^\/webhooks$/, (_, b) => saveWebhook(null, b)],

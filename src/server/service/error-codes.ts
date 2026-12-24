@@ -22,6 +22,7 @@ export const serviceErrorCodes = [
   "email_from_invalid",
   "email_subject_missing",
   "email_to_invalid",
+  "export_too_large",
   "fetch_all_running",
   "invoice_not_found",
   "login_browser_missing",

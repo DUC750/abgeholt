@@ -35,6 +35,7 @@ const texts: Record<ServiceErrorCode, Translate> = {
   email_from_invalid: m.error_email_from_invalid,
   email_subject_missing: m.error_email_subject_missing,
   email_to_invalid: m.error_email_to_invalid,
+  export_too_large: m.error_export_too_large,
   fetch_all_running: m.error_fetch_all_running,
   invoice_not_found: m.error_invoice_not_found,
   login_browser_missing: m.error_login_browser_missing,

@@ -100,7 +100,7 @@ export const RunLog = (props: { account: Account; onClose: () => void }) => {
   );
 };
 
-/** Stand der Anmeldung: API-Token, Sitzung vom …, nicht angemeldet oder Fenster offen */
+/** Stand der Anmeldung: API-Token, zuletzt angemeldet, nicht angemeldet oder Fenster offen */
 export const LoginState = (props: { account: Account; browser: boolean }) => (
   <span class="flex min-w-0 flex-col">
     <Show
