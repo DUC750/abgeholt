@@ -10,8 +10,9 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
 
 ## Regeln
 
-- **API vor Browser.** Hat das Portal eine API mit Rechnungen, wird es ein API-Rezept (`defineApiRecipe`,
-  Token in `secrets`). Sonst ein Browser-Rezept (`defineBrowserRecipe`).
+- **Mail vor API vor Browser.** Kommt die Rechnung als Anhang per Mail, braucht es kein Rezept (Schritt 1). Sonst:
+  Hat das Portal eine API mit Rechnungen, wird es ein API-Rezept (`defineApiRecipe`, Token in `secrets`), sonst ein
+  Browser-Rezept (`defineBrowserRecipe`).
 - **Keine persönlichen Daten im Repo:** keine Kundennummern, Namen, Adressen, Rechnungsnummern, Screenshots
   oder HTML-Mitschnitte des echten Kontos – auch nicht in Kommentaren, Tests oder der README.
 - **Der Agent sieht keine Zugangsdaten.** Zum Erkunden meldet sich der Nutzer im Entwickler-Profil selbst
@@ -49,7 +50,11 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
 
 ## Neues Rezept
 
-1. **Portal prüfen:** Gibt es eine API für Rechnungen (Doku, Entwickler-Einstellungen, Token)? → API-Rezept.
+1. **Portal prüfen, zuerst den Mailweg:** In der Hilfe und den Rechnungseinstellungen des Portals suchen, ob die
+   Rechnung als Anhang per Mail kommt, ggf. erst nach einer Einstellung. Dann den Nutzer auf `docs/weitergabe.md`,
+   „Invoices that arrive by e-mail“, hinweisen und ein Rezept nur bauen, wenn trotzdem eines gewünscht ist. Eine Mail
+   nur mit Link zum Portal zählt nicht.
+   Sonst: Gibt es eine API für Rechnungen (Doku, Entwickler-Einstellungen, Token)? → API-Rezept.
    Liefert sie die Rechnung als PDF, nicht nur Buchungsdaten? Die OpenAPI-Beschreibung kann irren: einen
    Endpunkt erst mit einem echten Abruf glauben; antwortet er nicht, im Dashboard mitschneiden, welchen
    Aufruf das Portal selbst zum Herunterladen nutzt (Cloudflare: `/billing/receipts/…/pdf` statt
@@ -100,7 +105,7 @@ den Weg einmal, das Rezept spielt ihn danach immer gleich ab. Vertrag: `src/reci
    PDF hinter einer URL ohne Download-Dialog: `ctx.fetchFile(url)` lädt sie mit der Sitzung des Kontos
    (`{ status, contentType, bytes }`). Vorbilder: `recipes/global/github/` (Browser), `recipes/global/cloudflare/` (API).
 5. **README.md** daneben: Voraussetzungen (Konto-Art, 2FA, wo die Rechnungen im Portal liegen), was das Rezept
-   liest, am Ende „Last checked: YYYY-MM-DD“ (deutsch „Zuletzt geprüft: JJJJ-MM-TT“). Ein deutsches Rezept nach
+   liest, ob die Rechnung auch per Mail mit Anhang kommt und wo man das einschaltet, am Ende „Last checked: YYYY-MM-DD“ (deutsch „Zuletzt geprüft: JJJJ-MM-TT“). Ein deutsches Rezept nach
    docs/mitwirken.md („Language“) liegt unter `recipes/de/` (Kennung auf `-de`), heißt wie das Portal ohne Land
    (das zeigt der Katalog als Abzeichen) und bekommt eine deutsche README; unter `recipes/global/` ist sie englisch.
    Beschriftungen des Portals so, wie sie dort stehen. Keine persönlichen Daten.

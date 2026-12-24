@@ -169,5 +169,6 @@ Windows and macOS (otherwise the system warns on the first start).
 
 ## Deliberately not in Abgeholt { #bewusst-nicht-in-abgeholt }
 
-- **E-mail import:** Haben already fetches receipts itself via IMAP, with sender approval.
+- **E-mail import:** Haben already fetches receipts itself via IMAP, with sender approval. Without Haben, a mailbox
+  rule [forwards such invoices](weitergabe.md#rechnungen-per-mail) to the bookkeeping.
 - **Reading invoice data, duplicates, archive:** Haben does that.

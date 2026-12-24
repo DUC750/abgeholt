@@ -7,6 +7,14 @@ description: Developing recipes for Abgeholt – from the app with your agent (M
 **An AI agent writes recipes, a program runs them.** The agent explores the portal once, writes down the path as
 code and tests it in the app. After that the recipe runs without AI, the same every month.
 
+## Check e-mail first { #mailweg }
+
+Before you build a recipe, look in the portal's help and billing settings: does the invoice arrive by e-mail as an
+attachment, perhaps after switching on a setting? Then no recipe is needed;
+[a mailbox rule forwards it](weitergabe.md#rechnungen-per-mail). An e-mail that only links to the portal doesn't
+count. The order is: e-mail, then API, then browser. If you build a recipe anyway, its README says that the invoice
+also comes by e-mail and where to switch it on.
+
 ## Two types { #zwei-arten }
 
 | Type | When | How | Example |
@@ -93,7 +101,8 @@ The repo has two skills under `.agents/skills/` (for Claude Code also under `.cl
 
 1. `bun run browser` starts the developer profile. Sign in to netcup there.
 2. Tell your agent: “Write a recipe for netcup.”
-3. The agent checks whether there is an API with invoices. If not, it explores the way to the invoices in the
+3. The agent first checks whether the invoice [comes by e-mail](#mailweg), then whether there is an API with
+   invoices. If neither, it explores the way to the invoices in the
    profile and looks at the login page in an empty browser. It never sees your credentials.
 4. It writes `recipes/global/netcup/recipe.ts` and a README, adds an account in Abgeholt, takes over your session from
    the profile (`bun scripts/session-from-profile.ts <Konto-ID> netcup.de`), fetches and checks the PDFs.
