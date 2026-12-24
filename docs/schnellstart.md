@@ -96,6 +96,11 @@ host or origin). All data is in the data folder: from source `data/`, as an app
 
 Back up the data folder as a whole; without `secret.key` the stored logins are lost, the invoices are not.
 
+On Linux and macOS, Abgeholt creates the data folder with `700`, so only your account can read it, and at start
+tightens its own folder if it is more open. A folder you set with `ABGEHOLT_DATA`, or one reached through a link at the
+usual place, may be shared, so Abgeholt leaves an existing one as it is; if other accounts have access, it prints the
+`chmod 700` command instead.
+
 ## Settings { #einstellungen }
 
 | Environment variable | Default | Purpose |

@@ -22,7 +22,7 @@ import { getEmbedded, unpackMigrations, unpackPlaywright } from "./embedded.ts";
 import { install, uninstall } from "./install.ts";
 import { showNotification } from "./notify.ts";
 import { isServiceRunning, openCommand } from "./open.ts";
-import { appDataDir } from "./paths.ts";
+import { appDataDir, prepareDataDir } from "./paths.ts";
 import { targetTemplatesFrom } from "./targets.ts";
 import { moveLegacyFolders } from "./upgrade.ts";
 import { openAs } from "./window.ts";
@@ -60,7 +60,10 @@ if (command === undefined && (await isServiceRunning(port))) {
 /** Aus dem Repo: Ordner neben dem Code; in der App: alles eingebettet, Daten im Ordner des Systems */
 async function loadConfig(): Promise<AppConfig> {
   const root = join(import.meta.dirname, "../..");
-  const dataDir = process.env.ABGEHOLT_DATA ?? (embedded ? appDataDir() : join(root, "data"));
+  const ownDir = embedded ? appDataDir() : join(root, "data");
+  const dataDir = process.env.ABGEHOLT_DATA ?? ownDir;
+  // Vor allem, was darin anlegt: sonst entsteht der Ordner nebenbei mit den Rechten der umask
+  await prepareDataDir(dataDir, ownDir);
   // Ordner älterer Versionen umbenennen, bevor etwas darin entpackt wird
   await moveLegacyFolders(dataDir);
   // In der App zuerst Playwright entpacken: findBrowser braucht es schon
