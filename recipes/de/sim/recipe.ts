@@ -90,10 +90,16 @@ export default defineBrowserRecipe({
     return step("Rechnungen prüfen", () => toInvoices(entries, since));
   },
 
-  async download({ step, fetchFile }, invoice) {
+  async download({ page, step, fetchFile }, invoice) {
     const { path } = invoice.data as SimInvoiceData;
-    const file = await step("Rechnung herunterladen", () => fetchFile(path));
-    if (file.status !== 200) throw new Error(`HTTP ${file.status}`);
+    const file = await step("Rechnung herunterladen", async () => {
+      const answer = await fetchFile(path);
+      if (answer.status !== 200) throw new Error(`HTTP ${answer.status}`);
+      if (!answer.contentType.includes("text/html")) return answer;
+      // Eine Seite statt der Datei: ohne Sitzung die Login-Seite, sonst ein Fehler des Portals
+      if (!(await openInvoices(page))) throw new LoginRequiredError("Nicht bei sim.de angemeldet");
+      throw new Error("Die Antwort ist kein PDF");
+    });
     return { bytes: file.bytes, filename: `sim-${invoice.date}.pdf` };
   },
 });
