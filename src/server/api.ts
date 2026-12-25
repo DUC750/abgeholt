@@ -12,6 +12,7 @@ import { registerInvoices } from "./api/invoices.ts";
 import { registerRecipes } from "./api/recipes.ts";
 import { registerRuns } from "./api/runs.ts";
 import { registerSettings } from "./api/settings.ts";
+import { registerUpdate } from "./api/update.ts";
 import { registerWebhooks } from "./api/webhooks.ts";
 import { UnreadableSecretError } from "./secrets.ts";
 import { type Service, ServiceError } from "./service.ts";
@@ -56,6 +57,7 @@ export function createApi(service: Service) {
   registerInvoices(api, service);
   registerWebhooks(api, service);
   registerSettings(api, service);
+  registerUpdate(api, service);
   registerAccess(api, service);
 
   api.doc31("/openapi.json", {

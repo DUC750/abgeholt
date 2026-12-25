@@ -26,6 +26,7 @@ export type TokenScope = AccessToken["scopes"][number];
 export type Schedule = Awaited<ReturnType<Service["getSchedule"]>>;
 export type RecipeTest = Awaited<ReturnType<Service["testRecipe"]>>;
 export type RecipeSubmission = Awaited<ReturnType<Service["getSubmission"]>>;
+export type UpdateStatus = Awaited<ReturnType<Service["getUpdateStatus"]>>;
 export type WindowSettings = Awaited<ReturnType<Service["getWindowSettings"]>>;
 
 export type MailSettings = NonNullable<Awaited<ReturnType<Service["getMailSettings"]>>>;
@@ -190,6 +191,9 @@ export const api = {
   windowSettings: () => call<WindowSettings>("GET", "/settings/window"),
   saveWindowSettings: (open: WindowSettings["open"]) =>
     call<WindowSettings>("PUT", "/settings/window", { open }),
+  updateStatus: () => call<UpdateStatus>("GET", "/settings/update"),
+  saveUpdateSettings: (enabled: boolean) =>
+    call<UpdateStatus>("PUT", "/settings/update", { enabled }),
   schedule: () => call<Schedule>("GET", "/settings/schedule"),
   saveSchedule: (enabled: boolean, time: string) =>
     call<Schedule>("PUT", "/settings/schedule", { enabled, time }),

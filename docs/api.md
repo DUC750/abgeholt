@@ -90,6 +90,8 @@ the complete description as OpenAPI 3.1 under `/api/v1/openapi.json`.
 | `POST /settings/smtp/test` | Send a test e-mail to the account's own address |
 | `GET /settings/schedule` | Fetch automatically: on or off (`enabled`), `time`, last run (`lastRun`) |
 | `PUT /settings/schedule` | Set up automatic fetching |
+| `GET /settings/update` | Newer version, if released (`newer`), and whether Abgeholt asks for it (`enabled`) |
+| `PUT /settings/update` | Switch the hint about new versions on or off |
 | `GET /settings/window` | Open as window or tab (`open`), browser found, whether Abgeholt runs as an app (`local`) |
 | `PUT /settings/window` | Set open as window (`app`) or tab (`browser`) |
 

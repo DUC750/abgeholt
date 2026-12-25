@@ -224,6 +224,7 @@ export const settingsRoutes: Route[] = [
   ["POST", /^\/settings\/smtp\/test$/, refuse("In der Demo werden keine Mails gesendet")],
   ["GET", /^\/settings\/window$/, () => ({ open: "app", browser: null, local: true })],
   ["PUT", /^\/settings\/window$/, refuse("In der Demo öffnet sich die Oberfläche im Browser")],
+  ["GET", /^\/settings\/update$/, () => ({ supported: false, enabled: false, newer: null })],
   ["GET", /^\/settings\/schedule$/, () => schedule],
   [
     "PUT",

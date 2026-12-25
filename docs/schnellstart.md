@@ -30,8 +30,14 @@ Abgeholt. AppImageLauncher or Gear Lever add it to the start menu and update it 
 runs while you use it, not from login. For that, run `./abgeholt-x86_64.AppImage install` instead: it sets
 Abgeholt up like the plain file above, you no longer need the AppImage, and updates work as described below.
 
-**Update:** download the new file and run `install` again. It replaces the running version and restarts it;
+**Update:** when a newer release is out, Abgeholt shows “New version” with a link to it in the sidebar and under
+**Settings › About**; it never installs anything itself. Download the new file and run `install` again. It replaces the running version and restarts it;
 accounts, invoices and settings stay.
+
+For that hint, the app asks GitHub for the latest release at most once a day, starting right after its first start:
+one anonymous `GET https://api.github.com/repos/Speicherstadt/abgeholt/releases/latest`, without account, identifier
+or your version number (GitHub sees your IP address, as with any request). Switch it off under **Settings › About ›
+Tell me about new versions**. Run from source, Abgeholt doesn't ask.
 
 For the portals, Abgeholt needs an installed **Google Chrome, Microsoft Edge, Brave or Chromium** (not as a Flatpak
 or Snap). The file isn't signed yet for Windows and macOS: the system warns you on the first start.

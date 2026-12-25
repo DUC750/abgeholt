@@ -14,6 +14,7 @@ import { Invoices } from "./pages/Invoices.tsx";
 import { Recipes } from "./pages/Recipes.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { m } from "./paraglide/messages.js";
+import { UpdateLink, watchUpdate } from "./update.tsx";
 
 // i18n-ignore: Produktname
 const PRODUCT = "Abgeholt";
@@ -79,6 +80,7 @@ const Sidebar = () => (
       <p class="px-1 text-mini text-muted-foreground tabular-nums" translate="no">
         {PRODUCT} {__APP_VERSION__}
       </p>
+      <UpdateLink class="px-1 text-mini" />
     </div>
   </nav>
 );
@@ -109,6 +111,7 @@ const TabBar = () => (
 
 export const App = () => {
   onSettled(watchOverview);
+  onSettled(watchUpdate);
   createEffect(
     () => sections.find((b) => b.id === section())?.name(),
     (name) => {

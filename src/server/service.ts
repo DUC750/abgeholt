@@ -64,6 +64,7 @@ import {
   testSmtp,
 } from "./service/smtp.ts";
 import { getSubmission, startSubmission } from "./service/submission.ts";
+import { checkForUpdateIfDue, getUpdateStatus, saveUpdateSettings } from "./service/update.ts";
 import {
   countExisting,
   createWebhook,
@@ -162,5 +163,8 @@ export function createService(options: ServiceOptions) {
     runScheduleIfDue: bind(runScheduleIfDue),
     getWindowSettings: bind(getWindowSettings),
     saveWindowSettings: bind(saveWindowSettings),
+    getUpdateStatus: bind(getUpdateStatus),
+    saveUpdateSettings: bind(saveUpdateSettings),
+    checkForUpdateIfDue: bind(checkForUpdateIfDue),
   };
 }

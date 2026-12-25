@@ -6,6 +6,7 @@ import { LanguagePicker } from "../language-picker.tsx";
 import { goTo, part } from "../navigation.ts";
 import { m } from "../paraglide/messages.js";
 import { ThemePicker } from "../theme-picker.tsx";
+import { UpdateSettings } from "../update.tsx";
 import { Access } from "./Access.tsx";
 import { MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
 import { createMailboxHost, createMailboxTest } from "./mailbox-state.ts";
@@ -102,6 +103,7 @@ const AboutPanel = () => (
       <p class="tabular-nums" translate="no">
         {m.version({ version: __APP_VERSION__ })}
       </p>
+      <UpdateSettings />
       <ul class="flex flex-col gap-1.5">
         <For each={LINKS}>
           {(l) => (

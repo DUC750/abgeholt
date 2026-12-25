@@ -61,6 +61,8 @@ export interface ServiceOptions {
   cipher: Cipher;
   browser?: BrowserSettings;
   fetch?: typeof fetch;
+  /** Eigene Version, für den Hinweis auf eine neuere (update.ts); ohne sie wird nicht gefragt */
+  version?: string;
   now?: () => Date;
   /** Login-Fenster; in Tests ersetzbar */
   interactiveLogin?: typeof interactiveLogin;

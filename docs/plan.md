@@ -155,6 +155,8 @@ Windows, macOS). It contains server, interface, recipes, destination templates a
   otherwise Playwright's Chromium. Browsers as a Flatpak or Snap can't be remote-controlled; for the interface
   window, a Flatpak is enough too, after Playwright's Chromium (under Wayland a Flatpak reports its own app ID, and
   the taskbar then shows its icon).
+- Hint about new versions: at most one anonymous request a day to the GitHub releases, can be switched off; nothing
+  is installed automatically ([details](schnellstart.md)).
 - “Fetch automatically” schedule (daily at a set time, missed fetches caught up at start) and desktop notifications
   with built-in tools (`notify-send`, toast via PowerShell, `osascript`) when an account needs a sign-in or code.
 

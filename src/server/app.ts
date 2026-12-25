@@ -13,6 +13,7 @@ import {
   loadCredentialSources,
 } from "./credential-sources.ts";
 import { openDb } from "./db/index.ts";
+import { getEmbedded } from "./embedded.ts";
 import { loadCipher } from "./secrets.ts";
 import { createService } from "./service.ts";
 import { loadTargetTemplates, type TargetTemplate, type TargetTemplateError } from "./targets.ts";
@@ -45,6 +46,10 @@ export interface AppConfig {
   allowedHosts?: string[];
   browser?: BrowserSettings;
   fetch?: typeof fetch;
+  /** Vorgabe: die Version der App als eine Datei; aus dem Repo keine, dann gibt es keinen Hinweis auf neue */
+  version?: string;
+  /** Uhr, in Tests ersetzbar */
+  now?: () => Date;
   /** Takt, in dem fällige Zustellungen abgearbeitet werden; 0 schaltet ihn aus (Tests). */
   deliveryIntervalMs?: number;
 }
@@ -83,6 +88,8 @@ export async function createApp(config: AppConfig) {
     browser: config.browser,
     fetch: config.fetch,
     notify: config.notify,
+    version: config.version ?? getEmbedded()?.version,
+    now: config.now,
   });
 
   // Eigene Rezepte aus dem Datenordner (von dir oder deinem Agenten), über den eingebauten
@@ -121,12 +128,18 @@ export async function createApp(config: AppConfig) {
       : null;
   if (scheduleTimer) void service.runScheduleIfDue().catch(console.error);
 
+  // Hinweis auf eine neue Version: gefragt wird höchstens einmal am Tag (update.ts)
+  const checkForUpdate = () => void service.checkForUpdateIfDue().catch(console.error);
+  const updateTimer = interval > 0 ? setInterval(checkForUpdate, 3600_000) : null;
+  if (updateTimer) checkForUpdate();
+
   return {
     app,
     service,
     async close() {
       if (timer) clearInterval(timer);
       if (scheduleTimer) clearInterval(scheduleTimer);
+      if (updateTimer) clearInterval(updateTimer);
       await service.idle();
       await service.closeAllPortals();
       db.$client.close();
