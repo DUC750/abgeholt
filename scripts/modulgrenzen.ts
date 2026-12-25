@@ -16,6 +16,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
+import { runnableSource } from "../src/recipe/normalized-source.ts";
 
 export type Fund = { datei: string; zeile: number; ziel: string; regel: string };
 
@@ -42,9 +43,11 @@ function aufloesen(datei: string, ziel: string): string {
 /** Reine Funktionen ohne Imports, die auch die Oberfläche als Code nutzen darf */
 const RECIPE_PATH = "src/recipe/recipe-path.ts";
 
-export function pruefeDatei(datei: string, text: string): Fund[] {
+const LOADS_CODE = "Rezepte laden keinen Code über import() ohne festen Pfad oder require()";
+
+function pruefeText(datei: string, text: string, imports = importe(text)): Fund[] {
   const funde: Fund[] = [];
-  for (const imp of importe(text)) {
+  for (const imp of imports) {
     const ziel = aufloesen(datei, imp.ziel);
     const fund = (regel: string) => funde.push({ datei, zeile: imp.zeile, ziel: imp.ziel, regel });
     const projekt =
@@ -76,11 +79,33 @@ export function pruefeDatei(datei: string, text: string): Fund[] {
         datei,
         zeile: text.slice(0, m.index).split("\n").length,
         ziel: m[0],
-        regel: "Rezepte laden keinen Code über import() ohne festen Pfad oder require()",
+        regel: LOADS_CODE,
       });
     }
   }
   return funde;
+}
+
+/**
+ * Rezepte zusätzlich so, wie sie ausgeführt werden (normalized-source.ts). Was nur dort auffällt, trägt die Zeile 1.
+ */
+export function pruefeDatei(datei: string, text: string): Fund[] {
+  const funde = pruefeText(datei, text);
+  if (!datei.startsWith("recipes/")) return funde;
+  const run = runnableSource(text);
+  const ausgefuehrt = [
+    ...pruefeText(
+      datei,
+      run.code,
+      run.imports.map((ziel) => ({ ziel, zeile: 1, nurTyp: false })),
+    ),
+    ...run.loaders.map((ziel) => ({ datei, zeile: 1, ziel, regel: LOADS_CODE })),
+  ];
+  const bekannt = new Set(funde.map((f) => f.regel));
+  return [
+    ...funde,
+    ...ausgefuehrt.filter((f) => !bekannt.has(f.regel)).map((f) => ({ ...f, zeile: 1 })),
+  ];
 }
 
 /**

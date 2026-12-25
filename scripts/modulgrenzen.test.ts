@@ -88,6 +88,48 @@ describe("Rezepte ohne versteckten Code (GHSA-grff-jm39-4mvf)", () => {
     expect(regeln("src/server/x.ts", "await import(name);")).toEqual([]);
   });
 
+  it("sieht import() und require() auch mit Leerzeichen, Kommentar oder Umbruch davor, auch unter anderem Namen", () => {
+    const datei = "recipes/de/x/recipe.ts";
+    for (const code of [
+      "await import (name);",
+      "await import/**/(name);",
+      "await import\n(name);",
+      "require ('./helper.js');",
+      "const r = import.meta.require; r('./helper.js');",
+      "const q = require; q('./helper.js');",
+      'await import ("../../../src/server/secrets.ts");',
+      'import/**/"node:fs";',
+    ]) {
+      expect(regeln(datei, code), code).not.toEqual([]);
+    }
+  });
+
+  it("sieht require als Wert, CommonJS und Namen in Anführungszeichen", () => {
+    const datei = "recipes/de/x/recipe.ts";
+    for (const code of [
+      'require.call(null, "./helper.js");',
+      "laden(require);",
+      'const [r] = [require]; r("./helper.js");',
+      'const { require: r } = module; r("./helper.js"); module.exports = {};',
+      'x(); import { "a b" as b } from "../../../src/server/secrets.ts"; b;',
+    ]) {
+      expect(regeln(datei, code), code).not.toEqual([]);
+    }
+  });
+
+  it("meldet nichts bei diesen Wörtern in Text, Regex und Kommentar", () => {
+    const datei = "recipes/de/x/recipe.ts";
+    for (const code of [
+      "export const muster = /(?:require|need)s? login/;",
+      'export const hinweis = "Portal meldet: require 2FA";',
+      "// Kein import.meta nötig\nexport const x = 1;",
+      "export const hilfe = \"So geht es:\\nexport 'Alle Rechnungen' wählen\";",
+      "export async function f(x) { await using y = x; }",
+    ]) {
+      expect(regeln(datei, code), code).toEqual([]);
+    }
+  });
+
   it("Rezeptordner enthalten nur recipe.ts und README.md, auch bei anderer Schreibung von recipes/", () => {
     expect(
       pruefeRezeptdateien([
