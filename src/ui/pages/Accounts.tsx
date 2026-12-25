@@ -36,7 +36,7 @@ type AccountFormState = { account: Account | null; recipeId?: string };
 
 export const Accounts = () => {
   const recipes = createMemo(() => api.recipes());
-  const accounts = createMemo(() => api.accounts());
+  const accounts = createMemo<Account[]>(keepOnError(api.accounts));
   const order = createMemo<string[]>((previous) => accountOrder(accounts(), previous));
   const sorted = () => order().flatMap((id) => accounts().find((a) => a.id === id) ?? []);
   const targets = createMemo(() => api.webhooks().then((r) => r.data));
@@ -233,8 +233,23 @@ function answerQuestion(
 }
 
 /**
+ * Scheitert ein Nachladen, bleibt der letzte Stand: Sonst nähme die Fehlergrenze die Seite samt offenen Dialogen und
+ * Eingaben weg. Nur das erste Laden zeigt den Fehler.
+ */
+function keepOnError<T>(load: () => Promise<T>) {
+  return (previous: T | undefined) =>
+    load().catch((error: unknown) => {
+      if (previous === undefined) throw error;
+      return previous;
+    });
+}
+
+/** So oft fragt die offene Liste ohne laufenden Abruf nach: Zeitplan, API und MCP starten auch von sich aus */
+const IDLE_POLL_MS = 5000;
+
+/**
  * Solange ein Abruf läuft, auf dich wartet, das Login-Fenster offen ist oder „Alle abrufen“ läuft: jede Sekunde
- * nachfragen. `start()` schaltet das sofort ein, etwa direkt nach „Abrufen“.
+ * nachfragen, sonst alle paar Sekunden. `start()` schaltet das schnelle sofort ein, etwa direkt nach „Abrufen“.
  */
 function watchAccounts(accounts: Accessor<Account[]>, reload: () => void) {
   let active = false;
@@ -244,11 +259,18 @@ function watchAccounts(accounts: Accessor<Account[]>, reload: () => void) {
       active = list.some(isBusy);
     },
   );
+  const busy = () => active || overview().fetchingAll;
   onSettled(() => {
-    const timer = setInterval(() => {
-      if (active || overview().fetchingAll) reload();
+    const fast = setInterval(() => {
+      if (busy()) reload();
     }, 1000);
-    return () => clearInterval(timer);
+    const idle = setInterval(() => {
+      if (!busy()) reload();
+    }, IDLE_POLL_MS);
+    return () => {
+      clearInterval(fast);
+      clearInterval(idle);
+    };
   });
   return {
     start: () => {

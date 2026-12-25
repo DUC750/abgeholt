@@ -15,7 +15,7 @@ interface SmartmobilInvoiceData {
 export default defineBrowserRecipe({
   id: "smartmobil-de",
   name: "smartmobil.de",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: `${BASE}/`,
 
   async isLoggedIn({ page }) {
@@ -24,7 +24,7 @@ export default defineBrowserRecipe({
     return new URL(page.url()).pathname === "/mytariff/invoice/showAll";
   },
 
-  async listInvoices({ page, step }) {
+  async listInvoices({ page, step }, { since }) {
     await step("Rechnungen öffnen", async () => {
       await page.goto(INVOICES);
       await page
@@ -43,19 +43,27 @@ export default defineBrowserRecipe({
         })),
       ),
     );
-    return entries.flatMap((entry) => {
-      const m = entry.summary.match(/Rechnung vom (\d{2})\.(\d{2})\.(\d{4})/);
-      if (!m || !entry.path) return [];
-      const id = entry.path.split("/").pop() ?? entry.path;
-      return [
-        {
-          id,
-          date: `${m[3]}-${m[2]}-${m[1]}`,
-          title: `smartmobil Rechnung ${m[2]}/${m[3]}`,
-          data: { path: entry.path } satisfies SmartmobilInvoiceData,
-        },
-      ];
-    });
+    return step("Rechnungen prüfen", () =>
+      entries.flatMap((entry) => {
+        if (!entry.summary.includes("Rechnung vom")) return [];
+        const m = entry.summary.match(/Rechnung vom (\d{2})\.(\d{2})\.(\d{4})/);
+        if (!m) throw new Error("Rechnung ohne lesbares Datum");
+        const date = `${m[3]}-${m[2]}-${m[1]}`;
+        if (!entry.path) {
+          if (date < since) return [];
+          throw new Error(`Rechnung vom ${m[1]}.${m[2]}.${m[3]} ohne Link „Rechnung“`);
+        }
+        const id = entry.path.split("/").pop() ?? entry.path;
+        return [
+          {
+            id,
+            date,
+            title: `smartmobil Rechnung ${m[2]}/${m[3]}`,
+            data: { path: entry.path } satisfies SmartmobilInvoiceData,
+          },
+        ];
+      }),
+    );
   },
 
   async download({ step, fetchFile }, invoice) {

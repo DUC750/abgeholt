@@ -43,3 +43,7 @@ export function serverStart(
   const box = saved?.source === "mailbox" && !saved.serverFromMailbox ? saved : null;
   return { host: box?.host ?? "", port: box?.port ? String(box.port) : "" };
 }
+
+/** Beim Postfach ohne Vorlage ein anderer als der gespeicherte Server? Dann verlangt der Server das Passwort neu */
+export const isNewServer = (host: string, saved: SmtpSettings | null) =>
+  host.trim().toLowerCase() !== serverStart("mailbox", saved).host.toLowerCase();

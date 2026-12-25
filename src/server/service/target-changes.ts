@@ -30,6 +30,17 @@ const changedEntries = (next: Record<string, string>, stored: Record<string, str
   );
 };
 
+/** Schema, Host und Port; eine gespeicherte Adresse, die sich nicht lesen lässt, gilt als anderer Server */
+const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : null);
+
+/** Zeigt die neue Adresse auf einen anderen Server? Dann gehen gespeicherte Header-Werte (oft ein Token) nicht mit. */
+export const serverChanged = (stored: string, next: string | undefined) =>
+  next !== undefined && originOf(next) !== originOf(stored);
+
+/** Soll ein gespeicherter Wert bleiben (Name ohne neuen Wert)? */
+export const keepsStored = (stored: Record<string, string>, next: Record<string, string> = {}) =>
+  Object.keys(stored).some((name) => next[name] === "");
+
 /** `headers` sind die entschlüsselten gespeicherten Werte; sie verlassen den Server nicht. */
 export function changedOnly<T extends Fields>(
   row: typeof webhooks.$inferSelect,

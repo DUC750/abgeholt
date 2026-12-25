@@ -98,17 +98,25 @@ async function loadConfig(): Promise<AppConfig> {
   };
 }
 
-const config = await loadConfig();
-const { app, service, close } = await createApp(config);
-
+/**
+ * Zuerst der Port, dann der Datenordner: Ein zweiter Start neben dem laufenden Dienst (--background aus Autostart oder
+ * `open`) scheitert hier, bevor er dessen Abrufe als abgebrochen beendet oder selbst abholt und zustellt. Anfragen,
+ * die schon jetzt kommen, warten auf die App.
+ */
+const ready = Promise.withResolvers<Awaited<ReturnType<typeof createApp>>["app"]>();
 const hostname = process.env.ABGEHOLT_HOST ?? "127.0.0.1";
 const server = Bun.serve({
   hostname,
   port: Number(port),
-  fetch: app.fetch,
+  fetch: async (request, bun) => (await ready.promise).fetch(request, bun),
   // Ein Abruf über den Browser kann dauern; die UI fragt den Stand ohnehin nach
   idleTimeout: 60,
 });
+
+const config = await loadConfig();
+const { app, service, close } = await createApp(config);
+ready.resolve(app);
+
 console.log(
   `Abgeholt läuft auf http://${hostname === "127.0.0.1" ? "localhost" : hostname}:${server.port}`,
 );

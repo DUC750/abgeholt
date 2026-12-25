@@ -1,10 +1,8 @@
 /** Abrufe: Rezept ausführen, Rechnungen speichern, Fragen an den Nutzer. Teil von createService (../service.ts). */
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { executeRecipe } from "../../recipe/execute.ts";
-import { waitForCode } from "../../recipe/mail-code.ts";
 import { type RunTexts, runTexts } from "../../recipe/run-texts.ts";
 import { accounts, invoices, runs } from "../db/schema.ts";
-import { imapSource } from "../mail.ts";
 import { UnreadableSecretError } from "../secrets.ts";
 import { storeInvoiceFile } from "../storage.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
@@ -12,32 +10,12 @@ import { type Ctx, LOGIN_KEYS, runView, ServiceError } from "./context.ts";
 import { resolveAccountCredentials } from "./credential-sources.ts";
 import { processDueDeliveries } from "./deliveries.ts";
 import { holdsInvoices, questionNoticeOnce } from "./held-invoices.ts";
-import { mailboxForUse } from "./mail.ts";
+import { abortedResult, abortReason } from "./run-abort.ts";
+import { askCodeFor, mailCodeFor, notifyAccount } from "./run-prompts.ts";
+import { defaultSince } from "./run-window.ts";
 import { enqueueDeliveries } from "./webhooks.ts";
 
 type AccountRow = ReturnType<typeof accountRow>;
-
-/**
- * Beginn eines Abrufs ohne ausdrückliches `since`: beim ersten Abruf das Startdatum des Kontos (ohne Startdatum ein
- * Jahr zurück), danach 31 Tage vor dem letzten erfolgreichen Abruf, aber nie vor dem Startdatum.
- */
-function defaultSince(c: Ctx, account: AccountRow): string {
-  const { db, now } = c;
-  const lastOk = db
-    .select({ startedAt: runs.startedAt })
-    .from(runs)
-    .where(and(eq(runs.accountId, account.id), eq(runs.status, "ok")))
-    .orderBy(desc(runs.startedAt))
-    .limit(1)
-    .get();
-  if (!lastOk && account.startDate) return account.startDate;
-  const d = new Date(lastOk ? lastOk.startedAt : now());
-  // Nach einem erfolgreichen Abruf 31 Tage zurück (Rechnungen erscheinen manchmal verspätet),
-  // beim ersten Abruf ein Jahr; schon Abgeholtes überspringt der Abruf ohnehin
-  d.setUTCDate(d.getUTCDate() - (lastOk ? 31 : 365));
-  const since = d.toISOString().slice(0, 10);
-  return account.startDate && account.startDate > since ? account.startDate : since;
-}
 
 type Recipe = ReturnType<Ctx["recipeOrThrow"]>;
 type ExecuteOptions = Parameters<typeof executeRecipe>[0];
@@ -51,7 +29,12 @@ type Scope = {
   recipe: Recipe;
   since: string;
   log: string[];
+  signal: AbortSignal;
+  done?: boolean;
 };
+
+/** Obergrenze eines Abrufs: großzügig, denn ein erster Abruf lädt ein Jahr und wartet je Code bis zu 10 Minuten */
+const RUN_TIMEOUT_MS = 2 * 3600_000;
 
 /** Startet einen Abruf im Hintergrund und gibt ihn sofort zurück. */
 export async function startRun(c: Ctx, accountId: string, input: { since?: string } = {}) {
@@ -74,11 +57,21 @@ export async function startRun(c: Ctx, accountId: string, input: { since?: strin
       status: "running",
       since,
       startedAt: iso(),
+      gapRule: true,
     })
     .run();
-  const task = executeRun(c, { id, accountId, account, recipe, since, log: [] }).finally(() =>
-    running.delete(accountId),
+  const abort = new AbortController();
+  const timer = setTimeout(
+    () => abort.abort(abortReason("run_timeout")),
+    c.options.runTimeoutMs ?? RUN_TIMEOUT_MS,
   );
+  c.state.aborts.set(accountId, abort);
+  const scope = { id, accountId, account, recipe, since, log: [], signal: abort.signal };
+  const task = executeRun(c, scope).finally(() => {
+    clearTimeout(timer);
+    c.state.aborts.delete(accountId);
+    running.delete(accountId);
+  });
   running.set(accountId, task);
   return getRun(c, id);
 }
@@ -89,7 +82,7 @@ async function executeRun(c: Ctx, scope: Scope) {
   const result = await runRecipe(c, scope).catch((error: unknown) =>
     failedResult(error, runTexts(scope.recipe.id)),
   );
-  finishRun(c, scope, result);
+  finishRun(c, scope, scope.signal.aborted ? abortedResult(scope, result) : result);
 }
 
 async function runRecipe(c: Ctx, scope: Scope) {
@@ -108,6 +101,7 @@ async function runRecipe(c: Ctx, scope: Scope) {
     askCode: askCodeFor(c, scope.id, runTexts(scope.recipe.id)),
     mailCode: mailCodeFor(c, scope.log, runTexts(scope.recipe.id)),
     log: logFor(c, scope),
+    signal: scope.signal,
     fetch: c.options.fetch,
     onInvoice: storeInvoiceFor(c, scope, known),
   });
@@ -144,79 +138,11 @@ function knownInvoiceIds(c: Ctx, recipeId: string) {
   );
 }
 
-function setStatus(c: Ctx, runId: string, status: "running" | "waiting") {
-  c.db.update(runs).set({ status }).where(eq(runs.id, runId)).run();
-}
-
-/** Frage an den Nutzer (Dialog in der UI); der Abruf steht so lange auf „waiting“ */
-function askCodeFor(c: Ctx, runId: string, t: RunTexts): ExecuteOptions["askCode"] {
-  const { prompts } = c.state;
-  return (label, signal) =>
-    new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(
-        () => {
-          prompts.delete(runId);
-          setStatus(c, runId, "running");
-          reject(new Error(t.noAnswer(label)));
-        },
-        c.options.askTimeoutMs ?? 10 * 60_000,
-      );
-      signal.addEventListener("abort", () => {
-        clearTimeout(timer);
-        prompts.delete(runId);
-        reject(new Error(t.aborted));
-      });
-      prompts.set(runId, {
-        id: crypto.randomUUID(),
-        kind: "code",
-        label,
-        answer: (code) => {
-          clearTimeout(timer);
-          prompts.delete(runId);
-          setStatus(c, runId, "running");
-          resolve(code);
-        },
-      });
-      setStatus(c, runId, "waiting");
-      notifyAccount(c, runId, `Code nötig: ${label}`);
-    });
-}
-
-/** Desktop-Meldung für den Abruf `runId`, mit dem Namen des Kontos */
-function notifyAccount(c: Ctx, runId: string, text: string) {
-  if (!c.options.notify) return;
-  const row = c.db
-    .select({ name: accounts.name })
-    .from(runs)
-    .innerJoin(accounts, eq(accounts.id, runs.accountId))
-    .where(eq(runs.id, runId))
-    .get();
-  c.options.notify(`Abgeholt: ${row?.name ?? "Konto"}`, text);
-}
-
-/** Code aus dem hinterlegten Postfach; null ohne Postfach oder bei einem Fehler (dann fragt der Abruf) */
-export function mailCodeFor(c: Ctx, log: string[], t: RunTexts): ExecuteOptions["mailCode"] {
-  return async (mailOptions, signal) => {
-    // Etwas vor jetzt: die Mail kann schon unterwegs sein, und die Uhren gehen auseinander
-    const since = new Date(c.now().getTime() - 60_000);
-    try {
-      // Bei Microsoft erneuert das ein abgelaufenes Access-Token; scheitert das, steht die Meldung im Protokoll
-      const mail = await mailboxForUse(c);
-      if (!mail) return null;
-      return await waitForCode((c.options.mailSource ?? imapSource)(mail), mailOptions, {
-        since,
-        signal,
-      });
-    } catch (error) {
-      log.push(`✉ ${t.mailbox(error instanceof Error ? error.message : String(error))}`);
-      return null;
-    }
-  };
-}
-
 /** Protokollzeile, sofort am Abruf gespeichert */
 function logFor(c: Ctx, scope: Scope): ExecuteOptions["log"] {
   return (line) => {
+    // Ein abgebrochenes Rezept kann noch weiterlaufen; der beendete Abruf ändert sich nicht mehr
+    if (scope.done) return;
     scope.log.push(line);
     c.db
       .update(runs)
@@ -275,6 +201,7 @@ function failedResult(error: unknown, t: RunTexts): ExecuteResult {
 }
 
 function finishRun(c: Ctx, scope: Scope, result: ExecuteResult) {
+  scope.done = true;
   c.state.prompts.delete(scope.id);
   c.db
     .update(runs)
@@ -289,6 +216,8 @@ function finishRun(c: Ctx, scope: Scope, result: ExecuteResult) {
     })
     .where(eq(runs.id, scope.id))
     .run();
+  // Beim Beenden keine Meldungen und keine Zustellungen mehr; fällige holt der nächste Start nach
+  if (c.state.shuttingDown) return;
   if (result.downloaded > 0) void processDueDeliveries(c).catch(console.error);
   // Steht die Frage „An die Ziele senden?“ (#84) und wurde noch nicht gemeldet: einmal je Konto melden
   const notice = questionNoticeOnce(c, scope.accountId);
@@ -350,6 +279,7 @@ export function startAllRuns(c: Ctx) {
     .filter((id) => !running.has(id) && logins.get(id)?.status !== "open");
   c.state.batch = (async () => {
     for (const id of ids) {
+      if (c.state.shuttingDown) break;
       try {
         await startRun(c, id);
         await running.get(id);
@@ -371,4 +301,12 @@ export async function idle(c: Ctx) {
   await Promise.all([...logins.values()].map((l) => l.done));
   // Auch auf Durchläufe, die während des Wartens angehängt werden (#120)
   while (c.state.delivering) await c.state.delivering.catch(() => {});
+}
+
+/** Bricht laufende Abrufe ab und wartet, bis sie beendet sind (Beenden der App). */
+export async function shutdownRuns(c: Ctx) {
+  c.state.shuttingDown = true;
+  for (const abort of c.state.aborts.values()) abort.abort(abortReason("run_interrupted"));
+  await c.state.batch;
+  await Promise.all(c.state.running.values());
 }

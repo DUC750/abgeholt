@@ -3,6 +3,7 @@
  * Kontos, vor dem Verwerfen offener Zustellungen ein Fehler mit Anzahl wie das 409 des Servers, und das Verwerfen
  * beim Löschen eines Kontos.
  */
+import { m } from "../paraglide/messages.js";
 import type { DemoState } from "./data.ts";
 import { type Body, DemoError } from "./route.ts";
 
@@ -14,9 +15,9 @@ export function selectionFrom(state: DemoState, value: unknown): Selection | und
   if (value === "all") return "all";
   const ids = value as string[];
   const duplicate = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (duplicate) throw new DemoError(`Konto doppelt angegeben: ${duplicate}`);
+  if (duplicate) throw new DemoError(m.error_target_account_duplicate({ id: duplicate }));
   const unknown = ids.find((id) => !state.accounts.some((a) => a.id === id));
-  if (unknown) throw new DemoError(`Unbekanntes Konto: ${unknown}`);
+  if (unknown) throw new DemoError(m.error_target_account_unknown({ id: unknown }));
   return [...ids].sort();
 }
 
@@ -24,7 +25,7 @@ export function selectionFrom(state: DemoState, value: unknown): Selection | und
 export function toggledSelection(state: DemoState, current: Selection, b: Body): Selection {
   const accountId = String(b.accountId);
   if (!state.accounts.some((a) => a.id === accountId))
-    throw new DemoError(`Unbekanntes Konto: ${accountId}`);
+    throw new DemoError(m.error_target_account_unknown({ id: accountId }));
   const all = current === "all" ? state.accounts.map((a) => a.id) : current;
   const rest = all.filter((id) => id !== accountId);
   if (b.selected !== true) return rest;
@@ -41,12 +42,12 @@ const KIND_ID = /^[a-z][a-z0-9-]{0,31}$/;
 export function kindsFrom(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.some((v) => typeof v !== "string"))
-    throw new DemoError("Dokumentenarten müssen eine Liste von Kennungen sein");
+    throw new DemoError(m.error_target_kind_invalid({ kind: String(value) }));
   const kinds = value as string[];
   const duplicate = kinds.find((kind, i) => kinds.indexOf(kind) !== i);
-  if (duplicate) throw new DemoError(`Dokumentenart doppelt angegeben: ${duplicate}`);
+  if (duplicate) throw new DemoError(m.error_target_kind_duplicate({ kind: duplicate }));
   const invalid = kinds.find((kind) => !KIND_ID.test(kind));
-  if (invalid) throw new DemoError(`Ungültige Dokumentenart: ${invalid}`);
+  if (invalid) throw new DemoError(m.error_target_kind_invalid({ kind: invalid }));
   return [...kinds].sort();
 }
 

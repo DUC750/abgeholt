@@ -233,7 +233,12 @@ describe("Ziel E-Mail", () => {
       password: "alt",
     });
     expect(
-      await service.saveSmtpSettings({ source: "mailbox", host: "127.0.0.1", port: smtp.port }),
+      await service.saveSmtpSettings({
+        source: "mailbox",
+        host: "127.0.0.1",
+        port: smtp.port,
+        password: "alt",
+      }),
     ).toMatchObject({ source: "mailbox", user: "ich@example.org", hasPassword: true });
 
     expect(await service.testSmtp()).toEqual({ to: "ich@example.org" });
@@ -313,7 +318,8 @@ describe("Ziel E-Mail", () => {
       user: "ich@example.org",
       password: "alt",
     });
-    const input = { source: "mailbox" as const, host: "127.0.0.1", port: smtp.port };
+    const server = { host: "127.0.0.1", port: smtp.port, password: "alt" };
+    const input = { source: "mailbox" as const, ...server };
     await service.saveSmtpSettings({ ...input, from: " belege@example.org " });
     await service.testSmtp();
     expect(smtp.mails.map((m) => m.from)).toEqual(["belege@example.org"]);
@@ -510,6 +516,8 @@ describe("Zugang wie das Postfach: Server aus der Vorlage des Postfachs", () => 
         host: "imap.eigener-server.example",
         port: 993,
         user: "ich@eigener-server.example",
+        // Ein anderer Server verlangt das Passwort neu
+        password: PASSWORD,
       });
       // Der gespeicherte Server galt für das Postfach bei Gmail, nicht für dieses (#93)
       expect(await service.getSmtpSettings()).toMatchObject({
@@ -523,6 +531,7 @@ describe("Zugang wie das Postfach: Server aus der Vorlage des Postfachs", () => 
         source: "mailbox",
         host: "smtp.eigener-server.example",
         port: 587,
+        password: PASSWORD,
       });
       await service.testSmtp();
       expect(sent.at(-1)).toEqual({
@@ -546,6 +555,7 @@ describe("Zugang wie das Postfach: Server aus der Vorlage des Postfachs", () => 
         host: "imap.eigener-server.example",
         port: 993,
         user: "ich@eigener-server.example",
+        password: PASSWORD,
       });
       await expect(service.testSmtp()).rejects.toThrow("Server zum Senden fehlt");
 

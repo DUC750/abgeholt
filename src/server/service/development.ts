@@ -15,7 +15,8 @@ import { settings } from "../db/schema.ts";
 import { unreadableAsNull } from "../secrets.ts";
 import { accountRow, loadSession, saveSession } from "./accounts.ts";
 import { type Ctx, ServiceError } from "./context.ts";
-import { mailCodeFor, readAccess } from "./runs.ts";
+import { mailCodeFor } from "./run-prompts.ts";
+import { readAccess } from "./runs.ts";
 import { rememberTestRun } from "./submission.ts";
 
 interface PortalRequest {

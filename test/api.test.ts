@@ -86,6 +86,14 @@ describe("REST", () => {
       expect((await call("DELETE", `/accounts/${a}`)).status).toBe(204);
   });
 
+  it("Abruf: since muss ein Datum sein, das es gibt", async () => {
+    for (const since of ["2026-99-99", "2026-02-30", "30.11.2026"])
+      expect((await call("POST", "/accounts/unbekannt/runs", { since })).status).toBe(400);
+    expect((await call("POST", "/accounts/unbekannt/runs", { since: "2026-02-28" })).status).toBe(
+      404,
+    );
+  });
+
   it("Fehler in einer Form", async () => {
     expect(await call("POST", "/accounts", { recipeId: "gibtsnicht", name: "x" })).toMatchObject({
       status: 400,

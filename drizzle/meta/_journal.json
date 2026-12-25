@@ -85,6 +85,13 @@
       "when": 1797972910443,
       "tag": "0011_document_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798212201220,
+      "tag": "0012_delivery_index_run_gap_rule",
+      "breakpoints": true
     }
   ]
 }

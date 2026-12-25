@@ -75,6 +75,17 @@ async function save(c: Ctx, { unreadable: _, ...state }: AccessState) {
     .run();
 }
 
+/**
+ * Ändert den Zugang. Alles liegt in einem Eintrag, deshalb laufen alle Änderungen nacheinander und lesen den Stand erst
+ * dann: Sonst schriebe etwa das Protokoll eines Aufrufs einen gleichzeitig widerrufenen Token als gültig zurück.
+ * `change` gibt den neuen Stand zurück.
+ */
+function updateAccess(c: Ctx, change: (latest: AccessState) => AccessState): Promise<void> {
+  const run = c.state.accessWrites.then(async () => save(c, change(await load(c))));
+  c.state.accessWrites = run.catch(() => {});
+  return run;
+}
+
 const tokenView = ({ hash: _hash, ...t }: Token) => t;
 
 /** Für die Einstellungen: Schalter, Tokens ohne Hash, die letzten Aufrufe mit dem Namen des Tokens */
@@ -90,8 +101,7 @@ export async function getAccessSettings(c: Ctx) {
 }
 
 export async function setAccessEnabled(c: Ctx, enabled: boolean) {
-  const z = await load(c);
-  await save(c, { ...z, enabled });
+  await updateAccess(c, (z) => ({ ...z, enabled }));
   return getAccessSettings(c);
 }
 
@@ -113,17 +123,17 @@ export async function createAccessToken(c: Ctx, input: { name: string; scopes: T
     lastUsedAt: null,
     revokedAt: null,
   };
-  const z = await load(c);
-  await save(c, { ...z, tokens: [...z.tokens, entry] });
+  await updateAccess(c, (z) => ({ ...z, tokens: [...z.tokens, entry] }));
   return { token, ...tokenView(entry) };
 }
 
 export async function revokeAccessToken(c: Ctx, id: string) {
-  const z = await load(c);
-  const t = z.tokens.find((x) => x.id === id);
-  if (!t) throw new ServiceError(404, "token_not_found", "Token nicht gefunden");
-  t.revokedAt ??= c.iso();
-  await save(c, z);
+  await updateAccess(c, (z) => {
+    const t = z.tokens.find((x) => x.id === id);
+    if (!t) throw new ServiceError(404, "token_not_found", "Token nicht gefunden");
+    t.revokedAt ??= c.iso();
+    return z;
+  });
 }
 
 /**
@@ -147,9 +157,10 @@ export async function authenticate(
 
 /** Ein Aufruf ins Protokoll; vorne die neuesten */
 export async function recordCall(c: Ctx, access: Access, action: string, ok: boolean, ms: number) {
-  const z = await load(c);
-  const t = z.tokens.find((x) => x.id === access.tokenId);
-  if (t) t.lastUsedAt = c.iso();
   const call: Call = { at: c.iso(), tokenId: access.tokenId, action, ok, ms: Math.round(ms) };
-  await save(c, { ...z, calls: [call, ...z.calls].slice(0, CALL_LOG_LIMIT) });
+  await updateAccess(c, (z) => {
+    const t = z.tokens.find((x) => x.id === access.tokenId);
+    if (t) t.lastUsedAt = c.iso();
+    return { ...z, calls: [call, ...z.calls].slice(0, CALL_LOG_LIMIT) };
+  });
 }

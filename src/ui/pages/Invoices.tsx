@@ -39,24 +39,42 @@ import {
 const PAGE_SIZE = 100;
 
 /** Zeitraum: alle, ein Jahr, ein Monat oder von Hand mit Von und Bis */
-const PeriodSelect = (props: { months: string[]; onChange: (value: string) => void }) => (
+const PeriodSelect = (props: {
+  value: string;
+  months: string[];
+  onChange: (value: string) => void;
+}) => (
   <Select label={m.period()} onChange={(e) => props.onChange(e.currentTarget.value)}>
     <option value="">{m.all_time()}</option>
     <optgroup label={m.years()}>
       <For each={[...new Set(props.months.map((month) => month.slice(0, 4)))]}>
-        {(year) => <option value={year}>{year}</option>}
+        {(year) => (
+          <option value={year} selected={year === props.value}>
+            {year}
+          </option>
+        )}
       </For>
     </optgroup>
     <optgroup label={m.months()}>
-      <For each={props.months}>{(mo) => <option value={mo}>{formatMonth(mo)}</option>}</For>
+      <For each={props.months}>
+        {(mo) => (
+          <option value={mo} selected={mo === props.value}>
+            {formatMonth(mo)}
+          </option>
+        )}
+      </For>
     </optgroup>
-    <option value="custom">{m.custom_period()}</option>
+    <option value="custom" selected={props.value === "custom"}>
+      {m.custom_period()}
+    </option>
   </Select>
 );
 
 const InvoiceFilters = (props: {
   query: string;
+  account: string;
   period: string;
+  kind: string;
   from: string;
   to: string;
   accounts: Account[];
@@ -88,12 +106,24 @@ const InvoiceFilters = (props: {
     </div>
     <Select label={m.column_account()} onChange={(e) => props.onAccount(e.currentTarget.value)}>
       <option value="">{m.all_accounts()}</option>
-      <For each={props.accounts}>{(a) => <option value={a.id}>{a.name}</option>}</For>
+      <For each={props.accounts}>
+        {(a) => (
+          <option value={a.id} selected={a.id === props.account}>
+            {a.name}
+          </option>
+        )}
+      </For>
     </Select>
-    <PeriodSelect months={props.months} onChange={props.onPeriod} />
+    <PeriodSelect value={props.period} months={props.months} onChange={props.onPeriod} />
     <Select label={m.document_kind()} onChange={(e) => props.onKind(e.currentTarget.value)}>
       <option value="">{m.all_kinds()}</option>
-      <For each={props.kinds}>{(option) => <option value={option.id}>{option.label}</option>}</For>
+      <For each={props.kinds}>
+        {(option) => (
+          <option value={option.id} selected={option.id === props.kind}>
+            {option.label}
+          </option>
+        )}
+      </For>
     </Select>
     <Show when={props.period === "custom"}>
       <div class="col-span-full grid grid-cols-2 gap-3 sm:max-w-md">
@@ -140,7 +170,9 @@ function createFilter() {
 
   return {
     query,
+    account,
     period,
+    kind,
     from,
     to,
     request,
@@ -279,7 +311,9 @@ export const Invoices = () => {
           <div class="flex flex-col gap-4">
             <InvoiceFilters
               query={filter.query()}
+              account={filter.account()}
               period={filter.period()}
+              kind={filter.kind()}
               from={filter.from()}
               to={filter.to()}
               accounts={accounts()}

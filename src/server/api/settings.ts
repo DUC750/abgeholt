@@ -55,7 +55,8 @@ const putSettingsMail = createRoute({
   method: "put",
   path: "/settings/mail",
   tags: ["Settings"],
-  summary: "Postfach speichern (leeres Passwort behält das gespeicherte)",
+  summary:
+    "Postfach speichern (leeres Passwort behält das gespeicherte, außer bei einem anderen Server)",
   request: body(
     z
       .object({

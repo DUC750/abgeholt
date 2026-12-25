@@ -1,4 +1,5 @@
 /** Felder eines Ziels der Demo aus einem Aufruf, mit den Prüfungen des Servers in kurz (aus api.ts gezogen). */
+import { m } from "../paraglide/messages.js";
 import { type Body, DemoError } from "./route.ts";
 
 /** Die Platzhalter, die GET /webhooks mitliefert */
@@ -17,7 +18,7 @@ export function targetData(kind: "webhook" | "email", b: Body) {
   const common = { name: String(b.name), enabled: b.enabled !== false };
   if (kind === "email") {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.to)))
-      throw new DemoError("Empfänger ist keine E-Mail-Adresse");
+      throw new DemoError(m.error_email_to_invalid());
     return {
       ...common,
       kind,
@@ -27,8 +28,7 @@ export function targetData(kind: "webhook" | "email", b: Body) {
       from: String(b.from ?? ""),
     };
   }
-  if (!/^https?:\/\//.test(String(b.url)))
-    throw new DemoError("Die URL muss mit http:// oder https:// beginnen");
+  if (!/^https?:\/\//.test(String(b.url))) throw new DemoError(m.error_webhook_url_protocol());
   return {
     ...common,
     kind,

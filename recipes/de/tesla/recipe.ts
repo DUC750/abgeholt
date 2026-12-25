@@ -66,7 +66,7 @@ const dateOf = (d: TeslaDocument) =>
 export default defineBrowserRecipe({
   id: "tesla-de",
   name: "Tesla",
-  version: "1.0.1",
+  version: "1.0.2",
   loginUrl: "https://www.tesla.com/de_de/teslaaccount",
 
   async isLoggedIn({ page }) {
@@ -81,22 +81,27 @@ export default defineBrowserRecipe({
 
   async listInvoices({ page, step, log }) {
     await step("Konto öffnen", () => page.goto(ACCOUNT));
-    const orders = await step("Fahrzeuge lesen", () =>
-      fetchJson<{ data?: { vehicleList?: { rn: string; model?: string }[] } }>(
+    const vehicles = await step("Fahrzeuge lesen", async () => {
+      const orders = await fetchJson<{ data?: { vehicleList?: { rn: string; model?: string }[] } }>(
         page,
         "https://www.tesla.com/teslaaccount/oxp-bff-api/user-orders",
-      ),
-    );
+      );
+      // Ohne Fahrzeug ist die Liste leer; fehlt sie, hat Tesla die Antwort geändert
+      if (!Array.isArray(orders.data?.vehicleList))
+        throw new Error("Antwort ohne Fahrzeugliste (hat sich die API geändert?)");
+      return orders.data.vehicleList;
+    });
     const today = new Date().toISOString().slice(0, 10);
     const invoices: InvoiceRef[] = [];
-    for (const vehicle of orders.data?.vehicleList ?? []) {
-      const documents = await step("Dokumente lesen", () =>
-        fetchJson<DocumentsResponse>(
+    for (const vehicle of vehicles) {
+      const docData = await step("Dokumente lesen", async () => {
+        const { data } = await fetchJson<DocumentsResponse>(
           page,
           `${API}/oxp-bff-api/documents?rn=${encodeURIComponent(vehicle.rn)}`,
-        ),
-      );
-      const docData = documents.data ?? {};
+        );
+        if (!data) throw new Error("Antwort ohne Dokumente (hat sich die API geändert?)");
+        return data;
+      });
       const receipts: { label: string; d: TeslaDocument }[] = [
         ...(docData.documentList ?? [])
           .filter((d) => d.type && DOCUMENT_TYPES[d.type])
@@ -119,9 +124,7 @@ export default defineBrowserRecipe({
         });
       }
     }
-    log(
-      `${orders.data?.vehicleList?.length ?? 0} Fahrzeuge, ${invoices.length} Rechnungen und Gutschriften`,
-    );
+    log(`${vehicles.length} Fahrzeuge, ${invoices.length} Rechnungen und Gutschriften`);
     return invoices;
   },
 

@@ -63,7 +63,7 @@ export function parseAmount(text: string): { total: number; currency: string } |
 export default defineBrowserRecipe({
   id: "ddownload-de",
   name: "ddownload",
-  version: "1.0.2",
+  version: "1.0.3",
   loginUrl: "https://ddownload.com/login",
 
   async isLoggedIn({ page }) {
@@ -84,10 +84,17 @@ export default defineBrowserRecipe({
         })),
       ),
     );
+    const dated = await step("Transaktionen prüfen", () =>
+      rows.map((row) => {
+        const date = parseDate(row.text);
+        if (!date) throw new Error("Transaktion ohne lesbares Datum");
+        return { ...row, date };
+      }),
+    );
     const invoices: InvoiceRef[] = [];
-    for (const row of rows) {
-      const date = parseDate(row.text);
-      if (!date || date < since) continue;
+    for (const row of dated) {
+      const { date } = row;
+      if (date < since) continue;
       const id = row.text.match(/#(\d+)/)?.[1] ?? new URL(row.url).searchParams.get("id") ?? "";
       const product = row.text.match(/#\d+\s+(.+?)\s+[€$]/)?.[1];
       invoices.push({
