@@ -49,7 +49,10 @@ const RECEIPT_PAGE = `<!doctype html><button>Kassenbon anzeigen</button><script>
 </script>`;
 
 /** Erfundenes dm; `pages` sind die Antworten der Liste, `status` ihr HTTP-Status, ohne Sitzung geht es zur Anmeldung */
-async function openFake(pages: DmHistory[], { status = 200, session = true } = {}) {
+async function openFake(
+  pages: DmHistory[],
+  { status = 200, ebonStatus = 200, session = true } = {},
+) {
   const context = await browser.newContext({ locale: "de-DE", timezoneId: "Europe/Berlin" });
   const page = await context.newPage();
   const requested: number[] = [];
@@ -76,6 +79,7 @@ async function openFake(pages: DmHistory[], { status = 200, session = true } = {
   });
   await context.route(`${EBON}/**`, (route) =>
     route.fulfill({
+      status: ebonStatus,
       headers,
       contentType: "application/pdf",
       body: `%PDF-1.7 ${new URL(route.request().url()).pathname.split("/").at(-2)}`,
@@ -112,10 +116,17 @@ describe("Rezept dm-de: Einkäufe umwandeln", () => {
         id: "bon-3",
         date: "2026-11-03",
         total: 1999,
-        currency: "EUR",
         title: "dm Kassenbon 03.11.2026",
       },
     ]);
+  });
+
+  it("übernimmt negative Beträge und nennt nur eine andere Währung als EUR", () => {
+    const [invoice] = toInvoices(
+      [purchase("a", "2026-11-03", { totalAmount: -8.25, currency: "CHF" })],
+      "2026-11-01",
+    );
+    expect(invoice).toMatchObject({ total: -825, currency: "CHF" });
   });
 
   it("bricht ab, wenn Datum, Art, Kennung oder Betrag fehlt", () => {
@@ -157,14 +168,16 @@ describe("Rezept dm-de im Browser", () => {
   });
 
   it("scheitert im Schritt, wenn Liste oder Seitenangabe fehlt oder dm keine Kassenbons liefern kann", async () => {
-    for (const answer of [
-      {},
-      { purchaseHistoryItems: [] },
-      { ebonFailed: true, purchaseHistoryItems: [] },
-    ]) {
+    const answers: [DmHistory, string][] = [
+      [{ hasMoreElements: false }, "keine Liste"],
+      [{ purchaseHistoryItems: [] }, "keine Angabe zu weiteren Seiten"],
+      [{ hasMoreElements: false, ebonFailed: true, purchaseHistoryItems: [] }, "nicht liefern"],
+    ];
+    for (const [answer, message] of answers) {
       const error = await list([answer], "2026-01-01").catch((e: unknown) => e);
       expect(error).toBeInstanceOf(RecipeStepError);
       expect((error as RecipeStepError).step).toBe("Einkäufe öffnen");
+      expect(String((error as RecipeStepError).cause)).toContain(message);
     }
   });
 
@@ -178,6 +191,42 @@ describe("Rezept dm-de im Browser", () => {
     for (const options of [{ session: false }, { status: 401 }]) {
       const error = await list([], "2026-01-01", options).catch((e: unknown) => e);
       expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+    }
+  });
+
+  it("nennt im Protokoll die übersprungenen Einkäufe im Zeitraum", async () => {
+    const online = (id: string, date: string) => purchase(id, date, { purchaseType: "ONLINE" });
+    const { page, context } = await openFake([
+      {
+        hasMoreElements: false,
+        purchaseHistoryItems: [online("neu", "2026-11-03"), online("alt", "2026-10-03")],
+      },
+    ]);
+    const lines: string[] = [];
+    try {
+      await recipe.listInvoices(
+        { ...ctxFor(page, context), log: (line: string) => void lines.push(line) },
+        { since: "2026-11-01" },
+      );
+      expect(lines.filter((line) => line.includes("übersprungen"))).toEqual([
+        "Einkäufe außerhalb des Markts übersprungen: 1",
+      ]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("verlangt beim Kassenbon eine Anmeldung, wenn die Sitzung inzwischen abgelaufen ist", async () => {
+    for (const options of [{ session: false }, { ebonStatus: 401 }]) {
+      const { page, context } = await openFake([], options);
+      try {
+        const error = await recipe
+          .download(ctxFor(page, context), { id: "bon-1", date: "2026-11-03" })
+          .catch((e: unknown) => e);
+        expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+      } finally {
+        await context.close();
+      }
     }
   });
 
