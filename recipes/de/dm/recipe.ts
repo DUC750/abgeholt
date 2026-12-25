@@ -148,18 +148,20 @@ export default defineBrowserRecipe({
       return readHistory(response);
     });
     const purchases = await step("Ältere Einkäufe laden", () => readPages(page, history, since));
-    const other = purchases.filter(
-      (purchase) => purchase.purchaseType !== "MARKET" && purchaseDate(purchase) >= since,
-    ).length;
-    if (other > 0) log(`Einkäufe außerhalb des Markts übersprungen: ${other}`);
-    return step("Einkäufe prüfen", () => toInvoices(purchases, since));
+    return step("Einkäufe prüfen", () => {
+      const other = purchases.filter(
+        (purchase) => purchaseDate(purchase) >= since && purchase.purchaseType !== "MARKET",
+      ).length;
+      if (other > 0) log(`Einkäufe außerhalb des Markts übersprungen: ${other}`);
+      return toInvoices(purchases, since);
+    });
   },
 
   async download({ page, step }, invoice) {
     const button = page.getByRole("button", { name: "Kassenbon anzeigen" });
     await step("Einkauf öffnen", async () => {
-      // Eine Umleitung zur Anmeldung kann das Laden abbrechen; welche Seite kam, zeigt der Wettlauf
-      await page.goto(`${SITE}/ebons/${invoice.id}`).catch(() => {});
+      // Nur bis zum Seitenwechsel warten: danach ist der vorige Kassenbon weg, und eine Umleitung stört nicht
+      await page.goto(`${SITE}/ebons/${invoice.id}`, { waitUntil: "commit" });
       const ready = button.waitFor({ timeout: 30_000 }).then(() => true);
       const login = loginShown(page).then(() => false);
       const loggedIn = await Promise.any([ready, login]).catch(() => {
@@ -167,11 +169,12 @@ export default defineBrowserRecipe({
       });
       if (!loggedIn) throw new LoginRequiredError("Nicht bei dm angemeldet");
     });
+    const pdf = new RegExp(`/ebons/${invoice.id}/download$`);
     const bytes = await step("Kassenbon laden", async () => {
       // Die Seite zeigt das PDF in einem neuen Tab; gebraucht wird nur die Antwort
       page.once("popup", (popup) => void popup.close().catch(() => {}));
       const [response] = await Promise.all([
-        page.waitForResponse((r) => isAnswer(r, EBON_HOST, /\/download$/), { timeout: 30_000 }),
+        page.waitForResponse((r) => isAnswer(r, EBON_HOST, pdf), { timeout: 30_000 }),
         button.click(),
       ]);
       if (response.status() === 401) throw new LoginRequiredError("Nicht bei dm angemeldet");
