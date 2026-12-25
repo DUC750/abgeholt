@@ -4,7 +4,7 @@
  * amazon.de (Konto auf Deutsch bzw. Englisch); alle Werte sind erfunden.
  */
 import { describe, expect, it } from "vitest";
-import { cents, documentLinks, isoDate } from "../recipes/de/amazon/recipe.ts";
+import { cents, documentKeys, documentLinks, isoDate } from "../recipes/de/amazon/recipe.ts";
 
 describe("Rezept amazon-de: Datum", () => {
   it("liest das deutsche Format", () => {
@@ -53,7 +53,6 @@ describe("Rezept amazon-de: Rechnungs-Links", () => {
     expect(documentLinks(`<ul><li>${link("", "Rechnung")}</li></ul>`)).toEqual([
       {
         path: "/documents/download/0a1b2c3d-1111-2222-3333-444455556666/invoice.pdf",
-        documentId: "0a1b2c3d-1111-2222-3333-444455556666",
         label: "Rechnung",
       },
     ]);
@@ -69,5 +68,37 @@ describe("Rezept amazon-de: Rechnungs-Links", () => {
 
   it("liefert ohne Rechnung eine leere Liste", () => {
     expect(documentLinks("<p>Noch keine Rechnung verfügbar</p>")).toEqual([]);
+  });
+});
+
+describe("Rezept amazon-de: Kennung je Dokument", () => {
+  it("nimmt bei einem Dokument je Art die Beschriftung", () => {
+    expect(documentKeys(["Rechnung"])).toEqual(["Rechnung"]);
+    expect(documentKeys(["Rechnung", "Gutschrift"])).toEqual(["Rechnung", "Gutschrift"]);
+  });
+
+  it("nennt bei mehreren Rechnungen ihre Anzahl, die Gutschrift bleibt davon frei", () => {
+    expect(documentKeys(["Rechnung 1", "Rechnung 2", "Gutschrift"])).toEqual([
+      "Rechnung 1 von 2",
+      "Rechnung 2 von 2",
+      "Gutschrift",
+    ]);
+  });
+
+  it("gibt nach einer weiteren Rechnung allen Rechnungen eine neue Kennung", () => {
+    // Amazon nummeriert dann neu: Unter „Rechnung 1“ kann jetzt eine andere Datei stehen
+    const before = documentKeys(["Rechnung 1", "Rechnung 2"]);
+    const after = documentKeys(["Rechnung 1", "Rechnung 2", "Rechnung 3"]);
+    expect(after.filter((key) => before.includes(key))).toEqual([]);
+  });
+
+  it("unterscheidet gleich oder gar nicht beschriftete Dokumente nach ihrer Position", () => {
+    expect(documentKeys(["Gutschrift", "Gutschrift", ""])).toEqual([
+      "Gutschrift 1 von 2",
+      "Gutschrift 2 von 2",
+      "Rechnung",
+    ]);
+    const mixed = documentKeys(["Rechnung", "Rechnung", "Rechnung 1"]);
+    expect(new Set(mixed).size).toBe(3);
   });
 });
