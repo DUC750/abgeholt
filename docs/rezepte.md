@@ -1,5 +1,5 @@
 ---
-description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Globus, Google, handyvertrag.de, o2, Proton, Setapp, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
+description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Backblaze, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, dm, eBay.de, freenet, GitHub, Globus, Google, handyvertrag.de, o2, Proton, Setapp, sim.de, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
 ---
 
 # Recipes
@@ -30,6 +30,7 @@ For accounts from any country: these recipes don't depend on the language of the
 | Portal | Type | What is fetched | Sign-in |
 |---|---|---|---|
 | [Airbnb](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/airbnb) | Browser | For hosts: invoices and credit notes for Airbnb's service fee (none for the stay itself), printed as PDF, up to 12 months back | Login window |
+| [Backblaze](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/backblaze) | Browser | Paid invoices for Computer Backup and B2 Cloud Storage, printed as PDF | Login window; name and address for the invoice in the account |
 | [Bitwarden](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/bitwarden) | API | Invoices of the subscription | Personal API key (client_id, client_secret), no master password |
 | [Booking.com](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/booking) | Browser | The commission invoices from the extranet (Finance), not yet the payout statements and payouts | Login window; needs the Finance permission |
 | [Claude](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/global/claude) | Browser | Invoices of the Claude subscription (Pro, Max), PDF from Stripe | Login window |
@@ -53,12 +54,14 @@ account from another country.
 | [Bambu Lab](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/bambulab) | Browser | Invoices and credit notes from the EU Store | Login window |
 | [CHECK24](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/check24) | Browser | Insurance policy and premium invoice (car), invoices and installments (electricity, gas) | Login window |
 | [ddownload](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/ddownload) | Browser | Invoices for premium purchases | Login window |
+| [dm](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/dm) | Browser | Receipts of purchases in the store from Meine Einkäufe, no online orders | Login window |
 | [eBay.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/ebay) | Browser | Invoices from business sellers, printed as PDF | Login window |
 | [freenet](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/freenet) | Browser | Monthly mobile invoices and credit notes from the Online-Service (Mein Konto › Meine Rechnungen), for all customer accounts of the login | Login window or automatically with email and password (second factor by TOTP, email code, SMS or call) |
 | [Globus](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/globus) | Browser | Receipts of purchases in the store from Mein Globus (Digitaler Kassenbon) | Login window |
 | [Google](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/google) | Browser | Invoices from the payments center (pay.google.com): Google One with Gemini, Play, Store | Login window |
 | [handyvertrag.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/handyvertrag) | Browser | Monthly invoices from the customer account | Login window |
 | [o2](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/o2) | Browser | Monthly invoices from Mein o2 (mobile and o2 Home), up to 24 months back | Login window or automatically with password and security code by email |
+| [sim.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/sim) | Browser | Monthly invoices from the Servicewelt | Login window (Servicewelt login) |
 | [smartmobil.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/smartmobil) | Browser | Monthly invoices from the Servicewelt | Login window (Servicewelt login) |
 | [Temu](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/temu) | Browser | Receipt for every paid order, printed as PDF | Login window |
 | [Tesla](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/tesla) | Browser | Deposit and final invoice, credit note, subscription invoices per vehicle | Login window |
