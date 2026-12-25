@@ -124,11 +124,20 @@ export async function replaceFile(source: string, target: string): Promise<boole
   return true;
 }
 
+/** taskkill für laufende Versionen unter Windows, ohne den eigenen Prozess (er heißt oft selbst abgeholt.exe) */
+export const stopArgs = (pid = process.pid) => [
+  "/f",
+  "/im",
+  "abgeholt.exe",
+  "/fi",
+  `PID ne ${pid}`,
+];
+
 export async function install() {
   const target = installTarget();
   // Eine laufende ältere Version unter Windows erst beenden: Dort lässt sich eine laufende .exe nicht ersetzen
   if (process.platform === "win32" && !(await sameFile(process.execPath, target.file))) {
-    succeeds("taskkill", ["/im", "abgeholt.exe", "/f"]);
+    succeeds("taskkill", stopArgs());
     await Bun.sleep(1000);
   }
   await replaceFile(process.execPath, target.file);
@@ -194,7 +203,7 @@ export async function uninstall() {
   const target = installTarget();
   if (process.platform === "win32") {
     succeeds("reg", ["delete", target.autostart, "/v", "Abgeholt", "/f"]);
-    succeeds("taskkill", ["/im", "abgeholt.exe", "/f"]);
+    succeeds("taskkill", stopArgs());
   } else if (process.platform === "darwin") {
     succeeds("launchctl", ["unload", "-w", target.autostart]);
   } else {

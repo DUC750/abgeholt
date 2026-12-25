@@ -122,7 +122,7 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Fetched invoices and other documents, newest first, with date, account, number, title, amount in euros or the " +
       "currency, document kind, file type, delivery status and a link to the file. Filter by account, kind, period " +
-      "and search text.",
+      "and search text (number, title or account name). count and totalEuro cover all matches, even if the list is cut.",
     scope: "read",
     input: {
       account: z
@@ -135,24 +135,27 @@ export const MCP_TOOLS: McpTool[] = [
         .describe("Document kind, for example invoice or a kind declared by a recipe"),
       from: z.string().date().optional().describe("Invoice date from (YYYY-MM-DD)"),
       to: z.string().date().optional().describe("Invoice date to (YYYY-MM-DD)"),
-      search: z.string().optional().describe("Part of the number or title"),
+      search: z.string().optional().describe("Part of the number, title or account name"),
       limit: limitSchema,
     },
     run: async ({ account, documentKind, from, to, search, limit }, { service, base }) => {
       const accountId = account ? (await findAccount(service, account)).id : undefined;
       const accountNames = new Map((await service.listAccounts()).map((a) => [a.id, a.name]));
-      const q = search?.toLowerCase();
-      const matches = service
-        .listInvoices({ accountId, documentKind, from, to, limit: 500 })
-        .data.filter((i) => !q || `${i.invoiceId} ${i.title ?? ""}`.toLowerCase().includes(q));
+      const found = service.listInvoices({
+        accountId,
+        documentKind,
+        from,
+        to,
+        q: search,
+        limit,
+      });
       return {
-        count: matches.length,
-        totalEuro: euros(
-          matches
-            .filter((i) => (i.currency ?? "EUR") === "EUR")
-            .reduce((s, i) => s + (i.total ?? 0), 0),
-        ),
-        invoices: matches.slice(0, limit).map((i) => ({
+        count: found.total,
+        totalEuro: euros(found.sums.find((s) => s.currency === "EUR")?.total ?? 0),
+        ...(found.total > found.data.length && {
+          truncated: `Only the newest ${found.data.length} of ${found.total} matches are listed`,
+        }),
+        invoices: found.data.map((i) => ({
           id: i.id,
           date: i.date,
           account: (i.accountId && accountNames.get(i.accountId)) ?? null,
