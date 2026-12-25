@@ -21,7 +21,7 @@ import {
   toggled,
   writeSelection,
 } from "./target-accounts.ts";
-import { changedOnly } from "./target-changes.ts";
+import { changedOnly, keepsStored, serverChanged } from "./target-changes.ts";
 import { checkKinds, kindsOf, kindsRemoved, writeKinds } from "./target-kinds.ts";
 import {
   type EmailFields,
@@ -198,11 +198,21 @@ export async function updateWebhook(c: Ctx, id: string, input: TargetUpdate) {
   const { accounts: selection, documentKinds, discardOpen, ...fields } = input;
   // Felder der anderen Art zählen alle, der Inhalt nur, soweit er sich ändert
   rejectForeign(row.kind, fields);
-  const headers = fields.headers
-    ? ((await unreadableAsNull(c.cipher.decrypt(row.headersCiphertext))) ?? {})
-    : {};
+  const headers =
+    fields.headers || fields.url !== undefined
+      ? ((await unreadableAsNull(c.cipher.decrypt(row.headersCiphertext))) ?? {})
+      : {};
   validate(row.kind, changedOnly(row, headers, fields));
-  const patch = await patchFor(c, row, fields);
+  const moved = serverChanged(row.url, fields.url);
+  if (moved && keepsStored(headers, fields.headers))
+    throw new ServiceError(
+      400,
+      "webhook_headers_new_server",
+      "Die Adresse zeigt auf einen anderen Server: Gib die Werte der Header neu ein oder entferne die Zeilen",
+    );
+  // Ohne neue Header fallen die gespeicherten beim Wechsel des Servers weg
+  const next = moved ? { ...fields, headers: fields.headers ?? {} } : fields;
+  const patch = await patchFor(c, row, next);
   const kinds = documentKinds !== undefined ? checkKinds(documentKinds) : undefined;
   // Eine Transaktion: lehnt die Änderung der Auswahlen ab (409), bleiben auch die übrigen Felder, wie sie waren
   c.db.transaction((tx) => {

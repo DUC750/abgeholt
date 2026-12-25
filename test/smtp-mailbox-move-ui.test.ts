@@ -61,6 +61,7 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
       source: "mailbox",
       host: "smtp.beispiel-a.test",
       port: 587,
+      password: "Pw-postfach-7q2m",
     });
 
     const context = await uiContext(browser, { locale: "de-DE" });
@@ -78,6 +79,8 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
     await uiPoll(() => imap.inputValue()).toBe("imap.beispiel-a.test");
     await imap.fill("imap.beispiel-b.test");
     const mailboxForm = page.locator("form").filter({ has: imap });
+    // Ein anderer Server verlangt das Passwort neu
+    await mailboxForm.getByLabel("Passwort").fill("neues-passwort");
     await mailboxForm.getByRole("button", { name: "Speichern" }).click();
     await mailboxForm.getByRole("status").getByText("Gespeichert.").waitFor();
     expect((await app.service.getMailSettings())?.host).toBe("imap.beispiel-b.test");
@@ -117,5 +120,19 @@ describe("Einstellungen nach dem Umzug des Postfachs (Oberfläche)", () => {
     const smtpField = page.getByLabel("SMTP-Server");
     await smtpField.waitFor();
     await uiPoll(() => smtpField.inputValue()).toBe("");
+  });
+  it("fragt für einen neuen Sendeserver nach dem Passwort des Postfachs und speichert damit", async () => {
+    const { page, smtpField } = await moveInSettings();
+    const smtpForm = page.locator("form").filter({ has: smtpField });
+    const confirm = smtpForm.getByLabel("Passwort des Postfachs");
+    expect(await confirm.count()).toBe(0);
+    await smtpField.fill("smtp.beispiel-b.test");
+    await smtpForm.getByLabel("Port").fill("587");
+    await confirm.fill("neues-passwort");
+    await smtpForm.getByRole("button", { name: "Speichern" }).click();
+    await smtpForm.getByRole("status").getByText("Gespeichert.").waitFor();
+    expect((await app.service.getSmtpSettings())?.host).toBe("smtp.beispiel-b.test");
+    // Gespeichert: nichts mehr zu bestätigen
+    await uiPoll(() => confirm.count()).toBe(0);
   });
 });

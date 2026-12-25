@@ -98,7 +98,16 @@ The empty **Accounts** page shows the way in three steps: account, sign in, dest
 ## Data and security { #daten-und-sicherheit }
 
 Abgeholt only listens on 127.0.0.1 and has no login of its own; it rejects requests from other websites (different
-host or origin). All data is in the data folder: from source `data/`, as an app
+host or origin).
+
+If you set `ABGEHOLT_HOST`, other computers only get in with an [API token](ki-assistenten.md#rest-mit-token); without
+one, Abgeholt answers connections from the same computer only. To use the interface from another computer, forward the
+port, for example `ssh -L 4317:localhost:4317 you@server`, and open <http://localhost:4317>. The same applies in a
+container with a published port: its requests don't come from the container's loopback, so the interface only works
+with the host network (`--network host`). Don't put a proxy on the same computer in front of the interface: everyone
+who reaches the proxy would count as local.
+
+All data is in the data folder: from source `data/`, as an app
 `~/.local/share/abgeholt` (Linux), `%LOCALAPPDATA%\Abgeholt` (Windows) or
 `~/Library/Application Support/Abgeholt` (macOS). The table lists the paths inside it:
 

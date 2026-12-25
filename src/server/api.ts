@@ -1,7 +1,8 @@
 /**
  * REST unter /api/v1 mit OpenAPI-Beschreibung (/api/v1/openapi.json). Die eigene UI nutzt dieselbe
  * API. Abgeholt läuft lokal ohne Anmeldung; geschützt wird über die Bindung an 127.0.0.1 und eine
- * Prüfung von Host und Origin (localGuard), damit keine Webseite im Browser die API aufruft.
+ * Prüfung von Gegenstelle, Host und Origin (localGuard), damit weder ein anderer Rechner noch eine Webseite im Browser
+ * die API aufruft.
  */
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context, MiddlewareHandler } from "hono";
@@ -72,23 +73,52 @@ export function createApi(service: Service) {
   return api;
 }
 
+/** Bun.serve gibt sich als `env` mit; in Tests (app.request) gibt es keinen Server */
+type PeerEnv = { requestIP?: (request: Request) => { address: string } | null };
+
+const LOOPBACK = /^(::1$|(::ffff:)?127\.)/;
+
+/** Kommt die Verbindung von diesem Rechner? Den Host-Header wählt der Aufrufer, die Gegenstelle nicht. */
+function fromThisMachine(c: Context) {
+  const env = c.env as PeerEnv | undefined;
+  if (!env?.requestIP) return true;
+  return LOOPBACK.test(env.requestIP(c.req.raw)?.address ?? "");
+}
+
+const withoutBrackets = (host: string) => host.replace(/^\[|\]$/g, "");
+
 /**
- * Nur Aufrufe an localhost/127.0.0.1 und, wenn der Browser einen Origin schickt, nur von der
- * eigenen Seite: schützt vor DNS-Rebinding und vor fremden Webseiten (CSRF).
+ * Die eigene Seite: ein erlaubter Name und derselbe Port wie in der Anfrage. Sonst zählte jede andere Anwendung auf
+ * localhost als eigene Seite.
+ */
+function ownOrigin(origin: string, host: string, allowedHosts: string[]) {
+  try {
+    const from = new URL(origin);
+    // Mit dem Schema des Origin gelesen, damit ein weggelassener Standardport auf beiden Seiten gleich zählt
+    const to = new URL(`${from.protocol}//${host}`);
+    return allowedHosts.includes(withoutBrackets(from.hostname)) && from.port === to.port;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Nur Aufrufe von diesem Rechner an localhost/127.0.0.1 und, wenn der Browser einen Origin schickt, nur von der
+ * eigenen Seite: schützt bei ABGEHOLT_HOST vor anderen Rechnern, dazu vor DNS-Rebinding und fremden Webseiten (CSRF).
  */
 export function localGuard(allowedHosts: string[]): MiddlewareHandler {
   return async (c: Context, next) => {
-    const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-    if (!allowedHosts.includes(host)) {
+    if (!fromThisMachine(c)) {
+      const message = "Ohne API-Token nur von diesem Rechner";
+      return c.json({ error: { code: "forbidden", message } }, 403);
+    }
+    const host = c.req.header("host") ?? "";
+    if (!allowedHosts.includes(withoutBrackets(host.replace(/:\d+$/, "")))) {
       return c.json({ error: { code: "forbidden", message: "Host nicht erlaubt" } }, 403);
     }
     const origin = c.req.header("origin");
     if (origin && origin !== "null") {
-      let originHost = "";
-      try {
-        originHost = new URL(origin).hostname.replace(/^\[|\]$/g, "");
-      } catch {}
-      if (!allowedHosts.includes(originHost)) {
+      if (!ownOrigin(origin, host, allowedHosts)) {
         return c.json({ error: { code: "forbidden", message: "Origin nicht erlaubt" } }, 403);
       }
     } else if (origin === "null" && c.req.method !== "GET") {

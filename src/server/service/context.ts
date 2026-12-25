@@ -93,6 +93,9 @@ export interface LoginState {
   done: Promise<void>;
 }
 
+/** Derselbe Server wie gespeichert? Nur dann gilt ein gespeichertes Passwort weiter. */
+export const sameHost = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** Zugangsdaten liegen mit diesen Schlüsseln bei den Geheimnissen des Kontos. */
 export const LOGIN_KEYS = {
   username: "login.username",
@@ -146,6 +149,8 @@ export function createContext(options: ServiceOptions) {
       microsoft: { mailbox: microsoftSlot(), smtp: microsoftSlot() },
       /** Änderungen an Postfach und Versand laufen je Eintrag nacheinander; `generation` zählt „entfernt“ */
       stored: { mail: storedSlot(), smtp: storedSlot() },
+      /** Änderungen am Zugang (Schalter, Tokens, Protokoll) laufen nacheinander */
+      accessWrites: Promise.resolve() as Promise<void>,
       /** Zählt „Speichern“ des Postfachs durch die Person; erneutes Verbinden erkennt so einen gespeicherten Ordner */
       mailSaves: 0,
       /** Eigene Rezepte im Datenordner (Kennungen) und ihre Ladefehler */

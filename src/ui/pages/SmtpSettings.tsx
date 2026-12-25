@@ -10,7 +10,7 @@ import { createSignal, For, Show } from "solid-js";
 import { api, type MailPreset, type MailSettings, type SmtpSettings } from "../api.ts";
 import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
-import { presetOf, serverStart } from "../smtp-form.ts";
+import { isNewServer, presetOf, serverStart } from "../smtp-form.ts";
 import { MicrosoftConnect, ReconnectHint } from "./MicrosoftConnect.tsx";
 import { PROVIDER_NAMES, ServerFields } from "./ServerFields.tsx";
 import { createAction, ErrorMessage, SettingsActions, StatusMessage } from "./Shared.tsx";
@@ -22,6 +22,7 @@ import {
   DefaultSender,
   MicrosoftServer,
 } from "./smtp-auth.tsx";
+import { ConfirmPassword, MailboxLogin } from "./smtp-mailbox.tsx";
 
 type Source = SmtpSettings["source"];
 
@@ -66,31 +67,6 @@ const Group = (props: { title: string; children: JSX.Element }) => (
     <legend class="mb-1 font-medium">{props.title}</legend>
     {props.children}
   </fieldset>
-);
-
-/**
- * Die aus dem Postfach übernommene Anmeldung, nicht bearbeitbar; das Passwort nur als „übernommen“, ein mit Microsoft
- * verbundenes Konto als „mit Microsoft verbunden“
- */
-const MailboxLogin = (props: { user: string; microsoft: boolean }) => (
-  <div class="flex flex-col gap-2 rounded-lg border border-border bg-muted px-4 py-3">
-    <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-      <dt class="text-muted-foreground">{m.mailbox_user()}</dt>
-      <dd class="truncate font-mono text-meta leading-5" translate="no">
-        {props.user}
-      </dd>
-      <dt class="text-muted-foreground">
-        {props.microsoft ? m.smtp_mailbox_login() : m.mailbox_password()}
-      </dt>
-      <dd>{props.microsoft ? m.smtp_mailbox_microsoft() : m.smtp_mailbox_password()}</dd>
-    </dl>
-    <p class="text-meta text-muted-foreground">
-      {props.microsoft ? m.smtp_mailbox_microsoft_hint() : m.smtp_mailbox_user()}{" "}
-      <a href="#settings/fetching" class="text-foreground underline underline-offset-4">
-        {m.smtp_mailbox_change()}
-      </a>
-    </p>
-  </div>
 );
 
 /** Eigener Zugang: Benutzer und Passwort */
@@ -139,6 +115,7 @@ const ServerGroup = (props: {
   port: string;
   onHost: (host: string) => void;
   onPort: (port: string) => void;
+  saved: SmtpSettings | null;
 }) => {
   // Microsoft meldet sich nie mit Passwort an („Mit Microsoft verbinden“): keine Vorlage für diese Felder
   const smtpPresets = () =>
@@ -165,6 +142,9 @@ const ServerGroup = (props: {
               onHost={props.onHost}
               onPort={props.onPort}
             />
+            <Show when={props.mailboxMode && isNewServer(props.host, props.saved)}>
+              <ConfirmPassword />
+            </Show>
           </>
         }
       >
@@ -219,7 +199,9 @@ function smtpBody(
       from,
     };
   }
-  return presetFromMailbox ? { source, from } : { source, ...server, from };
+  if (presetFromMailbox) return { source, from };
+  const password = String(form.get("password") ?? "");
+  return { source, ...server, from, ...(password ? { password } : {}) };
 }
 
 /**
@@ -365,6 +347,7 @@ export const SmtpForm = (props: {
         port={server().port}
         onHost={(host) => setServer({ host })}
         onPort={(port) => setServer({ port })}
+        saved={props.saved}
       />
       <DefaultSender sender={from} />
       <SmtpFooter

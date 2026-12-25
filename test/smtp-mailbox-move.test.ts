@@ -78,7 +78,7 @@ describe("Sendeserver gilt nur für den IMAP-Server des Postfachs", () => {
 
   async function setUpOnA() {
     await service.saveMailSettings(mailboxOn("imap.beispiel-a.test"));
-    await service.saveSmtpSettings({ source: "mailbox", ...serverA });
+    await service.saveSmtpSettings({ source: "mailbox", ...serverA, password: PASSWORD });
   }
 
   it("nach dem Umzug des Postfachs geht nichts an den alten Sendeserver, auch keine Testmail", async () => {
@@ -124,7 +124,7 @@ describe("Sendeserver gilt nur für den IMAP-Server des Postfachs", () => {
     expect(waiting?.lastError).toContain("Server zum Senden fehlt");
     expect(sent).toEqual([]);
 
-    await service.saveSmtpSettings({ source: "mailbox", ...serverB });
+    await service.saveSmtpSettings({ source: "mailbox", ...serverB, password: PASSWORD });
     now = new Date(now.getTime() + retryDelaysMs[0]!);
     await service.processDueDeliveries();
     expect(service.listDeliveries({})[0]).toMatchObject({ status: "sent" });
@@ -165,7 +165,7 @@ describe("Sendeserver gilt nur für den IMAP-Server des Postfachs", () => {
     await expect(service.testSmtp()).rejects.toThrow("Server zum Senden fehlt");
     expect(sent).toEqual([]);
 
-    await service.saveSmtpSettings({ source: "mailbox", ...serverA });
+    await service.saveSmtpSettings({ source: "mailbox", ...serverA, password: PASSWORD });
     await service.testSmtp();
     expect(sent.map((s) => s.host)).toEqual([serverA.host]);
   });

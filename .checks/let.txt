@@ -80,7 +80,6 @@
 1 src/recipe/totp.ts let bits
 1 src/recipe/totp.ts let buffer
 1 src/recipe/totp.ts let secret
-1 src/server/api.ts let originHost
 1 src/server/embedded.ts let embedded
 1 src/server/mcp/server.ts let cachedEndpoint
 1 src/server/mcp/server.ts let i
