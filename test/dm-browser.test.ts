@@ -144,9 +144,51 @@ describe("Rezept dm-de: Einkäufe umwandeln", () => {
       "kein Betrag",
     );
   });
+
+  it("nimmt den Einkauf am Stichtag mit", () => {
+    const invoices = toInvoices([purchase("a", "2026-11-01")], "2026-11-01");
+    expect(invoices.map(({ id }) => id)).toEqual(["a"]);
+  });
+
+  it("nimmt keine Kennung, die aus der Adresse des Kassenbons ausbricht", () => {
+    for (const id of ["../konto", "a?b", "a.b", "a|b"]) {
+      expect(() => toInvoices([purchase(id, "2026-11-03")], "2026-11-01")).toThrow("keine Kennung");
+    }
+  });
 });
 
 describe("Rezept dm-de im Browser", () => {
+  it("lädt weiter, wenn der älteste Einkauf der Seite am Stichtag liegt", async () => {
+    const { invoices } = await list(
+      [
+        { hasMoreElements: true, purchaseHistoryItems: [purchase("a", "2026-11-01")] },
+        { hasMoreElements: false, purchaseHistoryItems: [purchase("b", "2026-11-01")] },
+      ],
+      "2026-11-01",
+    );
+    expect(invoices.map(({ id }) => id)).toEqual(["a", "b"]);
+  });
+
+  it("scheitert an der Obergrenze der Seiten, statt Ältere still wegzulassen", async () => {
+    const pages = Array.from({ length: 101 }, (_, index) => ({
+      hasMoreElements: true,
+      purchaseHistoryItems: [purchase(`bon-${index}`, "2026-11-03")],
+    }));
+    await expect(list(pages, "2026-01-01")).rejects.toThrow("Mehr als 100 Seiten");
+  }, 60_000);
+
+  it("nimmt eine Fehlerantwort nicht als Kassenbon", async () => {
+    const { page, context } = await openFake([], { ebonStatus: 500 });
+    try {
+      const error = await recipe
+        .download(ctxFor(page, context), { id: "bon-1", date: "2026-11-03" })
+        .catch((e: unknown) => e);
+      expect(String((error as RecipeStepError).cause)).toContain("HTTP 500");
+    } finally {
+      await context.close();
+    }
+  });
+
   it("lädt ältere Seiten nach, bis ein Einkauf vor since liegt", async () => {
     const { invoices, requested } = await list(
       [
