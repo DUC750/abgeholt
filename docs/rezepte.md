@@ -1,5 +1,5 @@
 ---
-description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
+description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, sim.de, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
 ---
 
 # Recipes
@@ -58,6 +58,7 @@ account from another country.
 | [Google](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/google) | Browser | Invoices from the payments center (pay.google.com): Google One with Gemini, Play, Store | Login window |
 | [handyvertrag.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/handyvertrag) | Browser | Monthly invoices from the customer account | Login window |
 | [o2](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/o2) | Browser | Monthly invoices from Mein o2 (mobile and o2 Home), up to 24 months back | Login window or automatically with password and security code by email |
+| [sim.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/sim) | Browser | Monthly invoices from the Servicewelt | Login window (Servicewelt login) |
 | [smartmobil.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/smartmobil) | Browser | Monthly invoices from the Servicewelt | Login window (Servicewelt login) |
 | [Temu](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/temu) | Browser | Receipt for every paid order, printed as PDF | Login window |
 | [Tesla](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/tesla) | Browser | Deposit and final invoice, credit note, subscription invoices per vehicle | Login window |
