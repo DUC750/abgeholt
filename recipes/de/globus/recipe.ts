@@ -1,9 +1,11 @@
 /**
  * GLOBUS Markthallen: digitale Kassenbons aus „Mein Globus“ › Digitaler Kassenbon.
  *
- * Die Seite enthält alle Bons mit Kennung, Datum und Summe; „Anzeigen“ öffnet einen Bon, „Originalbon downloaden“ holt
+ * Die Seite zeigt die Bons mit Kennung, Datum und Summe; „Anzeigen“ öffnet einen Bon, „Originalbon downloaden“ holt
  * das PDF beim Dienstleister anybill (`app.anybill.de/api/v4/receipt/<Kennung>/pdf`) mit dem Zugriffstoken der Seite.
  * Das Rezept bedient die Seite und liest die Antwort mit; das Token fasst es nicht an.
+ *
+ * Das Rezept blättert nicht: 57 Bons aus den Jahren 2023 bis 2026 standen auf einer Seite (geprüft 2026-12).
  *
  * Neben „Anzeigen“ und „Originalbon downloaden“ liegen „Löschen“-Knöpfe: nur über Klasse und Kennung klicken, nie über
  * die Position. anybill erzeugt das PDF bei jedem Abruf neu, zwei Abrufe desselben Bons sind nie byte-gleich.
