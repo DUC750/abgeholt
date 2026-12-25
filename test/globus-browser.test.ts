@@ -52,7 +52,10 @@ ${items
   });
 </script>`;
 
-async function openFake(items: GlobusReceipt[], { status = 200, session = true } = {}) {
+async function openFake(
+  items: GlobusReceipt[],
+  { status = 200, session = true, pdfStatus = 200 } = {},
+) {
   const context = await browser.newContext({ locale: "de-DE", timezoneId: "Europe/Berlin" });
   const page = await context.newPage();
   const deleted: string[] = [];
@@ -66,6 +69,7 @@ async function openFake(items: GlobusReceipt[], { status = 200, session = true }
   });
   await context.route(`${PDF}/**`, (route) =>
     route.fulfill({
+      status: pdfStatus,
       headers: { "access-control-allow-origin": "*" },
       contentType: "application/pdf",
       body: `%PDF-1.7 ${new URL(route.request().url()).pathname.split("/").at(-2)}`,
@@ -119,6 +123,17 @@ describe("Rezept globus-de im Browser", () => {
       expect(Buffer.from(file.bytes).toString()).toBe(`%PDF-1.7 ${A}`);
       expect(file.filename).toBe("globus-2026-10-02.pdf");
       expect(deleted).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("scheitert, wenn anybill das PDF nicht liefert", async () => {
+    const { page, context } = await openFake(receipts, { pdfStatus: 500 });
+    try {
+      await expect(
+        recipe.download(ctxFor(page, context), { id: A, date: "2026-10-02" }),
+      ).rejects.toThrow("HTTP 500");
     } finally {
       await context.close();
     }
