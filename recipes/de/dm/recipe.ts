@@ -61,7 +61,7 @@ export function toInvoices(purchases: DmPurchase[], since: string): InvoiceRef[]
       id,
       date,
       total: Math.round(totalAmount * 100),
-      ...(purchase.currency ? { currency: purchase.currency } : {}),
+      ...(purchase.currency && purchase.currency !== "EUR" ? { currency: purchase.currency } : {}),
       title: `dm Kassenbon ${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`,
     });
   }
@@ -78,12 +78,13 @@ function isAnswer(response: Response, host: string, path: RegExp): boolean {
 const isHistory = (response: Response) =>
   isAnswer(response, HISTORY_HOST, /^\/v1\/purchasehistory$/);
 
+const loginShown = (page: Page) =>
+  page.waitForURL((url) => url.hostname === LOGIN_HOST, { timeout: 30_000, waitUntil: "commit" });
+
 /** Öffnet „Meine Einkäufe“; null, wenn die Seite auf die Anmeldung umleitet */
 async function openHistory(page: Page): Promise<Response | null> {
   const history = page.waitForResponse(isHistory, { timeout: 30_000 });
-  const login = page
-    .waitForURL((url) => url.hostname === LOGIN_HOST, { timeout: 30_000, waitUntil: "commit" })
-    .then(() => null);
+  const login = loginShown(page).then(() => null);
   // Der Verlierer des Wettlaufs läuft in sein Zeitlimit; das darf den Abruf nicht stören
   history.catch(() => {});
   login.catch(() => {});
@@ -147,19 +148,24 @@ export default defineBrowserRecipe({
       return readHistory(response);
     });
     const purchases = await step("Ältere Einkäufe laden", () => readPages(page, history, since));
-    const other = purchases.filter(({ purchaseType }) => purchaseType !== "MARKET").length;
-    if (other > 0) log(`${other} Einkäufe außerhalb des Markts übersprungen`);
+    const other = purchases.filter(
+      (purchase) => purchase.purchaseType !== "MARKET" && purchaseDate(purchase) >= since,
+    ).length;
+    if (other > 0) log(`Einkäufe außerhalb des Markts übersprungen: ${other}`);
     return step("Einkäufe prüfen", () => toInvoices(purchases, since));
   },
 
   async download({ page, step }, invoice) {
     const button = page.getByRole("button", { name: "Kassenbon anzeigen" });
     await step("Einkauf öffnen", async () => {
-      await page.goto(`${SITE}/ebons/${invoice.id}`);
-      await button.waitFor({ timeout: 30_000 }).catch((error: unknown) => {
-        if (new URL(page.url()).hostname !== LOGIN_HOST) throw error;
-        throw new LoginRequiredError("Nicht bei dm angemeldet");
+      // Eine Umleitung zur Anmeldung kann das Laden abbrechen; welche Seite kam, zeigt der Wettlauf
+      await page.goto(`${SITE}/ebons/${invoice.id}`).catch(() => {});
+      const ready = button.waitFor({ timeout: 30_000 }).then(() => true);
+      const login = loginShown(page).then(() => false);
+      const loggedIn = await Promise.any([ready, login]).catch(() => {
+        throw new Error("dm: weder Kassenbon noch Anmeldung erschienen");
       });
+      if (!loggedIn) throw new LoginRequiredError("Nicht bei dm angemeldet");
     });
     const bytes = await step("Kassenbon laden", async () => {
       // Die Seite zeigt das PDF in einem neuen Tab; gebraucht wird nur die Antwort
@@ -168,6 +174,7 @@ export default defineBrowserRecipe({
         page.waitForResponse((r) => isAnswer(r, EBON_HOST, /\/download$/), { timeout: 30_000 }),
         button.click(),
       ]);
+      if (response.status() === 401) throw new LoginRequiredError("Nicht bei dm angemeldet");
       if (response.status() !== 200) throw new Error(`HTTP ${response.status()}`);
       return new Uint8Array(await response.body());
     });
