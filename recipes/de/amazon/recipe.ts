@@ -67,17 +67,42 @@ export function cents(text: string): number | undefined {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Rechnungs-Links aus dem Popover einer Bestellung; bei englischer Kontosprache mit Präfix /-/en/ */
-export function documentLinks(html: string): { path: string; documentId: string; label: string }[] {
+export function documentLinks(html: string): { path: string; label: string }[] {
   return [
     ...html.matchAll(
-      /href="((?:\/-\/[a-z]{2})?\/documents\/download\/([\w-]+)\/[^"]+\.pdf)"[^>]*>\s*([^<]*?)\s*</g,
+      /href="((?:\/-\/[a-z]{2})?\/documents\/download\/[\w-]+\/[^"]+\.pdf)"[^>]*>\s*([^<]*?)\s*</g,
     ),
-  ].map(([, path, documentId, label]) => ({
+  ].map(([, path, label]) => ({
     path: path!.replace(/&amp;/g, "&"),
-    documentId: documentId!,
     label: label ?? "",
   }));
 }
+
+/**
+ * Kennung je Dokument einer Bestellung aus den Beschriftungen im Popover. Die Dokument-ID im Link taugt dafür nicht:
+ * Amazon vergibt sie bei jedem Abruf neu (geprüft 2026-12). Eine einzelne Rechnung heißt „Rechnung“, mehrere heißen
+ * „Rechnung 1“, „Rechnung 2“. Gibt es mehrere einer Art, gehört ihre Anzahl zur Kennung: Kommt eine dazu, gelten alle
+ * dieser Art als neu. So lädt der Abruf nach einer Umnummerierung etwas doppelt, statt eine Rechnung auszulassen.
+ */
+export function documentKeys(labels: string[]): string[] {
+  const names = labels.map((label) => label || "Rechnung");
+  const kindOf = (name: string) => name.replace(/\s*\d+$/, "");
+  return names.map((name, index) => {
+    const kind = kindOf(name);
+    const sameKind = names.filter((other) => kindOf(other) === kind);
+    if (sameKind.length === 1) return name;
+    const distinct = new Set(sameKind).size === sameKind.length;
+    const position = names.slice(0, index + 1).filter((other) => kindOf(other) === kind).length;
+    return `${distinct ? name : `${kind} ${position}`} von ${sameKind.length}`;
+  });
+}
+
+/**
+ * Bestellnummer in der Kennung. Ob ein Abo (D01-…) je Abrechnung eine neue Nummer bekommt, ist nicht geprüft; das
+ * Abrechnungsdatum hält die Rechnungen auch bei gleicher Nummer auseinander.
+ */
+const orderKey = (orderId: string, date: string) =>
+  /^\d/.test(orderId) ? orderId : `${orderId}/${date}`;
 
 /**
  * Bestellkarten der offenen Seite. Ein fehlendes Pflichtfeld ist ein Fehler statt still weniger Rechnungen
@@ -124,7 +149,7 @@ interface AmazonInvoiceData {
 export default defineBrowserRecipe({
   id: "amazon-de",
   name: "Amazon.de",
-  version: "1.1.0",
+  version: "1.1.1",
   // Ohne Sitzung leitet Amazon zur Anmeldung um und danach zurück zu den Bestellungen
   loginUrl: ORDERS,
 
@@ -164,10 +189,11 @@ export default defineBrowserRecipe({
             log(`Bestellung vom ${date}: noch keine Rechnung`);
             continue;
           }
-          for (const { path, documentId, label } of documents) {
+          const keys = documentKeys(documents.map(({ label }) => label));
+          for (const [index, { path, label }] of documents.entries()) {
             invoices.push({
-              // Bestellnummer plus Dokument: kommt später eine Gutschrift dazu, bleibt die erste ID gleich
-              id: `${order.orderId}/${documentId.slice(0, 8)}`,
+              // Bestellnummer plus Beschriftung: kommt später eine Gutschrift dazu, bleibt die erste ID gleich
+              id: `${orderKey(order.orderId, date)}/${keys[index]}`,
               date,
               total: documents.length === 1 ? cents(order.total) : undefined,
               title: `Amazon ${label || "Rechnung"} ${order.orderId}`,
@@ -188,6 +214,6 @@ export default defineBrowserRecipe({
     const { path } = invoice.data as AmazonInvoiceData;
     const file = await step("Rechnung herunterladen", () => fetchFile(path));
     if (file.status !== 200) throw new Error(`HTTP ${file.status}`);
-    return { bytes: file.bytes, filename: `amazon-${invoice.id.replace("/", "-")}.pdf` };
+    return { bytes: file.bytes, filename: `amazon-${invoice.id.replaceAll("/", "-")}.pdf` };
   },
 });

@@ -10,9 +10,11 @@ Holt aus **Meine Bestellungen** zu jeder Bestellung die Rechnungen und Gutschrif
 - **Ohne Rechnung:** Bestellungen bei Marktplatz-Händlern, die noch keine Rechnung hochgeladen haben,
   überspringt das Rezept; ein späterer Abruf holt sie nach (er schaut 31 Tage zurück).
 - **Kontosprache:** Deutsch oder Englisch; das Rezept liest Datum, Summe und Rechnungs-Links in beiden
-  Sprachen.
+  Sprachen. Nach einem Wechsel der Sprache lädt der nächste Abruf die Rechnungen einmal neu.
+- **Doppelt nach einer neuen Rechnung:** Amazon nummeriert mehrere Rechnungen einer Bestellung durch. Kommt später eine
+  dazu, lädt der nächste Abruf die schon geholten Rechnungen dieser Bestellung einmal neu.
 - **Abos:** Karten „ABONNEMENT ABGERECHNET AM“ (Nummer D01-…) zählen mit ihrem Abrechnungsdatum.
 - **Nicht abgedeckt:** digitale Bestellungen (Kindle, Prime Video, Apps), Amazon Business (dafür gäbe es
   eine API).
 
-Zuletzt geprüft: 2026-12-22
+Zuletzt geprüft: 2026-12-25
