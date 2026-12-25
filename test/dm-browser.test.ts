@@ -44,6 +44,8 @@ const LIST_PAGE = `<!doctype html><h1>Meine Einkäufe</h1><button>Mehr laden</bu
 const RECEIPT_PAGE = `<!doctype html><button>Kassenbon anzeigen</button><script>
   document.querySelector("button").addEventListener("click", () => {
     window.open("about:blank");
+    // Auch ein anderer Kassenbon wird geladen, und zwar zuerst
+    fetch("${EBON}/api/customer/ebons/anderer/download");
     fetch("${EBON}/api/customer/ebons/" + location.pathname.split("/").pop() + "/download");
   });
 </script>`;
@@ -191,6 +193,30 @@ describe("Rezept dm-de im Browser", () => {
     for (const options of [{ session: false }, { status: 401 }]) {
       const error = await list([], "2026-01-01", options).catch((e: unknown) => e);
       expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+    }
+  });
+
+  it("nennt den Schritt, wenn einer Online-Bestellung das Datum fehlt", async () => {
+    const undated = purchase("a", "2026-11-03", { purchaseType: "ONLINE", dateTimePlaced: null });
+    const error = await list(
+      [{ hasMoreElements: false, purchaseHistoryItems: [undated] }],
+      "2026-01-01",
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).step).toBe("Einkäufe prüfen");
+  });
+
+  it("lädt nicht den vorigen Kassenbon, wenn die Seite des nächsten nicht erscheint", async () => {
+    const { page, context } = await openFake([]);
+    try {
+      await recipe.download(ctxFor(page, context), { id: "bon-1", date: "2026-11-03" });
+      await context.route("https://account.dm.de/ebons/bon-2", (route) => route.abort("aborted"));
+      const error = await recipe
+        .download(ctxFor(page, context), { id: "bon-2", date: "2026-11-04" })
+        .catch((e: unknown) => e);
+      expect((error as RecipeStepError).step).toBe("Einkauf öffnen");
+    } finally {
+      await context.close();
     }
   });
 
