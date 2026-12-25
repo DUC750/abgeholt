@@ -1,6 +1,6 @@
 {
   "name": "abgeholt",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "type": "module",
   "description": "Holt Rechnungen aus Online-Portalen und gibt sie per Datei-Webhook weiter",
