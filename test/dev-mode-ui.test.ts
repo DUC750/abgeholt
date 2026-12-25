@@ -4,7 +4,13 @@
  * von Playwright. Ohne das Paraglide-Plugin wie in ui-build.ts: die Meldungen erzeugt `bun run generate`.
  */
 import { type Browser, chromium, type Page } from "playwright";
-import { createServer, loadConfigFromFile, type Plugin, type ViteDevServer } from "vite";
+import {
+  createServer,
+  loadConfigFromFile,
+  type Plugin,
+  type ProxyOptions,
+  type ViteDevServer,
+} from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.ts";
 import { testDir, uiContext, uiPoll } from "./helpers.ts";
@@ -36,7 +42,13 @@ describe("Konten und Einstellungen im Entwicklungsmodus (Oberfläche)", () => {
       server: {
         port: 0,
         host: "127.0.0.1",
-        proxy: { "/api": { target: `http://127.0.0.1:${server.port}`, changeOrigin: true } },
+        // Der Proxy des Projekts, nur mit dem Server des Tests als Ziel
+        proxy: {
+          "/api": {
+            ...(loaded.config.server?.proxy?.["/api"] as ProxyOptions),
+            target: `http://127.0.0.1:${server.port}`,
+          },
+        },
       },
     });
     await vite.listen();

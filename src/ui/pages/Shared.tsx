@@ -1,11 +1,9 @@
 /** Kleine Bausteine, die mehrere Seiten teilen. */
 import type { JSX } from "@solidjs/web";
-import { Copy } from "lucide";
 import { createEffect, createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { Badge } from "../components/badge.tsx";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
-import { Icon } from "../components/icon.tsx";
 import { errorText, ServerUnreachableError } from "../errors.ts";
 import { m } from "../paraglide/messages.js";
 
@@ -302,43 +300,5 @@ export const SettingsActions = (props: {
         onRemoved={props.onRemoved}
       />
     </Show>
-  </div>
-);
-
-/** Text zum Kopieren (Token, Befehl, Auftrag) mit Knopf daneben */
-export const CopyField = (props: {
-  label: string;
-  text: string;
-  /** Satz statt Token oder Befehl: normale Schrift, Umbruch zwischen Wörtern */
-  prose?: boolean;
-  copied: boolean;
-  onCopy: () => void;
-}) => (
-  <div class="flex w-full flex-col gap-1.5">
-    <span class="font-medium">{props.label}</span>
-    <div class="flex items-start gap-2">
-      <Show
-        when={props.prose}
-        fallback={
-          <code
-            class="min-w-0 flex-1 break-all rounded-md bg-muted px-3 py-2 font-mono text-meta"
-            translate="no"
-          >
-            {props.text}
-          </code>
-        }
-      >
-        <p class="min-w-0 flex-1 rounded-md bg-muted px-3 py-2">{props.text}</p>
-      </Show>
-      <Button
-        size="sm"
-        variant="icon"
-        aria-label={props.copied ? m.copied() : m.copy()}
-        title={props.copied ? m.copied() : m.copy()}
-        onClick={props.onCopy}
-      >
-        <Icon icon={Copy} />
-      </Button>
-    </div>
   </div>
 );

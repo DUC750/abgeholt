@@ -19,10 +19,11 @@ export default defineConfig({
     solid(),
     tailwindcss(),
   ],
-  // Im Entwicklungsserver geht die API an den Bun-Server (bun run dev:server)
+  // Im Entwicklungsserver geht die API an den Bun-Server (bun run dev:server). Der Host bleibt der des
+  // Entwicklungsservers, damit der Server ihn mit dem Origin vergleichen kann (localGuard)
   server: {
     port: 5173,
-    proxy: { "/api": { target: "http://127.0.0.1:4317", changeOrigin: true } },
+    proxy: { "/api": { target: "http://127.0.0.1:4317", changeOrigin: false } },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

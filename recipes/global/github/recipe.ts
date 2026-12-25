@@ -75,13 +75,19 @@ export function toInvoice(row: HistoryRow, owner: string | null): InvoiceRef {
 }
 
 /** Liest eine Zahlungshistorie (alle Seiten) ab der angegebenen Adresse. */
-async function readHistory(page: Page, step: Step, url: string, owner: string | null) {
+async function readHistory(
+  page: Page,
+  step: Step,
+  url: string,
+  owner: string | null,
+  since: string,
+) {
   // Der Name der Organisation steht im Titel der Rechnung, nicht im Protokoll
   await step(owner ? "Open payment history of an organization" : "Open payment history", () =>
     page.goto(url),
   );
   const invoices: InvoiceRef[] = [];
-  for (let pageNo = 1; pageNo <= 50; pageNo++) {
+  for (let pageNo = 1; ; pageNo++) {
     const found = await step("Read payments", async () => {
       await page.getByRole("heading", { name: "Payment history" }).waitFor({ timeout: 15_000 });
       return (await readRows(page)).map((row) => toInvoice(row, owner));
@@ -89,7 +95,10 @@ async function readHistory(page: Page, step: Step, url: string, owner: string | 
     invoices.push(...found);
     const next = page.getByRole("link", { name: /^Next/ });
     if (!(await next.isVisible().catch(() => false))) break;
+    // An der Obergrenze: unvollständig nur, wenn hier noch Zahlungen im Zeitraum stehen
+    if (pageNo === 50 && found.every((i) => i.date < since)) break;
     await step("Next page", async () => {
+      if (pageNo === 50) throw new Error("More than 50 pages of payments in the period");
       await next.click();
       await page.waitForLoadState("load");
     });
@@ -114,7 +123,7 @@ async function billingOrganizations(page: Page, step: Step): Promise<string[]> {
 export default defineBrowserRecipe({
   id: "github",
   name: "GitHub",
-  version: "1.2.0",
+  version: "1.2.1",
   loginUrl: "https://github.com/login",
   hosts: ["github.com"],
 
@@ -182,12 +191,12 @@ export default defineBrowserRecipe({
     }
   },
 
-  async listInvoices({ page, step }) {
-    const invoices = await readHistory(page, step, HISTORY, null);
+  async listInvoices({ page, step }, { since }) {
+    const invoices = await readHistory(page, step, HISTORY, null, since);
     // Nur Organisationen mit Abrechnungszugriff: Scheitert dort das Lesen, scheitert der Abruf
     for (const org of await billingOrganizations(page, step)) {
       const url = `https://github.com/organizations/${org}/billing/history`;
-      invoices.push(...(await readHistory(page, step, url, org)));
+      invoices.push(...(await readHistory(page, step, url, org, since)));
     }
     return invoices;
   },

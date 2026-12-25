@@ -75,3 +75,34 @@ describe("waitForCode", () => {
     expect(t).toBe(10_000);
   });
 });
+
+describe("extractCode: Jahreszahlen", () => {
+  const code = (subject: string, text: string) => extractCode({ subject, text });
+
+  it("nimmt keine Jahreszahl als Code", () => {
+    expect(code("Ihre Anmeldung 2026", "Ihr Code: 482913")).toBe("482913");
+    expect(code("Hallo", "© 2026 Beispiel GmbH\n7731 ist Ihr Code")).toBe("7731");
+    expect(code("Neu seit 1998", "© 2026 Beispiel GmbH")).toBeNull();
+  });
+
+  it("nimmt eine Zahl wie ein Jahr, wenn sie ausdrücklich der Code ist", () => {
+    expect(code("Hallo", "Dein Code: 2024")).toBe("2024");
+    expect(code("Hallo", "Your code is\n\n2026")).toBe("2026");
+    expect(code("2025 is your verification code", "")).toBe("2025");
+  });
+});
+
+describe("extractCode: Code, der wie ein Jahr aussieht, in seiner eigenen Zeile", () => {
+  const code = (subject: string, text: string) => extractCode({ subject, text });
+
+  it("nimmt ihn, auch wenn das Wort davor nicht „Code“ ist", () => {
+    const de = "Bitte gib folgenden Code ein:\n\n    2047\n\nBeispiel GmbH, 20095 Hamburg";
+    expect(code("Deine Anmeldung", de)).toBe("2047");
+    const en = "Enter the following code to sign in:\r\n\r\n1987\r\n\r\n© 2026 Example Inc.";
+    expect(code("Sign-in request", en)).toBe("1987");
+  });
+
+  it("nimmt ihn nach „Einmalkennwort“", () => {
+    expect(code("Anmeldung", "Ihr Einmalkennwort lautet 2031.")).toBe("2031");
+  });
+});

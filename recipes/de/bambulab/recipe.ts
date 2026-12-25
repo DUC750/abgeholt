@@ -41,9 +41,10 @@ async function readOrders({ page, context, step }: RecipeContext, since: string)
   const orders = [...(response.data?.records ?? [])];
   const total = response.data?.total ?? 0;
   const body = JSON.parse(request.postData() ?? "{}") as Record<string, unknown>;
-  for (let pageNo = 2; orders.length < total && pageNo <= 50; pageNo++) {
+  for (let pageNo = 2; orders.length < total; pageNo++) {
     if (isoDay(orders.at(-1)!.createTime) < since) break;
     const more = await step("Weitere Bestellungen lesen", async () => {
+      if (pageNo > 50) throw new Error("Mehr als 50 Seiten Bestellungen im Zeitraum");
       const r = await context.request.post(ORDER_LIST, {
         headers: request.headers(),
         data: { ...body, current: pageNo, size: PAGE_SIZE },
@@ -82,7 +83,7 @@ function invoicesOf(orders: Order[], since: string): InvoiceRef[] {
 export default defineBrowserRecipe({
   id: "bambulab-de",
   name: "Bambu Lab",
-  version: "1.0.1",
+  version: "1.0.2",
   loginUrl: "https://eu.store.bambulab.com/de/account",
 
   async isLoggedIn({ page }) {

@@ -1,5 +1,8 @@
 /** Einstellungen in der Demo (Postfach, Versand per E-Mail, Fenster, Zeitplan, Zugang); Neuladen setzt sie zurück. */
+
 import type { MailSettings, MicrosoftStatus, SmtpSettings } from "../api.ts";
+import { demoTexts } from "../demo-texts.ts";
+import { m } from "../paraglide/messages.js";
 import { presetOf } from "../smtp-form.ts";
 import { DemoError, type Route } from "./route.ts";
 
@@ -112,8 +115,9 @@ function senderStatus(): MicrosoftStatus {
   return { ...running, status: "connected" };
 }
 
-const refuse = (message: string) => () => {
-  throw new DemoError(message);
+// Die Meldung erst beim Aufruf: in der Sprache, die dann gilt
+const refuse = (message: () => string) => () => {
+  throw new DemoError(message());
 };
 
 export const settingsRoutes: Route[] = [
@@ -188,7 +192,7 @@ export const settingsRoutes: Route[] = [
     /^\/settings\/smtp$/,
     (_, b) => {
       const own = b.source === "own";
-      if (!own && !mail) throw new DemoError("Erst das Postfach für Einmalcodes einrichten");
+      if (!own && !mail) throw new DemoError(m.error_smtp_mailbox_required());
       // Wie der Server: beim Postfach-Zugang folgt der Server der Vorlage des Postfachs
       const preset = own ? undefined : presetOf(presets, mail?.host, mail?.user);
       smtp = {
@@ -208,7 +212,7 @@ export const settingsRoutes: Route[] = [
     "PATCH",
     /^\/settings\/smtp$/,
     (_, b) => {
-      if (!smtp) throw new DemoError("Versand per E-Mail ist nicht eingerichtet");
+      if (!smtp) throw new DemoError(m.error_smtp_not_configured());
       const { from: _previous, ...account } = smtp;
       smtp = { ...account, ...(b.from ? { from: String(b.from) } : {}) };
       return smtp;
@@ -221,9 +225,9 @@ export const settingsRoutes: Route[] = [
       smtp = null;
     },
   ],
-  ["POST", /^\/settings\/smtp\/test$/, refuse("In der Demo werden keine Mails gesendet")],
+  ["POST", /^\/settings\/smtp\/test$/, refuse(demoTexts.noMail)],
   ["GET", /^\/settings\/window$/, () => ({ open: "app", browser: null, local: true })],
-  ["PUT", /^\/settings\/window$/, refuse("In der Demo öffnet sich die Oberfläche im Browser")],
+  ["PUT", /^\/settings\/window$/, refuse(demoTexts.noWindow)],
   ["GET", /^\/settings\/update$/, () => ({ supported: false, enabled: false, newer: null })],
   ["GET", /^\/settings\/schedule$/, () => schedule],
   [
@@ -236,8 +240,8 @@ export const settingsRoutes: Route[] = [
     },
   ],
   ["GET", /^\/settings\/access$/, () => ({ enabled: false, tokens: [], calls: [] })],
-  ["PUT", /^\/settings\/access$/, refuse("In der Demo gibt es keinen Zugang für KI-Assistenten")],
-  ["POST", /^\/settings\/access\/tokens$/, refuse("In der Demo gibt es keine API-Tokens")],
+  ["PUT", /^\/settings\/access$/, refuse(demoTexts.noAccess)],
+  ["POST", /^\/settings\/access\/tokens$/, refuse(demoTexts.noTokens)],
 ];
 
 /** Für resetDemo */

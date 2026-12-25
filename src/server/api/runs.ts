@@ -16,10 +16,7 @@ const postAccountsIdRuns = createRoute({
         "application/json": {
           schema: z
             .object({
-              since: z
-                .string()
-                .regex(/^\d{4}-\d{2}-\d{2}$/)
-                .optional(),
+              since: z.string().date().optional(),
             })
             .strict(),
         },

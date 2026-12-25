@@ -77,24 +77,43 @@ describe("Rechnungen filtern", () => {
   });
 
   it("das MCP-Werkzeug findet den Zeitraum auch jenseits der ersten 500", async () => {
-    await app.service.setAccessEnabled(true);
-    const { token } = await app.service.createAccessToken({ name: "Test", scopes: ["read"] });
-    const response = await app.app.request("http://localhost/api/mcp", {
-      method: "POST",
-      headers: {
-        host: "localhost",
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "invoices", arguments: { from: "2024-01-01", to: "2024-12-31" } },
-      }),
-    });
-    const { result } = await response.json();
-    expect(JSON.parse(result.content[0].text).count).toBe(2);
+    const found = await callInvoices({ from: "2024-01-01", to: "2024-12-31" });
+    expect(found.count).toBe(2);
+    expect(found.truncated).toBeUndefined();
+  });
+
+  it("das MCP-Werkzeug sucht über alle Rechnungen, nicht nur die neuesten 500", async () => {
+    const found = await callInvoices({ search: "jahresbeitrag" });
+    expect(found).toMatchObject({ count: 1, totalEuro: 10 });
+    expect(found.invoices.map((i: { id: string }) => i.id)).toEqual(["alt-1"]);
+  });
+
+  it("das MCP-Werkzeug zählt und summiert alle und sagt, wenn die Liste gekürzt ist", async () => {
+    const found = await callInvoices({ limit: 10 });
+    expect(found).toMatchObject({ count: 604, totalEuro: 612 });
+    expect(found.invoices).toHaveLength(10);
+    expect(found.truncated).toContain("10 of 604");
   });
 });
+
+async function callInvoices(args: Record<string, unknown>) {
+  await app.service.setAccessEnabled(true);
+  const { token } = await app.service.createAccessToken({ name: "Test", scopes: ["read"] });
+  const response = await app.app.request("http://localhost/api/mcp", {
+    method: "POST",
+    headers: {
+      host: "localhost",
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "invoices", arguments: args },
+    }),
+  });
+  const { result } = await response.json();
+  return JSON.parse(result.content[0].text);
+}

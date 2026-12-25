@@ -19,6 +19,14 @@ function isoDate(text: string): string {
   return `${m[3]}-${String(month).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
 }
 
+/** Datum einer Karte der Liste, null ohne Bestellung; eine Bestellung ohne lesbares Datum ist ein Fehler */
+function orderDate(order: { orderId: string; date: string; invoiceUrl: string | null }) {
+  if (!order.orderId && !order.invoiceUrl) return null;
+  const date = isoDate(order.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Bestellung ohne lesbares Datum");
+  return date;
+}
+
 /** „EUR 1.075,99“ → 107599 */
 function cents(text: string): number | undefined {
   const m = text.match(/([\d.]+),(\d{2})/);
@@ -32,7 +40,7 @@ interface EbayInvoiceData {
 export default defineBrowserRecipe({
   id: "ebay-de",
   name: "eBay.de",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: PURCHASES,
 
   async isLoggedIn({ page }) {
@@ -46,8 +54,9 @@ export default defineBrowserRecipe({
   async listInvoices({ page, step }, { since }) {
     const invoices: InvoiceRef[] = [];
     let previous = "";
-    for (let pageNo = 1; pageNo <= 100; pageNo++) {
+    for (let pageNo = 1; ; pageNo++) {
       const orders = await step("Käufe lesen", async () => {
+        if (pageNo > 100) throw new Error("Nach 100 Seiten noch nicht am Ende der Käufe");
         // Die Parameter wie in der Seitennavigation; mit page allein zeigt eBay immer die erste Seite
         await page.goto(
           `${PURCHASES}?page=${pageNo}&moduleId=122164&pg=purchase&mp=purchase-module-v2&type=v2`,
@@ -77,8 +86,16 @@ export default defineBrowserRecipe({
       if (orders.length === 0 || key === previous) break;
       previous = key;
       let older = false;
-      for (const order of orders) {
-        const date = isoDate(order.date);
+      const dated = await step("Bestellungen prüfen", () =>
+        orders.flatMap((order) => {
+          const date = orderDate(order);
+          if (!date) return [];
+          if (date >= since && order.invoiceUrl && !order.orderId)
+            throw new Error("Rechnung ohne Bestellnummer");
+          return [{ order, date }];
+        }),
+      );
+      for (const { order, date } of dated) {
         if (date < since) {
           older = true;
           continue;

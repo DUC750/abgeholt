@@ -54,7 +54,7 @@ const isoDay = (ts: number) => new Date(ts < 1e12 ? ts * 1000 : ts).toISOString(
 export default defineBrowserRecipe({
   id: "claude",
   name: "Claude",
-  version: "1.0.1",
+  version: "1.0.2",
   loginUrl: "https://claude.ai/login",
 
   async isLoggedIn({ page }) {
@@ -74,13 +74,15 @@ export default defineBrowserRecipe({
     const invoices = [];
     for (const org of orgs) {
       let token = "";
-      for (let pageNo = 1; pageNo <= 50; pageNo++) {
-        const response = await step("Read invoices", () =>
-          fetchJson<{ invoices: ClaudeInvoice[]; has_more: boolean; next_page: string | null }>(
-            page,
-            `/api/stripe/${org}/invoices?limit=24&page=${encodeURIComponent(token)}`,
-          ),
-        );
+      for (let pageNo = 1; ; pageNo++) {
+        const response = await step("Read invoices", () => {
+          if (pageNo > 50) throw new Error("More than 50 pages of invoices in the period");
+          return fetchJson<{
+            invoices: ClaudeInvoice[];
+            has_more: boolean;
+            next_page: string | null;
+          }>(page, `/api/stripe/${org}/invoices?limit=24&page=${encodeURIComponent(token)}`);
+        });
         // 403: in dieser Organisation (etwa einem Team) darf das Konto die Abrechnung nicht sehen
         if (response.status === 403) break;
         if (!response.json) throw new Error(`Invoices: HTTP ${response.status}`);

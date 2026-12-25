@@ -6,10 +6,11 @@ import { Dialog } from "../components/dialog.tsx";
 import { Input } from "../components/input.tsx";
 import { goTo } from "../navigation.ts";
 import { m } from "../paraglide/messages.js";
-import { CopyField } from "./Shared.tsx";
+import { CopyField, createCopy } from "./CopyField.tsx";
+import { ErrorMessage } from "./Shared.tsx";
 export const CreateRecipe = (props: { portal: string; onClose: () => void }) => {
   const [portal, setPortal] = createSignal(props.portal);
-  const [copied, setCopied] = createSignal(false);
+  const clipboard = createCopy();
   const task = () => m.create_task({ portal: portal().trim() || m.create_portal_empty() });
   return (
     <Dialog
@@ -44,18 +45,16 @@ export const CreateRecipe = (props: { portal: string; onClose: () => void }) => 
             value={portal()}
             spellcheck="false"
             autocapitalize="off"
-            onInput={(e) => {
-              setPortal(e.currentTarget.value);
-              setCopied(false);
-            }}
+            onInput={(e) => setPortal(e.currentTarget.value)}
           />
           <CopyField
             label={m.create_step_2()}
             text={task()}
             prose
-            copied={copied()}
-            onCopy={() => void navigator.clipboard.writeText(task()).then(() => setCopied(true))}
+            copied={clipboard.copied(task())}
+            onCopy={() => clipboard.copy(task())}
           />
+          <ErrorMessage text={clipboard.error()} />
         </Step>
         <Step number={3}>{m.create_step_3()}</Step>
         <Step number={4}>{m.create_step_4()}</Step>

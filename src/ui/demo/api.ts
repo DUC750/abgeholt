@@ -4,6 +4,8 @@
  * Pausen; GitHub fragt beim ersten Abruf einen Code ab, damit man den Dialog sieht. Neuladen setzt alles zurück.
  */
 import type { Account, Run } from "../api.ts";
+import { demoTexts } from "../demo-texts.ts";
+import { m } from "../paraglide/messages.js";
 import { credentialFields, credentialSourceRoutes, secretNamesOf } from "./credentials.ts";
 import { type DemoState, daysAgo, initialState, recipes, targetTemplates } from "./data.ts";
 import { delivery, deliveryList } from "./deliveries.ts";
@@ -36,7 +38,7 @@ const run = (id: string | null) => state.runs.find((r) => r.id === id) ?? null;
 
 function account(id: string): Account {
   const a = state.accounts.find((x) => x.id === id);
-  if (!a) throw new DemoError("Konto nicht gefunden");
+  if (!a) throw new DemoError(m.error_account_not_found());
   const { lastRunId, released: _, ...rest } = a;
   return { ...rest, lastRun: run(lastRunId), heldInvoices: null };
 }
@@ -51,9 +53,8 @@ const webhook = (w: DemoTarget) => {
 /** Ein Abruf zum Schein: läuft kurz, fragt bei GitHub einmal einen Code ab, findet nichts Neues */
 async function fetchRun(accountId: string): Promise<Run> {
   const a = state.accounts.find((x) => x.id === accountId);
-  if (!a) throw new DemoError("Konto nicht gefunden");
-  if (run(a.lastRunId)?.status === "running")
-    throw new DemoError("Für dieses Konto läuft schon ein Abruf");
+  if (!a) throw new DemoError(m.error_account_not_found());
+  if (run(a.lastRunId)?.status === "running") throw new DemoError(m.error_run_already_running());
   const known = state.invoices.filter((i) => i.accountId === accountId).length;
   const r: Run = {
     id: `lauf-${crypto.randomUUID()}`,
@@ -115,7 +116,7 @@ const noLoginError = { message: null, messageCode: null, params: {}, detail: nul
 
 async function login(accountId: string) {
   const a = state.accounts.find((x) => x.id === accountId);
-  if (!a) throw new DemoError("Konto nicht gefunden");
+  if (!a) throw new DemoError(m.error_account_not_found());
   a.login = { status: "open", ...noLoginError };
   void wait(3000).then(() => {
     a.login = { status: "ok", ...noLoginError };
@@ -126,9 +127,8 @@ async function login(accountId: string) {
 
 function answer(runId: string, body: { promptId: string; code: string }) {
   const r = run(runId);
-  if (!r?.prompt || r.prompt.id !== body.promptId) throw new DemoError("Keine offene Frage");
-  if (!/^\d{4,8}$/.test(body.code))
-    throw new DemoError("In der Demo passt jeder Code aus 4 bis 8 Ziffern");
+  if (!r?.prompt || r.prompt.id !== body.promptId) throw new DemoError(m.error_prompt_closed());
+  if (!/^\d{4,8}$/.test(body.code)) throw new DemoError(demoTexts.codeDigits());
   Object.assign(r, { status: "running", prompt: null });
   r.log.push("Code eingegeben");
   const known = state.invoices.filter((i) => i.accountId === r.accountId).length;
@@ -137,7 +137,7 @@ function answer(runId: string, body: { promptId: string; code: string }) {
 }
 
 function fetchAll() {
-  if (fetchingAll) throw new DemoError("„Alle abrufen“ läuft schon");
+  if (fetchingAll) throw new DemoError(m.error_fetch_all_running());
   const ids = state.accounts.map((a) => a.id);
   fetchingAll = true;
   void (async () => {
@@ -218,40 +218,40 @@ const routes: Route[] = [
   ["GET", /^\/recipes$/, () => ({ data: recipes, errors: [] })],
   ["GET", /^\/accounts$/, () => ({ data: state.accounts.map((a) => account(a.id)) })],
   ["POST", /^\/accounts$/, (_, b) => createAccount(b)],
-  ["PATCH", /^\/accounts\/([^/]+)$/, (m, b) => updateAccount(m[1] ?? "", b)],
-  ["DELETE", /^\/accounts\/([^/]+)$/, (m) => deleteAccount(m[1] ?? "")],
-  ["POST", /^\/accounts\/([^/]+)\/login$/, (m) => login(m[1] ?? "")],
-  ["POST", /^\/accounts\/([^/]+)\/release$/, (m) => releaseAccount(state, m[1] ?? "")],
-  ["POST", /^\/accounts\/([^/]+)\/runs$/, (m) => fetchRun(m[1] ?? "")],
+  ["PATCH", /^\/accounts\/([^/]+)$/, (match, b) => updateAccount(match[1] ?? "", b)],
+  ["DELETE", /^\/accounts\/([^/]+)$/, (match) => deleteAccount(match[1] ?? "")],
+  ["POST", /^\/accounts\/([^/]+)\/login$/, (match) => login(match[1] ?? "")],
+  ["POST", /^\/accounts\/([^/]+)\/release$/, (match) => releaseAccount(state, match[1] ?? "")],
+  ["POST", /^\/accounts\/([^/]+)\/runs$/, (match) => fetchRun(match[1] ?? "")],
   ["POST", /^\/runs\/all$/, () => fetchAll()],
   ["GET", /^\/overview$/, () => overview()],
   [
     "POST",
     /^\/runs\/([^/]+)\/answer$/,
-    (m, b) => answer(m[1] ?? "", b as { promptId: string; code: string }),
+    (match, b) => answer(match[1] ?? "", b as { promptId: string; code: string }),
   ],
   [
     "GET",
     /^\/runs\?accountId=([^&]+)/,
-    (m) => ({
-      data: state.runs.filter((r) => r.accountId === decodeURIComponent(m[1] ?? "")).reverse(),
+    (match) => ({
+      data: state.runs.filter((r) => r.accountId === decodeURIComponent(match[1] ?? "")).reverse(),
     }),
   ],
-  ["GET", /^\/invoices(?:\?(.*))?$/, (m) => invoiceList(state, new URLSearchParams(m[1]))],
+  ["GET", /^\/invoices(?:\?(.*))?$/, (match) => invoiceList(state, new URLSearchParams(match[1]))],
   ["GET", /^\/webhooks$/, () => ({ data: state.webhooks.map(webhook), placeholders })],
   ["GET", /^\/target-templates$/, () => ({ data: targetTemplates })],
   ["POST", /^\/webhooks$/, (_, b) => saveWebhook(null, b)],
-  ["PATCH", /^\/webhooks\/([^/]+)$/, (m, b) => saveWebhook(m[1] ?? "", b)],
-  ["DELETE", /^\/webhooks\/([^/]+)$/, (m) => deleteWebhook(m[1] ?? "")],
+  ["PATCH", /^\/webhooks\/([^/]+)$/, (match, b) => saveWebhook(match[1] ?? "", b)],
+  ["DELETE", /^\/webhooks\/([^/]+)$/, (match) => deleteWebhook(match[1] ?? "")],
   [
     "PUT",
     /^\/webhooks\/([^/]+)\/accounts\/([^/]+)$/,
-    (m, b) => setWebhookAccount(m[1] ?? "", { ...b, accountId: m[2] }),
+    (match, b) => setWebhookAccount(match[1] ?? "", { ...b, accountId: match[2] }),
   ],
-  ["GET", /^\/webhooks\/([^/]+)\/send-existing$/, (m) => countExisting(m[1] ?? "")],
-  ["POST", /^\/webhooks\/([^/]+)\/send-existing$/, (m) => sendExisting(m[1] ?? "")],
-  ["GET", /^\/deliveries(?:\?status=(\w+))?/, (m) => ({ data: deliveryList(state, m[1]) })],
-  ["POST", /^\/deliveries\/([^/]+)\/retry$/, (m) => retry(m[1] ?? "")],
+  ["GET", /^\/webhooks\/([^/]+)\/send-existing$/, (match) => countExisting(match[1] ?? "")],
+  ["POST", /^\/webhooks\/([^/]+)\/send-existing$/, (match) => sendExisting(match[1] ?? "")],
+  ["GET", /^\/deliveries(?:\?status=(\w+))?/, (match) => ({ data: deliveryList(state, match[1]) })],
+  ["POST", /^\/deliveries\/([^/]+)\/retry$/, (match) => retry(match[1] ?? "")],
   ...settingsRoutes,
   ...credentialSourceRoutes,
 ];
@@ -287,7 +287,7 @@ function deleteAccount(id: string) {
 
 function updateAccount(id: string, b: Body) {
   const a = state.accounts.find((x) => x.id === id);
-  if (!a) throw new DemoError("Konto nicht gefunden");
+  if (!a) throw new DemoError(m.error_account_not_found());
   if (typeof b.name === "string") a.name = b.name;
   if (b.credentialMode === "source" || b.credentialMode === "stored")
     Object.assign(a, credentialFields(b));
@@ -328,7 +328,7 @@ function saveWebhook(id: string | null, b: Body) {
 
 function setWebhookAccount(id: string, b: Body) {
   const target = state.webhooks.find((w) => w.id === id);
-  if (!target) throw new DemoError("Ziel nicht gefunden");
+  if (!target) throw new DemoError(m.error_target_not_found());
   const next = toggledSelection(state, target.accounts, b);
   discardOutside(state, id, next, b.discardOpen === true);
   target.accounts = next;
@@ -342,7 +342,7 @@ function deleteWebhook(id: string) {
 
 function retry(id: string) {
   const d = state.deliveries.find((x) => x.id === id);
-  if (!d) throw new DemoError("Zustellung nicht gefunden");
+  if (!d) throw new DemoError(m.error_delivery_not_found());
   deliver(d);
   return delivery(state, d);
 }
@@ -350,11 +350,11 @@ function retry(id: string) {
 /** Antwort auf einen Aufruf von /api/v1…, wie vom Server; ein Fehler mit der Meldung, die der Server gäbe */
 export async function demoResponse<T>(method: string, path: string, body?: unknown): Promise<T> {
   await wait(120);
-  for (const [m, pattern, fn] of routes) {
-    const match = method === m ? path.match(pattern) : null;
+  for (const [verb, pattern, fn] of routes) {
+    const match = method === verb ? path.match(pattern) : null;
     if (match) return (await fn(match, (body ?? {}) as Body)) as T;
   }
-  throw new DemoError(`In der Demo nicht verfügbar: ${method} ${path}`);
+  throw new DemoError(demoTexts.unavailable(`${method} ${path}`));
 }
 
 const files = new Map<string, string>();

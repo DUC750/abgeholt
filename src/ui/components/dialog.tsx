@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
-import { createEffect, createUniqueId, onCleanup, Show } from "solid-js";
+import { createEffect, createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import { Button } from "./button.tsx";
 import { cn } from "./cn.ts";
 import { Icon } from "./icon.tsx";
@@ -45,6 +45,20 @@ const restoreFocusAfterRemoval = (dialog: Element) => {
 };
 
 /**
+ * A dialog taken out of the page and put back (an error boundary does that) is still `open`, but no longer modal:
+ * open it as a modal again. Removing the attribute fires no `close` event, unlike close().
+ */
+const keepModal = (dialog: HTMLDialogElement) => {
+  const observer = new MutationObserver(() => {
+    if (!dialog.isConnected || !dialog.open || dialog.matches(":modal")) return;
+    dialog.removeAttribute("open");
+    dialog.showModal();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  return () => observer.disconnect();
+};
+
+/**
  * A modal on the native <dialog> with showModal(): the browser traps focus, closes on Esc and puts
  * focus back (DESIGN.md, "Komponenten"). A click on the backdrop closes it too, but only one that
  * also began there: a text selection dragged out of the dialog ends in a click on it as well.
@@ -64,6 +78,7 @@ export const Dialog = (props: DialogProps) => {
       if (!open && element.open) element.close();
     },
   );
+  onSettled(() => element && keepModal(element));
   onCleanup(() => {
     if (element) restoreFocusAfterRemoval(element);
   });

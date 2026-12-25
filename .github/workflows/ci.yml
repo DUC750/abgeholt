@@ -5,12 +5,13 @@ name: CI
 # - „Tests“: im offiziellen Playwright-Image der Version aus bun.lock (wie firsttris/workflows, playwright-image).
 #   Chromium, seine Bibliotheken und Schriften sind darin; kein `playwright install`, kein apt, das sonst hängen kann.
 on:
+  # Reine Doku löst nichts aus; die README eines Rezepts schon: Sie steht im Katalog und in den Tests
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+    paths: ["**", "!**.md", "!docs/**", "!LICENSE", "recipes/**/README.md"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+    paths: ["**", "!**.md", "!docs/**", "!LICENSE", "recipes/**/README.md"]
   workflow_dispatch:
 
 concurrency:
@@ -79,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Bun aus npm: das Image hat Node, aber kein unzip für setup-bun
-      - run: npm install --global bun@1.4
+      - run: npm install --global bun@1.5
       - uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache

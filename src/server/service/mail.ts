@@ -11,7 +11,7 @@ import {
 } from "../mail.ts";
 import { MICROSOFT_CLIENT_ID } from "../microsoft.ts";
 import { unreadableAsNull } from "../secrets.ts";
-import { type Ctx, ServiceError } from "./context.ts";
+import { type Ctx, ServiceError, sameHost } from "./context.ts";
 import { deleteStoredMail, loadMailSettings, updateMailSettings } from "./mail-store.ts";
 import { cancelMicrosoft, microsoftAccessToken } from "./microsoft.ts";
 
@@ -87,7 +87,16 @@ export async function saveMailSettings(
     return getMailSettings(c);
   }
   // Ein Wechsel weg von Microsoft braucht ein Passwort; die Tokens fallen weg
-  const password = input.password || (current?.microsoft ? "" : current?.password) || "";
+  const stored = (current?.microsoft ? "" : current?.password) || "";
+  // Das gespeicherte Passwort geht an keinen anderen Server als den, für den es eingegeben wurde
+  const kept = stored && sameHost(current?.host ?? "", input.host) ? stored : "";
+  const password = input.password || kept;
+  if (!password && stored)
+    throw new ServiceError(
+      400,
+      "mailbox_password_new_server",
+      "Anderer Server: Gib das Passwort neu ein",
+    );
   if (!password) throw new ServiceError(400, "mailbox_password_missing", "Passwort fehlt");
   // Ein anderes Postfach ersetzt ein laufendes „Mit Microsoft verbinden“: eine späte Bestätigung schreibt nichts mehr
   cancelMicrosoft(c);

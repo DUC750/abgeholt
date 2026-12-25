@@ -15,6 +15,7 @@ import { Icon } from "../components/icon.tsx";
 import { Input } from "../components/input.tsx";
 import { errorText } from "../errors.ts";
 import { m } from "../paraglide/messages.js";
+import { createCopy } from "./CopyField.tsx";
 import { type AskStatus, type Pending, resumeStatus, watchStatus } from "./microsoft-status.ts";
 import { createAction, ErrorMessage } from "./Shared.tsx";
 
@@ -131,7 +132,7 @@ const PendingCode = (props: {
   where: (values: { url: string }) => string;
   onCancel: () => void;
 }) => {
-  const [copied, setCopied] = createSignal(false);
+  const clipboard = createCopy();
   let code: HTMLElement | undefined;
   // Nach „Verbinden“ steht der Fokus auf dem Code, nicht im Nichts
   onSettled(() => code?.focus());
@@ -160,19 +161,14 @@ const PendingCode = (props: {
           <Button
             size="sm"
             variant="icon"
-            aria-label={copied() ? m.copied() : m.copy()}
-            title={copied() ? m.copied() : m.copy()}
-            onClick={() => {
-              // „Kopiert“ erst, wenn die Zwischenablage es angenommen hat
-              navigator.clipboard?.writeText(props.pending.userCode).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              );
-            }}
+            aria-label={clipboard.copied(props.pending.userCode) ? m.copied() : m.copy()}
+            title={clipboard.copied(props.pending.userCode) ? m.copied() : m.copy()}
+            onClick={() => clipboard.copy(props.pending.userCode)}
           >
             <Icon icon={Copy} />
           </Button>
         </div>
+        <ErrorMessage text={clipboard.error()} />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Show when={link()}>

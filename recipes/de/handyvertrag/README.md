@@ -13,7 +13,7 @@ Das Rezept speichert keine Zugangsdaten.
 
 1. Öffnet die Rechnungsübersicht unter `https://service.handyvertrag.de/mytariff/invoice/showAll`
 2. Findet alle monatlichen Rechnungen (Gruppen „Rechnung vom DD.MM.YYYY“)
-3. Prüft jeden Link: nur echte PDFs werden übernommen (Links die auf HTML umleiten, werden übersprungen)
+3. Prüft jeden Link: nur echte PDFs werden übernommen
 4. Lädt jedes Rechnungs-PDF herunter (Dateiname: `handyvertrag-YYYY-MM-DD.pdf`)
 
 ## Was das Rezept nicht tut
@@ -24,7 +24,7 @@ Das Rezept speichert keine Zugangsdaten.
 
 ## Hinweise
 
-- Manche alte oder ungültige `showPDF`-Links leiten auf HTML-Seiten um statt ein PDF auszuliefern. Diese Rechnungen werden automatisch übersprungen (kein Fehler, das Rezept läuft weiter).
+- Manche alte oder ungültige `showPDF`-Links leiten auf HTML-Seiten um statt ein PDF auszuliefern. Diese Rechnungen werden übersprungen, das Protokoll nennt ihre Anzahl. Der Abruf scheitert dagegen bei einem Fehler des Portals (etwa HTTP 500) und wenn keine Rechnung im Zeitraum ein PDF liefert.
 - Persönliche Daten gehören nicht ins Rezept und werden nicht übermittelt.
 
 Zuletzt geprüft: 2026-12-05

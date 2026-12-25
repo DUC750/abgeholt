@@ -40,7 +40,7 @@ Under **Accounts › Edit › Sign in automatically**, for recipes that support 
 (templates for Gmail, GMX, web.de, Posteo, mailbox.org and Microsoft; Gmail, GMX and web.de need an app password). If a
 portal sends a code by e-mail when signing in, Abgeholt waits up to two minutes for the sender's new mail and reads
 the code from it. It opens the folder read-only, reads only the newest mails and changes nothing. The password is
-stored encrypted like the other logins. Ideally, use a mailbox or a folder that only receives such mails.
+stored encrypted like the other logins. If you change the server, enter it again. Ideally, use a mailbox or a folder that only receives such mails.
 
 **By SMS, or without a mailbox:** The fetch shows **“waiting for you”** and the app opens a dialog. It waits up
 to 10 minutes, then the fetch ends with “input needed”.

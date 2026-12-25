@@ -8,6 +8,9 @@ Holt aus dem **CHECK24 Kundenbereich** die Belege der Verträge, die über CHECK
   Vertragsdokumenten. Grüne Karte, Bedingungen und Beratungsprotokoll sind keine Belege und bleiben weg.
 - **Strom und Gas:** PDF-Anhänge der Nachrichten des Anbieters zu Rechnung, Abschlag oder Gutschrift.
 
+Einen Energievertrag ohne Nachrichten überspringt das Rezept, das Protokoll sagt es. Zeigt ein Kfz-Beleg kein Datum,
+steht der Tag des Abrufs.
+
 - **Anmelden:** im Login-Fenster mit dem CHECK24-Konto. Ein automatischer Login ist nicht eingebaut.
 - **Was fehlt:** Rechnungen, die der Versicherer nur in seinem eigenen Portal ablegt (etwa die Postbox von
   neodigital), und Verträge anderer Bereiche (Handy, Internet, Kredit, Reise).

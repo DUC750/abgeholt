@@ -168,8 +168,10 @@ Under **Add destination › Other destination (webhook)**:
 | Parameters | More form fields, one field per line, `name=value` |
 
 The URL starts with `http://` or `https://` and contains no credentials (`user@` before the host); a token belongs in a
-header. Placeholders go in the path or query, not in the host: their values come from the portals and must not decide
-where the invoice and the token are sent. A destination saved before this check keeps working; it applies once the URL
+header. Header values apply to the server they were entered for: if you change the URL to another scheme, host or
+port, enter them again. An empty value doesn't keep the stored one, and a change through the API that leaves out the
+headers drops them. Placeholders go in the path or query, not in the host: their values come from the portals and must
+not decide where the invoice and the token are sent. A destination saved before this check keeps working; it applies once the URL
 changes.
 
 ## By e-mail { #per-e-mail }
@@ -186,7 +188,8 @@ to one address, the file attached:
 The account for sending is set once under **Settings › Forwarding › Sending by e-mail** and applies to all e-mail
 destinations: either the same account as the [mailbox for one-time codes](anmelden.md#codes-wahrend-eines-abrufs) (user and password are read
 from there, so a new password is entered only once; the SMTP server follows the provider template of the mailbox,
-and only a mailbox without a template needs its own server for sending) or an own
+and only a mailbox without a template needs its own server for sending: for a new server, enter the mailbox password
+once more, since it is sent there) or an own
 account: user name and password for any SMTP server, or [**Connect with Microsoft**](anmelden.md#microsoft-send) for
 Outlook.com and Microsoft 365, which needs no mailbox. **Default sender** (optional) applies to every e-mail destination
 without its own sender. While no account for sending is set up, the destination dialog links to these settings in a new
@@ -197,7 +200,8 @@ Microsoft](anmelden.md#microsoft) sends with the same connection: personal addre
 (Outlook.com, Hotmail, Live, MSN) through `smtp-mail.outlook.com`, Microsoft 365 through `smtp.office365.com`, both on
 port 587 (the same applies to an own account connected with Microsoft). Port 465 uses TLS from the start, every other
 port requires STARTTLS. **Send test e-mail** sends a message from the default sender to the account's own address. User,
-password and the tokens from Microsoft are stored encrypted like the mailbox; passwords and tokens never come back
+password and the tokens from Microsoft are stored encrypted like the mailbox. A stored password applies to its
+server: if you change the server of your own account, enter the password again; passwords and tokens never come back
 through the interface or the API.
 
 Many providers reject a sender other than the account's address or rewrite it (Gmail, for example). Enter a

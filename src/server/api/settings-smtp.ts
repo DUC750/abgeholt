@@ -50,7 +50,7 @@ const putSettingsSmtp = createRoute({
   path: "/settings/smtp",
   tags: ["Settings"],
   summary:
-    "Zugang zum Senden speichern: Zugang des Postfachs für Einmalcodes oder ein eigener (leeres Passwort behält das gespeicherte)",
+    "Zugang zum Senden speichern: Zugang des Postfachs für Einmalcodes oder ein eigener (leeres Passwort behält das gespeicherte, außer bei einem anderen Server)",
   request: body(
     z
       .discriminatedUnion("source", [
@@ -60,6 +60,8 @@ const putSettingsSmtp = createRoute({
             source: z.literal("mailbox"),
             host: server.host.optional(),
             port: server.port.optional(),
+            /** Passwort des Postfachs, nötig für einen neuen Server ohne Anbieter-Vorlage */
+            password: z.string().max(1000).optional(),
             from: z.string().max(320).optional(),
           })
           .strict(),

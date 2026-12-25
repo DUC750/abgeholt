@@ -12,5 +12,7 @@ Speicherplatz, Google Play und den Google Store.
   überspringt das Rezept; das Protokoll nennt ihre Anzahl.
 - **Erstattet:** Erstattete Käufe kommen mit, der Titel endet auf „(erstattet)“.
 - Jede Transaktion wird zum Prüfen kurz geöffnet; ein erster Abruf über ein Jahr dauert deshalb einige Minuten.
+- **Sehr viele Transaktionen:** Das Rezept lädt höchstens 30-mal nach. Reicht das nicht bis zum Stichtag,
+  fehlen ältere Transaktionen; das Protokoll sagt es.
 
 Zuletzt geprüft: 2026-12-01
