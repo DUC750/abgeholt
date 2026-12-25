@@ -34,6 +34,16 @@ interface HistoryItem {
   invoice_id?: string;
 }
 
+/** Nach der Seite `page` kommt keine mehr */
+function isLastPage(info: Envelope<unknown>["result_info"], page: number, count: number) {
+  return info?.total_pages ? page >= info.total_pages : count < 50;
+}
+
+/** Bricht ab, statt nach 100 Seiten unvollständig als Erfolg zu enden */
+function expectWithinLimit(page: number) {
+  if (page > 100) throw new Error("More than 100 pages, the list would be incomplete");
+}
+
 interface CloudflareInvoiceData {
   accountId: string;
   invoiceId: string;
@@ -43,7 +53,7 @@ interface CloudflareInvoiceData {
 export default defineApiRecipe({
   id: "cloudflare",
   name: "Cloudflare",
-  version: "1.0.2",
+  version: "1.0.3",
   secrets: [{ name: "token", label: "API token (permission Account › Billing › Read)" }],
 
   async listInvoices({ fetch, secrets, step }, { since }) {
@@ -59,19 +69,25 @@ export default defineApiRecipe({
       return body;
     };
 
-    const accounts = await step(
-      "Query accounts",
-      async () => (await get<{ id: string; name: string }[]>("/accounts", { per_page: 50 })).result,
-    );
+    type Account = { id: string; name: string };
+    const listAccounts = async (page: number): Promise<Account[]> => {
+      expectWithinLimit(page);
+      const body = await get<Account[]>("/accounts", { page, per_page: 50 });
+      return isLastPage(body.result_info, page, body.result.length)
+        ? body.result
+        : [...body.result, ...(await listAccounts(page + 1))];
+    };
+    const accounts = await step("Query accounts", () => listAccounts(1));
     const invoices = [];
     for (const account of accounts) {
-      for (let page = 1; page <= 100; page++) {
-        const body = await step("Query billing history", () =>
-          get<HistoryItem[] | null>(`/accounts/${account.id}/billing/history`, {
+      for (let page = 1; ; page++) {
+        const body = await step("Query billing history", () => {
+          expectWithinLimit(page);
+          return get<HistoryItem[] | null>(`/accounts/${account.id}/billing/history`, {
             page,
             per_page: 50,
-          }),
-        );
+          });
+        });
         const items = body.result ?? [];
         for (const item of items) {
           const date = item.occurred_at.slice(0, 10);
@@ -97,9 +113,7 @@ export default defineApiRecipe({
             } satisfies CloudflareInvoiceData,
           });
         }
-        const info = body.result_info;
-        const lastPage = info?.total_pages ? page >= info.total_pages : items.length < 50;
-        if (lastPage) break;
+        if (isLastPage(body.result_info, page, items.length)) break;
       }
     }
     return invoices;

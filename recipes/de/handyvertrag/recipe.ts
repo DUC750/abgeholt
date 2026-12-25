@@ -3,7 +3,11 @@
  * Die Rechnungsliste zeigt pro Monat eine Gruppe "Rechnung vom DD.MM.YYYY" mit einem Link zum PDF.
  */
 import type { Page } from "playwright";
-import { defineBrowserRecipe, type InvoiceRef } from "../../../src/recipe/contract.ts";
+import {
+  defineBrowserRecipe,
+  type InvoiceRef,
+  LoginRequiredError,
+} from "../../../src/recipe/contract.ts";
 
 const LOGIN_URL = "https://service.handyvertrag.de/";
 const INVOICES_URL = "https://service.handyvertrag.de/mytariff/invoice/showAll";
@@ -66,22 +70,39 @@ function readRawLinks(page: Page): Promise<RawLink[]> {
   });
 }
 
+/** Ein Link ohne PDF: tot (dann lassen wir ihn liegen), oder die Sitzung ist abgelaufen */
+async function expectSession(page: Page) {
+  const response = await page.request.fetch(INVOICES_URL);
+  if (!new URL(response.url()).pathname.startsWith("/mytariff/invoice/showAll"))
+    throw new LoginRequiredError("Sitzung abgelaufen, bitte erneut anmelden");
+}
+
+/**
+ * Ob hinter dem Link ein PDF liegt. Manche alte Links zeigen auf eine HTML-Seite oder ins Leere (404); ein Fehler
+ * des Portals ist dagegen ein Fehler des Abrufs, sonst fehlten Rechnungen bei Status „erfolgreich“.
+ */
+async function isPdf(page: Page, url: string): Promise<boolean> {
+  const response = await page.request.fetch(url);
+  const status = response.status();
+  if (status >= 500 || [401, 403, 429].includes(status))
+    throw new Error(`Rechnung: HTTP ${status}`);
+  return (response.headers()["content-type"] ?? "").toLowerCase().includes("application/pdf");
+}
+
 async function filterPdfLinks(
   page: Page,
   rawLinks: RawLink[],
   since: string,
+  log: (line: string) => void,
 ): Promise<InvoiceRef[]> {
   const invoices: InvoiceRef[] = [];
+  const inPeriod = rawLinks.flatMap((raw) =>
+    raw.date && raw.date >= since ? [{ ...raw, date: raw.date }] : [],
+  );
 
-  for (const raw of rawLinks) {
-    if (!raw.date || raw.date < since) continue;
-    const fullUrl = `https://service.handyvertrag.de${raw.url}`;
-
-    try {
-      const response = await page.request.fetch(fullUrl);
-      const contentType = (response.headers()["content-type"] || "").toLowerCase();
-      if (!contentType.includes("application/pdf")) continue;
-    } catch {
+  for (const raw of inPeriod) {
+    if (!(await isPdf(page, `https://service.handyvertrag.de${raw.url}`))) {
+      await expectSession(page);
       continue;
     }
 
@@ -93,13 +114,18 @@ async function filterPdfLinks(
     });
   }
 
+  // Der Zeitraum enthält immer die neuesten Rechnungen: Ist keine davon ein PDF, stimmt etwas nicht
+  if (inPeriod.length > 0 && invoices.length === 0)
+    throw new Error(`Keine der ${inPeriod.length} Rechnungen im Zeitraum lieferte ein PDF`);
+  if (invoices.length < inPeriod.length)
+    log(`${inPeriod.length - invoices.length} Links ohne PDF übersprungen`);
   return invoices;
 }
 
 export default defineBrowserRecipe({
   id: "handyvertrag-de",
   name: "handyvertrag.de",
-  version: "1.0.0",
+  version: "1.0.1",
   loginUrl: LOGIN_URL,
   hosts: ["service.handyvertrag.de"],
 
@@ -108,10 +134,10 @@ export default defineBrowserRecipe({
     return new URL(page.url()).pathname.startsWith("/mytariff/invoice/showAll");
   },
 
-  async listInvoices({ page, step }, { since }) {
+  async listInvoices({ page, step, log }, { since }) {
     await step("Rechnungen öffnen", () => page.goto(INVOICES_URL));
     const rawLinks = await step("Rechnungs-Links lesen", () => readRawLinks(page));
-    return step("Rechnungen prüfen", () => filterPdfLinks(page, rawLinks, since));
+    return step("Rechnungen prüfen", () => filterPdfLinks(page, rawLinks, since, log));
   },
 
   async download({ step, fetchFile }, invoice) {

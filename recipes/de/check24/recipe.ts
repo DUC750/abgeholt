@@ -8,7 +8,7 @@
  */
 import type { Page } from "playwright";
 import type { InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const ACTIVITIES = "https://kundenbereich.check24.de/user/account/activities.html";
 const INSURANCES = "https://kundenbereich.check24.de/insurance-center.html";
@@ -22,6 +22,27 @@ const iso = (text: string) => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 };
 
+/** Wartezeit auf die Nachrichten eines Energievertrags; Tests setzen sie herunter */
+export const WAITS = { messagesMs: 30_000 };
+
+/** Ohne Sitzung leitet CHECK24 zur Anmeldung auf accounts.check24.de, auch erst nach dem Laden */
+function expectSignedIn(page: Page) {
+  if (new URL(page.url()).host === "accounts.check24.de")
+    throw new LoginRequiredError("Sitzung abgelaufen, bitte erneut anmelden");
+}
+
+/**
+ * Öffnet eine Seite; eine Fehlerseite oder die Anmeldung sähe sonst aus wie „keine Belege“. Mit `mayBeMissing`
+ * ist 404 kein Fehler, sondern `false`.
+ */
+async function open(page: Page, url: string, mayBeMissing = false) {
+  const response = await page.goto(url);
+  expectSignedIn(page);
+  if (mayBeMissing && response?.status() === 404) return false;
+  if (response && !response.ok()) throw new Error(`Seite: HTTP ${response.status()}`);
+  return true;
+}
+
 interface Message {
   id: string;
   headline: string;
@@ -34,7 +55,7 @@ interface Message {
 async function findContracts(page: Page): Promise<string[]> {
   const links = new Set<string>();
   for (const overview of [ACTIVITIES, INSURANCES]) {
-    await page.goto(overview);
+    await open(page, overview);
     await page.waitForLoadState("networkidle").catch(() => {});
     const hrefs = await page
       .locator("a[href]")
@@ -57,8 +78,12 @@ async function findContracts(page: Page): Promise<string[]> {
   return [...links];
 }
 
-async function carDocuments(page: Page, contract: string): Promise<InvoiceRef[]> {
-  await page.goto(contract);
+async function carDocuments(
+  page: Page,
+  contract: string,
+  log: (line: string) => void,
+): Promise<InvoiceRef[]> {
+  await open(page, contract);
   await page
     .locator('a[href*="/vertragsStand/dokumente/"]')
     .first()
@@ -79,23 +104,48 @@ async function carDocuments(page: Page, contract: string): Promise<InvoiceRef[]>
   const contractId = new URL(contract).searchParams.get("vertragsId") ?? "";
   return docs
     .filter((d) => RECEIPT.test(d.name))
-    .map((d) => ({
-      id: `kfz-${contractId.slice(0, 8)}-${d.url.split("/dokumente/")[1]?.slice(0, 36)}`,
-      date: iso(d.surrounding) ?? new Date().toISOString().slice(0, 10),
-      title: `CHECK24 Kfz: ${d.name}`,
-      data: { url: d.url },
-    }));
+    .map((d) => {
+      const date = iso(d.surrounding);
+      if (!date) log("Kfz-Beleg ohne lesbares Datum: Tag des Abrufs eingetragen");
+      return {
+        id: `kfz-${contractId.slice(0, 8)}-${d.url.split("/dokumente/")[1]?.slice(0, 36)}`,
+        date: date ?? new Date().toISOString().slice(0, 10),
+        title: `CHECK24 Kfz: ${d.name}`,
+        data: { url: d.url },
+      };
+    });
 }
 
-async function energyDocuments(page: Page, contract: string): Promise<InvoiceRef[]> {
+/**
+ * Die Nachrichten, die die Vertragsseite lädt; null, wenn es keine gibt (Seite oder Nachrichten mit 404, oder die
+ * Seite lädt keine). Ein Fehler des Portals oder eine unlesbare Antwort bricht ab.
+ */
+async function readMessages(page: Page, contract: string): Promise<Message[] | null> {
   const loaded = page
     .waitForResponse((r) => /\/pb\/mailbox\/providers\/\d+\/messages/.test(r.url()), {
-      timeout: 30_000,
+      timeout: WAITS.messagesMs,
     })
     .catch(() => null);
-  await page.goto(contract);
+  if (!(await open(page, contract, true))) return null;
   const response = await loaded;
-  const messages = ((await response?.json().catch(() => null)) ?? []) as Message[];
+  expectSignedIn(page);
+  if (!response || response.status() === 404) return null;
+  if (!response.ok()) throw new Error(`Nachrichten: HTTP ${response.status()}`);
+  const messages: unknown = await response.json().catch(() => null);
+  if (!Array.isArray(messages)) throw new Error("Nachrichten des Anbieters nicht lesbar");
+  return messages as Message[];
+}
+
+async function energyDocuments(
+  page: Page,
+  contract: string,
+  log: (line: string) => void,
+): Promise<InvoiceRef[]> {
+  const messages = await readMessages(page, contract);
+  if (!messages) {
+    log("Energievertrag übersprungen: keine Nachrichten des Anbieters geladen");
+    return [];
+  }
   const refs: InvoiceRef[] = [];
   for (const n of messages) {
     if (n.direction !== "incoming" || !RECEIPT.test(n.headline)) continue;
@@ -115,7 +165,7 @@ async function energyDocuments(page: Page, contract: string): Promise<InvoiceRef
 export default defineBrowserRecipe({
   id: "check24-de",
   name: "CHECK24",
-  version: "1.0.1",
+  version: "1.0.2",
   loginUrl: "https://kundenbereich.check24.de/user/account.html",
 
   async isLoggedIn({ page }) {
@@ -137,8 +187,8 @@ export default defineBrowserRecipe({
         contract.includes("kfz.") ? "Kfz-Vertrag lesen" : "Energievertrag lesen",
         () =>
           contract.includes("kfz.")
-            ? carDocuments(page, contract)
-            : energyDocuments(page, contract),
+            ? carDocuments(page, contract, log)
+            : energyDocuments(page, contract, log),
       );
       invoices.push(...refs.filter((r) => r.date >= since));
     }
