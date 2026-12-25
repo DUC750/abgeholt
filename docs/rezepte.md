@@ -1,5 +1,5 @@
 ---
-description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Backblaze, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, sim.de, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
+description: The recipes of Abgeholt – Bitwarden and Cloudflare via API, Airbnb, AliExpress, Amazon.de, Amazon Seller Central – Verkaufsgebühren, Backblaze, Bambu Lab, Booking.com, CHECK24, Claude, ddownload, dm, eBay.de, freenet, GitHub, Google, handyvertrag.de, o2, Proton, Setapp, sim.de, Skool, smartmobil.de, Temu, Tesla and Xentra in the browser – with requirements.
 ---
 
 # Recipes
@@ -54,6 +54,7 @@ account from another country.
 | [Bambu Lab](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/bambulab) | Browser | Invoices and credit notes from the EU Store | Login window |
 | [CHECK24](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/check24) | Browser | Insurance policy and premium invoice (car), invoices and installments (electricity, gas) | Login window |
 | [ddownload](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/ddownload) | Browser | Invoices for premium purchases | Login window |
+| [dm](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/dm) | Browser | Receipts of purchases in the store from Meine Einkäufe, no online orders | Login window |
 | [eBay.de](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/ebay) | Browser | Invoices from business sellers, printed as PDF | Login window |
 | [freenet](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/freenet) | Browser | Monthly mobile invoices and credit notes from the Online-Service (Mein Konto › Meine Rechnungen), for all customer accounts of the login | Login window or automatically with email and password (second factor by TOTP, email code, SMS or call) |
 | [Google](https://github.com/Speicherstadt/abgeholt/tree/main/recipes/de/google) | Browser | Invoices from the payments center (pay.google.com): Google One with Gemini, Play, Store | Login window |
