@@ -101,7 +101,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - run: npm install --global bun@1.4
+      - run: npm install --global bun@1.5
       - run: bun install --frozen-lockfile
       - run: bun run generate
       - run: bun run screenshots

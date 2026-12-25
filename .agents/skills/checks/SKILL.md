@@ -5,7 +5,7 @@ description: "Prüfungen von Abgeholt ausführen (Typen, Biome, Vitest mit Chrom
 
 # Prüfungen
 
-Vor jedem Push grün, danach die CI prüfen. Voraussetzung: Bun 1.4 und der Chromium von Playwright.
+Vor jedem Push grün, danach die CI prüfen. Voraussetzung: Bun 1.5 und der Chromium von Playwright.
 
 ```sh
 bun install --frozen-lockfile

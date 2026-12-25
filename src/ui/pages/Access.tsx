@@ -17,9 +17,9 @@ import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Input } from "../components/input.tsx";
 import { m } from "../paraglide/messages.js";
+import { CopyField, createCopy } from "./CopyField.tsx";
 import {
   ConfirmDialog,
-  CopyField,
   createAction,
   Empty,
   ErrorMessage,
@@ -273,9 +273,7 @@ const TokenForm = (props: { error: string | null; onSubmit: (e: SubmitEvent) => 
 const NewToken = (props: { token: string }) => {
   const command = () =>
     `claude mcp add --transport http abgeholt ${mcpUrl()} --header "Authorization: Bearer ${props.token}"`;
-  const [copied, setCopied] = createSignal<string | null>(null);
-  const copy = (text: string, what: string) =>
-    void navigator.clipboard.writeText(text).then(() => setCopied(what));
+  const clipboard = createCopy();
   return (
     <div class="flex flex-col gap-4">
       <p role="status" class="text-success">
@@ -284,15 +282,16 @@ const NewToken = (props: { token: string }) => {
       <CopyField
         label={m.token_value()}
         text={props.token}
-        onCopy={() => copy(props.token, "token")}
-        copied={copied() === "token"}
+        onCopy={() => clipboard.copy(props.token)}
+        copied={clipboard.copied(props.token)}
       />
       <CopyField
         label={m.token_claude_code()}
         text={command()}
-        onCopy={() => copy(command(), "command")}
-        copied={copied() === "command"}
+        onCopy={() => clipboard.copy(command())}
+        copied={clipboard.copied(command())}
       />
+      <ErrorMessage text={clipboard.error()} />
       <p class="text-meta text-muted-foreground">{m.token_other_clients({ address: mcpUrl() })}</p>
     </div>
   );
