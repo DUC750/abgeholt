@@ -1,9 +1,10 @@
 /**
  * Amazon Seller Central: Rechnungen über Verkaufsgebühren aus Finanzen › Steuerdokumente ›
  * Rechnungen über Verkaufsgebühren als PDF, einschließlich der dort gelisteten Gutschriften.
- * Zu jeder Rechnung führt die Seite meist zusätzlich eine CSV-Aufschlüsselung; das Rezept nimmt
- * nur die PDF-Zeile. Die Liste zeigt keine Beträge, deshalb bleiben Betrag und Währung in Abgeholt
- * leer; sie stehen im PDF. Für die Steuerdokumente gibt es ohne SP-API-Zugang keine passende API.
+ * Zu vielen Rechnungen führt die Seite zusätzlich eine CSV-Aufschlüsselung; sie kommt als eigene
+ * Dokumentenart „breakdown“ mit eigener ID, damit sie nicht als Rechnung weitergegeben wird.
+ * Die Liste zeigt keine Beträge, deshalb bleiben Betrag und Währung in Abgeholt leer; sie stehen
+ * im PDF. Für die Steuerdokumente gibt es ohne SP-API-Zugang keine passende API.
  */
 import type { BrowserContextForRecipe, InvoiceRef } from "../../../src/recipe/contract.ts";
 import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
@@ -12,6 +13,7 @@ const BASE = "https://sellercentral.amazon.de";
 const INVOICES = `${BASE}/tax/seller-fee-invoices`;
 const VIEW_INVOICE = `${BASE}/tax/view-seller-fee-invoice-execute`;
 const MAX_LOAD_MORE_PAGES = 50;
+const BREAKDOWN_KIND = "breakdown";
 
 const MONTHS: Record<string, number> = {
   jan: 1,
@@ -107,12 +109,16 @@ function toInvoice(row: SellerFeeRow): InvoiceRef {
   const date = parsePortalDate(row.endDate);
   const kind = row.kind || "Verkaufsgebühr";
   const marketplace = row.marketplace ? ` (${row.marketplace})` : "";
-  return {
-    id: row.invoiceNumber,
+  const csv = row.fileType.toUpperCase() === "CSV";
+  const ref: InvoiceRef = {
+    // Die CSV-Zeile trägt dieselbe Rechnungsnummer; der Vorsatz macht ihre ID eindeutig und stabil
+    id: csv ? `${row.invoiceNumber}-csv` : row.invoiceNumber,
     date,
-    title: `Amazon ${kind}${marketplace}`,
+    title: `Amazon ${kind}${marketplace}${csv ? " (CSV-Aufschlüsselung)" : ""}`,
     data: invoiceData(row),
   };
+  if (csv) ref.documentKind = BREAKDOWN_KIND;
+  return ref;
 }
 
 function checkInvoicePage(page: Page): void {
@@ -127,7 +133,7 @@ function checkInvoicePage(page: Page): void {
 async function hasRowsBeforeSince(page: Page, since: string): Promise<boolean> {
   const endDates = await page.locator("table tbody tr").evaluateAll((rows) =>
     rows.flatMap((row) => {
-      const button = row.querySelector('button[data-filetype="PDF"]') as HTMLButtonElement | null;
+      const button = row.querySelector("button[data-filetype]") as HTMLButtonElement | null;
       const endDate = button?.dataset.enddate;
       return endDate ? [endDate] : [];
     }),
@@ -155,24 +161,32 @@ async function loadAllPages(page: Page, step: Step, since: string): Promise<void
 }
 
 /**
- * Wartet auf die erste PDF-Zeile oder den Hinweis des Portals, dass es keine Rechnungen gibt. Fehlt beides, ist das
- * ein Fehler: Sonst sähe eine geänderte Seite aus wie „0 Rechnungen“.
+ * Wartet auf die erste PDF- oder CSV-Zeile oder den Hinweis des Portals, dass es keine Rechnungen gibt. Fehlt beides,
+ * ist das ein Fehler: Sonst sähe eine geänderte Seite aus wie „0 Rechnungen“.
  */
 async function hasInvoices(page: Page): Promise<boolean> {
   const table = page.getByRole("table").first();
-  const pdfButton = table.locator('button[data-filetype="PDF"]').first();
+  const fileButtons = table.locator("button[data-filetype]");
   const emptyNotice = page.getByText(/keine .*rechnungen/i).filter({ visible: true });
-  await pdfButton
+  await fileButtons
+    .first()
     .or(emptyNotice)
     .first()
     .waitFor({ state: "attached", timeout: 10_000 })
     .catch(() => {});
-  if ((await pdfButton.count()) > 0) return true;
+  const recognized = await fileButtons.evaluateAll(
+    (buttons, known) =>
+      buttons.some((button) =>
+        known.includes(((button as HTMLButtonElement).dataset.filetype ?? "").toUpperCase()),
+      ),
+    ["PDF", "CSV"],
+  );
+  if (recognized) return true;
   // Mit Zeilen in der Tabelle zählt der Hinweis nicht: Er kann etwas anderes meinen
   const cells = await table.locator("tbody tr td:nth-child(2)").count();
   if (cells === 0 && (await emptyNotice.count()) > 0) return false;
   if ((await table.count()) === 0) throw new Error("Rechnungsliste nicht gefunden");
-  throw new Error("Keine PDF-Rechnung in der Liste erkannt");
+  throw new Error("Keine PDF- oder CSV-Rechnung in der Liste erkannt");
 }
 
 function readTable(page: Page): Promise<SellerFeeRow[]> {
@@ -191,18 +205,27 @@ function readTable(page: Page): Promise<SellerFeeRow[]> {
       };
       return [...source.querySelectorAll("tbody tr")].flatMap((row) => {
         const tr = row as HTMLTableRowElement;
-        const button = tr.querySelector('button[data-filetype="PDF"]') as HTMLButtonElement | null;
+        const button = tr.querySelector("button[data-filetype]") as HTMLButtonElement | null;
+        const fileTypeCell = cellText(tr, "Dateityp der Rechnung").toUpperCase();
         if (!button) {
-          if (cellText(tr, "Dateityp der Rechnung") === "PDF")
-            throw new Error("PDF-Zeile ohne Schaltfläche");
+          if (fileTypeCell === "PDF" || fileTypeCell === "CSV")
+            throw new Error(`${fileTypeCell}-Zeile ohne Schaltfläche`);
           return [];
         }
         const data = button.dataset;
+        const fileType = data.filetype || fileTypeCell;
+        const normalized = fileType.toUpperCase();
+        if (normalized !== "PDF" && normalized !== "CSV") {
+          if (fileTypeCell === "PDF" || fileTypeCell === "CSV")
+            throw new Error(`${fileTypeCell}-Zeile mit unbekanntem Dateityp ${fileType}`);
+          return [];
+        }
         return [
           {
             kind: cellText(tr, "Rechnungsart"),
             marketplace: cellText(tr, "Marketplace"),
-            fileType: data.filetype ?? "PDF",
+            // Unverändert wie im Portal, damit die Nutzlast dieselbe Zeichenfolge trägt wie die Schaltfläche
+            fileType,
             invoiceNumber: data.invoice ?? cellText(tr, "Rechnungsnummer"),
             endDate: data.enddate ?? cellText(tr, "Enddatum"),
             payeeRegistrationNumber: data.payeeregistrationnumber ?? "",
@@ -218,6 +241,7 @@ function readTable(page: Page): Promise<SellerFeeRow[]> {
 
 async function invoiceDownloadUrl(
   context: RequestContext,
+  pageUrl: string,
   data: SellerFeeInvoiceData,
 ): Promise<string> {
   const response = await context.request.post(VIEW_INVOICE, {
@@ -235,13 +259,17 @@ async function invoiceDownloadUrl(
   if (!body || typeof body.url !== "string" || body.url === "") {
     throw new Error("Keine Download-Adresse erhalten");
   }
-  return new URL(body.url, BASE).toString();
+  // Die CSV-Adresse kann relativ ohne führenden Schrägstrich kommen: von der aktuellen Seite aus auflösen
+  return new URL(body.url, pageUrl || INVOICES).toString();
 }
 
 export default defineBrowserRecipe({
   id: "amazon-seller-central-de",
   name: "Amazon Seller Central – Verkaufsgebühren",
-  version: "1.0.0",
+  version: "1.1.0",
+  documentKinds: [
+    { id: BREAKDOWN_KIND, label: { de: "CSV-Aufschlüsselung", en: "CSV breakdown" } },
+  ],
   loginUrl: INVOICES,
   hosts: ["sellercentral.amazon.de"],
 
@@ -270,10 +298,11 @@ export default defineBrowserRecipe({
     return rows.map(toInvoice);
   },
 
-  async download({ context, fetchFile, step }, invoice) {
+  async download({ context, page, fetchFile, step }, invoice) {
     const data = invoice.data as SellerFeeInvoiceData;
-    const url = await step("Rechnung anfordern", () => invoiceDownloadUrl(context, data));
-    const file = await step("PDF herunterladen", async () => {
+    const csv = data.fileType.toUpperCase() === "CSV";
+    const url = await step("Datei anfordern", () => invoiceDownloadUrl(context, page.url(), data));
+    const file = await step(csv ? "CSV herunterladen" : "PDF herunterladen", async () => {
       const file = await fetchFile(url);
       if (file.status === 401 || file.status === 403) {
         throw new LoginRequiredError("Sitzung abgelaufen");
@@ -285,6 +314,9 @@ export default defineBrowserRecipe({
       return file;
     });
     const safeId = invoice.id.replace(/[^\w.-]/g, "-");
-    return { bytes: file.bytes, filename: `amazon-seller-central-${safeId}.pdf` };
+    return {
+      bytes: file.bytes,
+      filename: `amazon-seller-central-${safeId}.${csv ? "csv" : "pdf"}`,
+    };
   },
 });

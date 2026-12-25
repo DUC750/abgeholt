@@ -4,8 +4,10 @@ Rechnungen und Gutschriften über Verkaufsgebühren als PDF.
 
 Holt die Rechnungen über Verkaufsgebühren aus **Finanzen › Steuerdokumente › Rechnungen über Verkaufsgebühren**
 als PDF, samt der dort gelisteten Gutschriften (z. B. Merchant VAT Credit Note, Fulfillment by Amazon Tax
-Credit Note). Die Seite führt zu vielen Rechnungen zusätzlich eine CSV-Aufschlüsselung; das Rezept lädt nur die
-PDF-Zeile. Die Liste zeigt keine Beträge; Abgeholt lässt Betrag und Währung deshalb leer. Im PDF stehen sie.
+Credit Note). Die Seite führt zu vielen Rechnungen zusätzlich eine CSV-Aufschlüsselung; das Rezept lädt auch sie.
+Die PDFs sind Rechnungen; die CSVs tragen die eigene Dokumentenart „CSV-Aufschlüsselung“ und gehen nur an Ziele,
+die diese Art bekommen. Die Liste zeigt keine Beträge; Abgeholt lässt Betrag und Währung deshalb leer. Im PDF
+stehen sie.
 
 - **Anmelden:** im Login-Fenster (mit 2FA). Ein automatischer Login ist nicht eingebaut: Amazon fragt bei
   automatisierten Anmeldungen oft ein Captcha oder einen Bestätigungscode ab. Bei mehreren Marktplätzen im
@@ -17,4 +19,4 @@ PDF-Zeile. Die Liste zeigt keine Beträge; Abgeholt lässt Betrag und Währung d
 - **Nicht dabei:** die getrennte Seite „Gutschriften der Verkäufergebühr“ sowie Umsatzsteuerberichte und
   Werberechnungen aus anderen Bereichen von Seller Central.
 
-Zuletzt geprüft: 2026-12-19
+Zuletzt geprüft: 2026-12-23

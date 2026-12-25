@@ -3,7 +3,9 @@
  * Tastaturfokus bleibt nach „Abbrechen“ und „Jetzt senden“ erhalten, und offene Zustellungen gehen nicht zwischen
  * vielen angekommenen verloren. Echte Oberfläche (im Test gebaut), echter Server, Chromium. Ziele erfunden (.example).
  */
+
 import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -153,7 +155,11 @@ describe("Aufbau der Seiten Konten, Rechnungen und Weitergabe", () => {
   it("die Rezeptkarte nennt das Datum „Zuletzt geprüft“ aus der README im Format der Oberfläche", async () => {
     const page = await open("recipes");
     const card = page.getByRole("button", { name: /Amazon Seller Central/ });
-    expect(await card.textContent()).toContain("Zuletzt geprüft: 19.12.2026");
+    const readme = readFileSync("recipes/de/amazon-seller-central/README.md", "utf8");
+    const tested = readme.match(/^Zuletzt geprüft: (\d{4})-(\d{2})-(\d{2})/m);
+    if (!tested) throw new Error("README ohne Datum „Zuletzt geprüft“");
+    const [, year, month, day] = tested;
+    expect(await card.textContent()).toContain(`Zuletzt geprüft: ${day}.${month}.${year}`);
   });
 
   it("eine alte gescheiterte Zustellung steht auch nach mehr als 200 angekommenen da, sonst bliebe sie unbemerkt", async () => {

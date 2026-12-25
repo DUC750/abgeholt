@@ -10,9 +10,12 @@ import recipe, {
 } from "../recipes/de/amazon-seller-central/recipe.ts";
 
 describe("Amazon Seller Central – Verkaufsgebühren: Hilfsfunktionen", () => {
-  it("ist ein Browser-Rezept mit Version 1.0.0", () => {
+  it("ist ein Browser-Rezept mit Version 1.1.0 und deklariert die CSV-Aufschlüsselung", () => {
     expect(recipe.kind).toBe("browser");
-    expect(recipe.version).toBe("1.0.0");
+    expect(recipe.version).toBe("1.1.0");
+    expect(recipe.documentKinds).toEqual([
+      { id: "breakdown", label: { de: "CSV-Aufschlüsselung", en: "CSV breakdown" } },
+    ]);
   });
 
   it("liest das Enddatum der Portalspalte als ISO-Datum", () => {

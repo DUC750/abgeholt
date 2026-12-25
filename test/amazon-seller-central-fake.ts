@@ -136,13 +136,14 @@ export function ctxFor(
     post: async (_url: string, init?: { data?: Record<string, string> }) => {
       const payload = init?.data ?? {};
       posts.push(payload);
+      const csv = (payload.fileType ?? "").toUpperCase() === "CSV";
       return post
         ? post(payload)
         : answer(
             200,
             "application/json",
             JSON.stringify({
-              url: `/documents/download/test/${encodeURIComponent(payload.vatInvoiceNumber ?? "x")}.pdf`,
+              url: `/documents/download/test/${encodeURIComponent(payload.vatInvoiceNumber ?? "x")}.${csv ? "csv" : "pdf"}`,
             }),
           );
     },
@@ -150,7 +151,9 @@ export function ctxFor(
       get
         ? get(url)
         : url.includes("/documents/download/")
-          ? answer(200, "application/pdf", "%PDF-1.4\n%%EOF\n")
+          ? url.endsWith(".csv")
+            ? answer(200, "text/csv; charset=utf-8", "Datum;Betrag\n2026-11-30;1,00\n")
+            : answer(200, "application/pdf", "%PDF-1.4\n%%EOF\n")
           : answer(404, "text/plain", "not found"),
   };
   const fakeContext = { request } as unknown as BrowserContext;
