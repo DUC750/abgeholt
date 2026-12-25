@@ -1,0 +1,212 @@
+/**
+ * Rezept dm-de im echten Chromium gegen eine erfundene Seite „Meine Einkäufe“: Sie holt die Liste seitenweise als JSON
+ * und den Kassenbon als PDF, wie account.dm.de. Alle Werte sind erfunden.
+ */
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import recipe, { type DmHistory, type DmPurchase, toInvoices } from "../recipes/de/dm/recipe.ts";
+import { LoginRequiredError, RecipeStepError } from "../src/recipe/contract.ts";
+import { baseContext, browserContext } from "../src/recipe/execute.ts";
+
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+afterAll(async () => {
+  await browser?.close();
+});
+
+function ctxFor(page: Page, context: BrowserContext) {
+  return browserContext(baseContext(recipe, { secrets: {} }), page, context);
+}
+
+const HISTORY = "https://purchasehistory-prod.services.dmtech.com";
+const EBON = "https://ebon-prod.services.dmtech.com";
+
+function purchase(id: string, date: string, more: Partial<DmPurchase> = {}): DmPurchase {
+  return {
+    id,
+    purchaseType: "MARKET",
+    dateTimePlaced: `${date}T12:00:00`,
+    currency: "EUR",
+    totalAmount: 8.25,
+    ...more,
+  };
+}
+
+const LIST_PAGE = `<!doctype html><h1>Meine Einkäufe</h1><button>Mehr laden</button><script>
+  const state = { page: 0 };
+  const load = () => fetch("${HISTORY}/v1/purchasehistory?page=" + state.page++);
+  document.querySelector("button").addEventListener("click", load);
+  load();
+</script>`;
+
+const RECEIPT_PAGE = `<!doctype html><button>Kassenbon anzeigen</button><script>
+  document.querySelector("button").addEventListener("click", () => {
+    window.open("about:blank");
+    fetch("${EBON}/api/customer/ebons/" + location.pathname.split("/").pop() + "/download");
+  });
+</script>`;
+
+/** Erfundenes dm; `pages` sind die Antworten der Liste, `status` ihr HTTP-Status, ohne Sitzung geht es zur Anmeldung */
+async function openFake(pages: DmHistory[], { status = 200, session = true } = {}) {
+  const context = await browser.newContext({ locale: "de-DE", timezoneId: "Europe/Berlin" });
+  const page = await context.newPage();
+  const requested: number[] = [];
+  const headers = { "access-control-allow-origin": "*" };
+  await context.route("https://account.dm.de/**", (route) => {
+    if (!session)
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.href = "https://signin.dm.de/"</script>`,
+      });
+    const receipt = new URL(route.request().url()).pathname.startsWith("/ebons/");
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: receipt ? RECEIPT_PAGE : LIST_PAGE,
+    });
+  });
+  await context.route("https://signin.dm.de/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Anmelden</h1>" }),
+  );
+  await context.route(`${HISTORY}/**`, (route) => {
+    const index = Number(new URL(route.request().url()).searchParams.get("page"));
+    requested.push(index);
+    return route.fulfill({ status, headers, json: pages[index] ?? {} });
+  });
+  await context.route(`${EBON}/**`, (route) =>
+    route.fulfill({
+      headers,
+      contentType: "application/pdf",
+      body: `%PDF-1.7 ${new URL(route.request().url()).pathname.split("/").at(-2)}`,
+    }),
+  );
+  return { page, context, requested };
+}
+
+async function list(pages: DmHistory[], since: string, options = {}) {
+  const { page, context, requested } = await openFake(pages, options);
+  try {
+    return {
+      invoices: await recipe.listInvoices(ctxFor(page, context), { since }),
+      requested,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+describe("Rezept dm-de: Einkäufe umwandeln", () => {
+  it("nimmt Einkäufe im Markt ab since, je Kennung einmal, mit Betrag in Cent", () => {
+    const invoices = toInvoices(
+      [
+        purchase("bon-3", "2026-11-03", { totalAmount: 19.99 }),
+        purchase("bon-3", "2026-11-03", { totalAmount: 19.99 }),
+        purchase("online", "2026-11-02", { purchaseType: "ONLINE" }),
+        purchase("bon-1", "2026-10-31"),
+      ],
+      "2026-11-01",
+    );
+    expect(invoices).toEqual([
+      {
+        id: "bon-3",
+        date: "2026-11-03",
+        total: 1999,
+        currency: "EUR",
+        title: "dm Kassenbon 03.11.2026",
+      },
+    ]);
+  });
+
+  it("bricht ab, wenn Datum, Art, Kennung oder Betrag fehlt", () => {
+    const since = "2026-11-01";
+    expect(() => toInvoices([purchase("a", "2026-11-03", { purchaseType: null })], since)).toThrow(
+      "keine Art",
+    );
+    expect(() =>
+      toInvoices([purchase("a", "2026-11-03", { dateTimePlaced: null })], since),
+    ).toThrow("ohne Datum");
+    expect(() => toInvoices([purchase("", "2026-11-03")], since)).toThrow("keine Kennung");
+    expect(() => toInvoices([purchase("a", "2026-11-03", { totalAmount: null })], since)).toThrow(
+      "kein Betrag",
+    );
+  });
+});
+
+describe("Rezept dm-de im Browser", () => {
+  it("lädt ältere Seiten nach, bis ein Einkauf vor since liegt", async () => {
+    const { invoices, requested } = await list(
+      [
+        { hasMoreElements: true, purchaseHistoryItems: [purchase("c", "2026-11-20")] },
+        { hasMoreElements: true, purchaseHistoryItems: [purchase("b", "2026-10-20")] },
+        { hasMoreElements: true, purchaseHistoryItems: [purchase("a", "2026-09-20")] },
+        { hasMoreElements: false, purchaseHistoryItems: [purchase("z", "2026-08-20")] },
+      ],
+      "2026-10-01",
+    );
+    expect(invoices.map(({ id }) => id)).toEqual(["c", "b"]);
+    expect(requested).toEqual([0, 1, 2]);
+  });
+
+  it("nimmt eine ausdrücklich leere Liste hin", async () => {
+    const { invoices } = await list(
+      [{ hasMoreElements: false, purchaseHistoryItems: [] }],
+      "2026-01-01",
+    );
+    expect(invoices).toEqual([]);
+  });
+
+  it("scheitert im Schritt, wenn Liste oder Seitenangabe fehlt oder dm keine Kassenbons liefern kann", async () => {
+    for (const answer of [
+      {},
+      { purchaseHistoryItems: [] },
+      { ebonFailed: true, purchaseHistoryItems: [] },
+    ]) {
+      const error = await list([answer], "2026-01-01").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(RecipeStepError);
+      expect((error as RecipeStepError).step).toBe("Einkäufe öffnen");
+    }
+  });
+
+  it("scheitert, wenn eine Seite leer ist, obwohl es ältere Einkäufe gibt", async () => {
+    await expect(
+      list([{ hasMoreElements: true, purchaseHistoryItems: [] }], "2026-01-01"),
+    ).rejects.toThrow("leere Seite");
+  });
+
+  it("verlangt ohne Sitzung eine Anmeldung", async () => {
+    for (const options of [{ session: false }, { status: 401 }]) {
+      const error = await list([], "2026-01-01", options).catch((e: unknown) => e);
+      expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+    }
+  });
+
+  it("unterscheidet bei der Anmeldeprüfung Abmeldung und Ausfall", async () => {
+    const check = async (options: { status?: number; session?: boolean }) => {
+      const { page, context } = await openFake([{ purchaseHistoryItems: [] }], options);
+      try {
+        return await recipe.isLoggedIn(ctxFor(page, context));
+      } finally {
+        await context.close();
+      }
+    };
+    expect(await check({})).toBe(true);
+    expect(await check({ session: false })).toBe(false);
+    expect(await check({ status: 401 })).toBe(false);
+    await expect(check({ status: 503 })).rejects.toThrow("HTTP 503");
+  });
+
+  it("lädt den Kassenbon Byte für Byte", async () => {
+    const { page, context } = await openFake([]);
+    try {
+      const file = await recipe.download(ctxFor(page, context), {
+        id: "bon-1",
+        date: "2026-11-03",
+      });
+      expect(Buffer.from(file.bytes).toString()).toBe("%PDF-1.7 bon-1");
+      expect(file.filename).toBe("dm-2026-11-03.pdf");
+    } finally {
+      await context.close();
+    }
+  });
+});
