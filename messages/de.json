@@ -468,6 +468,8 @@
   "error_run_already_running": "Für dieses Konto läuft schon ein Abruf",
   "error_run_in_progress": "Für dieses Konto läuft gerade ein Abruf",
   "error_run_not_found": "Abruf nicht gefunden",
+  "error_run_interrupted": "Abgebrochen: Abgeholt wurde beendet, bevor der Abruf fertig war",
+  "error_run_timeout": "Abgebrochen: Der Abruf hat zu lange gedauert",
   "error_server_unreachable": "Abgeholt ist nicht erreichbar. Läuft das Programm noch?",
   "error_session_browser_only": "Nur Browser-Rezepte haben eine Sitzung",
   "error_submission_findings_unconfirmed": "Erst die Funde prüfen und bestätigen, dass es keine persönlichen Daten sind",

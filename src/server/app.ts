@@ -96,6 +96,9 @@ export async function createApp(config: AppConfig) {
   const own = await service.loadOwnRecipes();
   for (const e of own.errors) console.warn(`Eigenes Rezept ${e.id} nicht geladen: ${e.message}`);
 
+  // Was ein Absturz oder Neustart mitten im Abruf offen ließ, ist gescheitert
+  service.failInterruptedRuns();
+
   const app = new Hono();
   // Mit Token (MCP unter /api/mcp, REST mit Bearer) prüft accessGuard, sonst Host und Origin (localGuard)
   app.use(
@@ -140,6 +143,8 @@ export async function createApp(config: AppConfig) {
       if (timer) clearInterval(timer);
       if (scheduleTimer) clearInterval(scheduleTimer);
       if (updateTimer) clearInterval(updateTimer);
+      // Laufende Abrufe abbrechen statt etwa auf eine Code-Frage zu warten
+      await service.shutdownRuns();
       await service.idle();
       await service.closeAllPortals();
       db.$client.close();

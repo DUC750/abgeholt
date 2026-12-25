@@ -70,7 +70,8 @@ The empty **Accounts** page shows the way in three steps: account, sign in, dest
    later; older invoices can still be fetched through the [API](api.md#startdatum).
 4. **Fetch.** The first fetch starts at the start date, even if it runs later or a first attempt failed. Every later
    one starts from the last successful fetch (with 31 days of overlap, for late invoices), but never before the
-   start date. Under **Log** in the menu **⋯** of the account you see every step.
+   start date. Under **Log** in the menu **⋯** of the account you see every step. A fetch is aborted after two hours
+   and when you quit Abgeholt; what it has downloaded by then is kept.
 
    Two things to know about the start date: it is compared with the date the recipe reports for an invoice, not
    with when it was fetched; Amazon reports the order date, so the invoice for an older order doesn't come along.

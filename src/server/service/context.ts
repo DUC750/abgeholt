@@ -1,5 +1,6 @@
 /** Gemeinsamer Zustand der Teile von createService (../service.ts). */
 import type { BrowserSettings } from "../../recipe/browser.ts";
+import type { RunError } from "../../recipe/execute-result.ts";
 import type { LoadedRecipe, RecipeLoadError } from "../../recipe/loader.ts";
 import type { interactiveLogin } from "../../recipe/login-window.ts";
 import type { MailSource } from "../../recipe/mail-code.ts";
@@ -68,6 +69,8 @@ export interface ServiceOptions {
   interactiveLogin?: typeof interactiveLogin;
   /** Wie lange ein Abruf auf eine Eingabe wartet */
   askTimeoutMs?: number;
+  /** Obergrenze für einen ganzen Abruf; in Tests kleiner */
+  runTimeoutMs?: number;
   /** Postfach für Einmalcodes; in Tests ersetzbar */
   mailSource?: (settings: MailSettings) => MailSource;
   testMailbox?: (settings: MailSettings) => Promise<{ messages: number }>;
@@ -120,6 +123,10 @@ export function createContext(options: ServiceOptions) {
     iso: () => now().toISOString(),
     state: {
       running: new Map<string, Promise<void>>(),
+      /** Abbruch je laufendem Abruf (Schlüssel wie `running`) */
+      aborts: new Map<string, AbortController>(),
+      /** Die App beendet sich: keine weiteren Abrufe aus „Alle abrufen“ */
+      shuttingDown: false,
       /** Offene Fragen laufender Abrufe an den Nutzer, je Abruf höchstens eine */
       prompts: new Map<
         string,
@@ -160,9 +167,11 @@ export type Ctx = ReturnType<typeof createContext>;
 
 export function runView(c: Ctx, row: typeof runs.$inferSelect) {
   const prompt = c.state.prompts.get(row.id);
+  // gapRule braucht nur das Standardfenster, kein Teil der API
+  const { gapRule, ...run } = row;
   return {
-    ...row,
-    errors: JSON.parse(row.errors) as { step: string; message: string; invoiceId?: string }[],
+    ...run,
+    errors: JSON.parse(row.errors) as RunError[],
     log: JSON.parse(row.log) as string[],
     /** Offene Frage an den Nutzer (Status „waiting“) */
     prompt: prompt ? { id: prompt.id, kind: prompt.kind, label: prompt.label } : null,

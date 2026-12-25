@@ -468,6 +468,8 @@
   "error_run_already_running": "A fetch is already running for this account",
   "error_run_in_progress": "A fetch is already running for this account",
   "error_run_not_found": "Fetch not found",
+  "error_run_interrupted": "Aborted: Abgeholt was closed before the fetch had finished",
+  "error_run_timeout": "Aborted: the fetch took too long",
   "error_server_unreachable": "Abgeholt cannot be reached. Is it still running?",
   "error_session_browser_only": "Only browser recipes have a session",
   "error_submission_findings_unconfirmed": "First review the findings and confirm that they are not personal data",

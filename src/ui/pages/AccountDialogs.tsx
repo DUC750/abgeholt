@@ -33,7 +33,9 @@ export const RunSummary = (props: { run: Run }) => (
     }
   >
     {(e) => (
-      <span class="text-danger">{m.error_step({ step: e().step, message: e().message })}</span>
+      <span class="text-danger">
+        {m.error_step({ step: e().step, message: storedErrorText(e()) })}
+      </span>
     )}
   </Show>
 );
@@ -58,7 +60,7 @@ const RunEntry = (props: { run: Run }) => (
             </span>
             {": "}
           </Show>
-          {m.error_step({ step: e.step, message: e.message })}
+          {m.error_step({ step: e.step, message: storedErrorText(e) })}
         </p>
       )}
     </For>

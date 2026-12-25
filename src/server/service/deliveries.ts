@@ -2,7 +2,7 @@
  * Zustellungen an die Ziele der Weitergabe (Webhook oder E-Mail) mit Wiederholung: ein Ablauf, eine Tabelle,
  * je Art ein Zustellversuch. Teil von createService (../service.ts).
  */
-import { and, asc, desc, eq, lte } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, lte } from "drizzle-orm";
 import { accounts, deliveries, invoices, webhooks } from "../db/schema.ts";
 import { UnreadableSecretError } from "../secrets.ts";
 import { type SmtpSettings, sendMail } from "../smtp.ts";
@@ -288,13 +288,23 @@ export function processDueDeliveries(c: Ctx): Promise<void> {
   return run;
 }
 
-/** Ein Durchlauf: bis zu 50 fällige Zustellungen, nacheinander; der SMTP-Zugang wird einmal je Durchlauf gelesen */
+/**
+ * Ein Durchlauf: bis zu 50 fällige Zustellungen eingeschalteter Ziele, nacheinander; der SMTP-Zugang wird einmal je
+ * Durchlauf gelesen. Ausgeschaltete Ziele fallen vor dem Limit heraus, sonst verdrängen ihre wartenden die anderen.
+ */
 async function deliverDue(c: Ctx) {
   const { db, iso } = c;
   const due = db
-    .select()
+    .select(getTableColumns(deliveries))
     .from(deliveries)
-    .where(and(eq(deliveries.status, "pending"), lte(deliveries.nextAttemptAt, iso())))
+    .innerJoin(webhooks, eq(webhooks.id, deliveries.webhookId))
+    .where(
+      and(
+        eq(deliveries.status, "pending"),
+        lte(deliveries.nextAttemptAt, iso()),
+        eq(webhooks.enabled, true),
+      ),
+    )
     .orderBy(asc(deliveries.nextAttemptAt))
     .limit(50)
     .all();

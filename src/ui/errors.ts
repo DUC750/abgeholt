@@ -81,6 +81,8 @@ const texts: Record<ServiceErrorCode, Translate> = {
   run_already_running: m.error_run_already_running,
   run_in_progress: m.error_run_in_progress,
   run_not_found: m.error_run_not_found,
+  run_interrupted: m.error_run_interrupted,
+  run_timeout: m.error_run_timeout,
   secret_unreadable: m.error_secret_unreadable,
   session_browser_only: m.error_session_browser_only,
   smtp_app_password_required: m.error_smtp_app_password_required,

@@ -29,6 +29,10 @@ const RunError = z.object({
   step: z.string(),
   message: z.string(),
   invoiceId: z.string().optional(),
+  messageCode: z
+    .string()
+    .optional()
+    .describe("Code der Meldung (service/error-codes.ts), den die Oberfläche übersetzt"),
 });
 export const Run = z
   .object({
