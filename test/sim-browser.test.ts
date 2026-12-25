@@ -139,4 +139,29 @@ describe("Rezept sim-de im Browser", () => {
       await context.close();
     }
   });
+
+  it("verlangt eine Anmeldung, wenn die Sitzung vor dem Download abläuft", async () => {
+    for (const session of [false, true]) {
+      const { page, context } = await openFake(session);
+      try {
+        const error = await recipe
+          .download(
+            {
+              ...ctxFor(page, context),
+              fetchFile: async () => ({
+                status: 200,
+                contentType: "text/html; charset=UTF-8",
+                bytes: new TextEncoder().encode("<html></html>"),
+              }),
+            },
+            { id: "R2", date: "2026-11-30", data: { path: "/mytariff/invoice/showPDF/R2" } },
+          )
+          .catch((e: unknown) => e);
+        if (session) expect(String(error)).toContain("kein PDF");
+        else expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+      } finally {
+        await context.close();
+      }
+    }
+  });
 });
