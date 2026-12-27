@@ -98,8 +98,8 @@ export function documentKeys(labels: string[]): string[] {
 }
 
 /**
- * Bestellnummer in der Kennung. Ob ein Abo (D01-…) je Abrechnung eine neue Nummer bekommt, ist nicht geprüft; das
- * Abrechnungsdatum hält die Rechnungen auch bei gleicher Nummer auseinander.
+ * Bestellnummer in der Kennung. Abos (D01-…) bekamen in einem Konto je Abrechnung eine neue Nummer (gemeldet 2026-12,
+ * #214); das Abrechnungsdatum hält die Rechnungen auch bei gleicher Nummer auseinander.
  */
 const orderKey = (orderId: string, date: string) =>
   /^\d/.test(orderId) ? orderId : `${orderId}/${date}`;
@@ -143,7 +143,25 @@ async function readCards(page: Page, since: string) {
 }
 
 interface AmazonInvoiceData {
-  path: string;
+  /** Popover der Bestellung; nennt beim Herunterladen den dann gültigen Link */
+  popover: string;
+  /** Beleg innerhalb der Bestellung, siehe documentKeys */
+  key: string;
+}
+
+/**
+ * Link eines Belegs aus dem gerade geladenen Popover. Der Link aus dem Auflisten taugt dafür nicht: Bei langen Abrufen
+ * liefert er später oft kein PDF mehr (gemeldet 2026-12, #214). Kommt seit dem Auflisten ein Beleg derselben Art dazu,
+ * passt die Kennung nicht mehr: ein Fehler statt einer falschen Datei; der nächste Abruf lädt mit neuer Kennung.
+ */
+function currentPath(html: string, key: string): string {
+  const documents = documentLinks(html);
+  if (documents.length === 0)
+    throw new Error("Keine Rechnung in der Antwort, vielleicht ist die Anmeldung abgelaufen");
+  const index = documentKeys(documents.map(({ label }) => label)).indexOf(key);
+  const document = documents[index];
+  if (!document) throw new Error("Der Beleg steht nicht mehr so in den Rechnungen der Bestellung");
+  return document.path;
 }
 
 export default defineBrowserRecipe({
@@ -180,24 +198,26 @@ export default defineBrowserRecipe({
             older = true;
             continue;
           }
-          if (!order.popover) continue;
-          const popover = await step("Rechnungen der Bestellung abfragen", () =>
-            fetchFile(order.popover!),
+          const { popover } = order;
+          if (!popover) continue;
+          const overview = await step("Rechnungen der Bestellung abfragen", () =>
+            fetchFile(popover),
           );
-          const documents = documentLinks(new TextDecoder().decode(popover.bytes));
+          const documents = documentLinks(new TextDecoder().decode(overview.bytes));
           if (documents.length === 0) {
             log(`Bestellung vom ${date}: noch keine Rechnung`);
             continue;
           }
           const keys = documentKeys(documents.map(({ label }) => label));
-          for (const [index, { path, label }] of documents.entries()) {
+          for (const [index, { label }] of documents.entries()) {
+            const key = keys[index]!;
             invoices.push({
               // Bestellnummer plus Beschriftung: kommt später eine Gutschrift dazu, bleibt die erste ID gleich
-              id: `${orderKey(order.orderId, date)}/${keys[index]}`,
+              id: `${orderKey(order.orderId, date)}/${key}`,
               date,
               total: documents.length === 1 ? cents(order.total) : undefined,
               title: `Amazon ${label || "Rechnung"} ${order.orderId}`,
-              data: { path } satisfies AmazonInvoiceData,
+              data: { popover, key } satisfies AmazonInvoiceData,
             });
           }
         }
@@ -211,7 +231,12 @@ export default defineBrowserRecipe({
   },
 
   async download({ step, fetchFile }, invoice) {
-    const { path } = invoice.data as AmazonInvoiceData;
+    const { popover, key } = invoice.data as AmazonInvoiceData;
+    const path = await step("Link der Rechnung holen", async () => {
+      const overview = await fetchFile(popover);
+      if (overview.status !== 200) throw new Error(`HTTP ${overview.status}`);
+      return currentPath(new TextDecoder().decode(overview.bytes), key);
+    });
     const file = await step("Rechnung herunterladen", () => fetchFile(path));
     if (file.status !== 200) throw new Error(`HTTP ${file.status}`);
     return { bytes: file.bytes, filename: `amazon-${invoice.id.replaceAll("/", "-")}.pdf` };
