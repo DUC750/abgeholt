@@ -5,7 +5,7 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import recipe from "../recipes/de/amazon/recipe.ts";
-import { RecipeStepError } from "../src/recipe/contract.ts";
+import { type BrowserContextForRecipe, RecipeStepError } from "../src/recipe/contract.ts";
 import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const ORIGIN = "https://www.amazon.de";
@@ -26,12 +26,25 @@ ${invoiceLink ? `<a href="/your-orders/invoice/popover?orderId=${ORDER}">Invoice
 
 const DOCUMENT_ID = "0a1b2c3d-1111-2222-3333-444455556666";
 
+type FetchFile = BrowserContextForRecipe["fetchFile"];
+
+const reply = (body: string, status = 200) => ({
+  status,
+  contentType: "text/html",
+  bytes: new TextEncoder().encode(body),
+});
+
+/** Popover einer Bestellung: je Beschriftung ein Link */
+const popoverHtml = (labels: string[], documentId = DOCUMENT_ID) =>
+  labels
+    .map((label) => `<a href="/-/en/documents/download/${documentId}/invoice.pdf">${label}</a>`)
+    .join("");
+
 async function list(
   heading: string,
   cards: string[],
   since = "2026-01-01",
-  documentId = DOCUMENT_ID,
-  labels = ["Invoice"],
+  fetchFile: FetchFile = async () => reply(popoverHtml(["Invoice"])),
 ) {
   const context = await browser.newContext();
   await context.route(`${ORIGIN}/**`, (route) => {
@@ -41,14 +54,6 @@ async function list(
       contentType: "text/html; charset=utf-8",
       body: `<!doctype html><h1>${heading}</h1>${body}`,
     });
-  });
-  const popover = labels
-    .map((label) => `<a href="/-/en/documents/download/${documentId}/invoice.pdf">${label}</a>`)
-    .join("");
-  const fetchFile = async () => ({
-    status: 200,
-    contentType: "text/html",
-    bytes: new TextEncoder().encode(popover),
   });
   const page = await context.newPage();
   const base = baseContext(recipe, { secrets: {} });
@@ -75,7 +80,11 @@ describe("Rezept amazon-de: Bestellkarten", () => {
       card(["BESTELLUNG AUFGEGEBEN", "3. März 2026", "SUMME", "29,99 €", `BESTELLNR. ${ORDER}`]),
     ];
     const ids = async (documentId: string) =>
-      (await list("Meine Bestellungen", cards, "2026-01-01", documentId)).map(({ id }) => id);
+      (
+        await list("Meine Bestellungen", cards, "2026-01-01", async () =>
+          reply(popoverHtml(["Rechnung"], documentId)),
+        )
+      ).map(({ id }) => id);
     const first = await ids(DOCUMENT_ID);
     expect(first).toHaveLength(1);
     expect(await ids("9f8e7d6c-1111-2222-3333-444455556666")).toEqual(first);
@@ -86,7 +95,9 @@ describe("Rezept amazon-de: Bestellkarten", () => {
       card(["BESTELLUNG AUFGEGEBEN", "3. März 2026", "SUMME", "29,99 €", `BESTELLNR. ${ORDER}`]),
     ];
     const labels = ["Rechnung 1", "Rechnung 2", "Gutschrift"];
-    const invoices = await list("Meine Bestellungen", cards, "2026-01-01", DOCUMENT_ID, labels);
+    const invoices = await list("Meine Bestellungen", cards, "2026-01-01", async () =>
+      reply(popoverHtml(labels)),
+    );
     expect(invoices.map(({ id }) => id)).toEqual([
       `${ORDER}/Rechnung 1 von 2`,
       `${ORDER}/Rechnung 2 von 2`,
@@ -166,5 +177,100 @@ describe("Rezept amazon-de: Bestellkarten", () => {
       "2026-03-04",
     );
     expect(invoices).toEqual([]);
+  });
+});
+
+describe("Rezept amazon-de: Herunterladen", () => {
+  const cards = [
+    card(["BESTELLUNG AUFGEGEBEN", "3. März 2026", "SUMME", "29,99 €", `BESTELLNR. ${ORDER}`]),
+  ];
+
+  /**
+   * Portal mit ablaufenden Links: Es gelten nur die zuletzt vergebenen, nach `expire` keine mehr; andere liefern statt
+   * des PDFs eine Seite. `openings`: Beschriftungen je Öffnen des Popovers (das erste gehört zum Auflisten).
+   */
+  function expiringLinks(openings: string[][]) {
+    let opened = 0;
+    let valid: string[] = [];
+    const fetchFile: FetchFile = async (url) => {
+      if (url.includes("/invoice/popover")) {
+        valid = openings[Math.min(opened++, openings.length - 1)]!;
+        return reply(valid.map((l, i) => popoverHtml([l], `${opened}-${i}`)).join(""));
+      }
+      const [, opening, index] = url.match(/\/download\/(\d+)-(\d+)\//) ?? [];
+      const label = Number(opening) === opened ? valid[Number(index)] : undefined;
+      return reply(label ? `%PDF-1.7 ${label}` : "<h1>Suchen</h1>");
+    };
+    return {
+      fetchFile,
+      expire: () => {
+        valid = [];
+      },
+    };
+  }
+
+  /** Listet auf, lässt die Links ablaufen und lädt jeden Beleg; Fehler stehen an der Stelle der Datei */
+  async function listAndDownload({ fetchFile, expire }: ReturnType<typeof expiringLinks>) {
+    const invoices = await list("Meine Bestellungen", cards, "2026-01-01", fetchFile);
+    expire();
+    const ctx = { ...baseContext(recipe, { secrets: {} }), fetchFile } as BrowserContextForRecipe;
+    const files: unknown[] = [];
+    for (const invoice of invoices) {
+      files.push(
+        await recipe.download(ctx, invoice).then(
+          ({ bytes }) => new TextDecoder().decode(bytes),
+          (error: unknown) => error,
+        ),
+      );
+    }
+    return files;
+  }
+
+  it("lädt jeden Beleg mit dem Link, der beim Herunterladen gilt", async () => {
+    const files = await listAndDownload(
+      expiringLinks([["Rechnung 1", "Rechnung 2", "Gutschrift"]]),
+    );
+    expect(files).toEqual(["%PDF-1.7 Rechnung 1", "%PDF-1.7 Rechnung 2", "%PDF-1.7 Gutschrift"]);
+  });
+
+  it("folgt der Beschriftung, wenn die Reihenfolge im Popover wechselt", async () => {
+    const files = await listAndDownload(
+      expiringLinks([
+        ["Rechnung", "Gutschrift"],
+        ["Gutschrift", "Rechnung"],
+      ]),
+    );
+    expect(files).toEqual(["%PDF-1.7 Rechnung", "%PDF-1.7 Gutschrift"]);
+  });
+
+  it("scheitert statt einen anderen Beleg zu laden, wenn seit dem Auflisten eine Rechnung dazukam", async () => {
+    // Unter „Rechnung 1“ kann dann eine andere Datei stehen; der nächste Abruf lädt alle mit neuer Kennung
+    const files = await listAndDownload(
+      expiringLinks([
+        ["Rechnung 1", "Rechnung 2"],
+        ["Rechnung 1", "Rechnung 2", "Rechnung 3"],
+      ]),
+    );
+    expect(files).toHaveLength(2);
+    for (const error of files) {
+      expect(error).toBeInstanceOf(RecipeStepError);
+      expect((error as RecipeStepError).step).toBe("Link der Rechnung holen");
+    }
+  });
+
+  it("nennt die Anmeldung, wenn statt des Popovers eine Seite ohne Rechnungen kommt", async () => {
+    const [error] = await listAndDownload(expiringLinks([["Rechnung"], []]));
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).message).toContain("vielleicht ist die Anmeldung abgelaufen");
+  });
+
+  it("nennt den HTTP-Status, wenn das Popover beim Herunterladen nicht lädt", async () => {
+    const links = expiringLinks([["Rechnung"]]);
+    let popovers = 0;
+    const fetchFile: FetchFile = async (url) =>
+      url.includes("/invoice/popover") && ++popovers > 1 ? reply("", 503) : links.fetchFile(url);
+    const [error] = await listAndDownload({ ...links, fetchFile });
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).message).toContain("Link der Rechnung holen: HTTP 503");
   });
 });
