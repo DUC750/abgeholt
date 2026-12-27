@@ -32,7 +32,8 @@ Markdowns), `design-pruefen` (Oberfläche gegen `DESIGN.md`, Screenshots und Bar
 `issue-schreiben`, `board-pflegen` (das Board auf GitHub), `release`, `fehler-eingrenzen` (Ursache eines Fehlers über
 eine rote Prüfung finden) und `vorhaben-klaeren` (einen Plan vor dem Bauen mit der Person durchfragen),
 `sicherheit-pruefen` (Lücken mit Angriffstest belegen, parallel zu `tdd-review` oder als Audit),
-`funde-sichten` (ob aus einem Nebenfund ein Issue wird).
+`funde-sichten` (ob aus einem Nebenfund ein Issue wird),
+`sicherheitsmeldungen` (private Meldungen über GitHub finden und beheben).
 Aus diesem Projekt: `checks` (alle Prüfungen), `recipe-author` (Rezept schreiben oder reparieren) und
 `browser-profile` (Entwickler-Browserprofil für den Agenten).
 
