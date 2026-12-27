@@ -165,3 +165,71 @@ describe("Rezept sim-de im Browser", () => {
     }
   });
 });
+
+/** Login-Seite wie auf service.sim.de: „Login“ ist ein Link, der das Formular abschickt */
+const LOGIN_FORM = `<!doctype html><a href="/">Zum Login</a><main>
+<form id="login" method="post" action="/public/login_check">
+<label for="alias">Benutzername:</label><input id="alias" name="alias" type="text">
+<label for="remember">Benutzername merken</label><input id="remember" type="checkbox">
+<label for="password">Servicewelt-Passwort:</label><input id="password" name="password" type="password">
+<label for="plain">Servicewelt-Passwort anzeigen</label><input id="plain" type="checkbox">
+<a href="#" onclick="document.getElementById('login').submit(); return false">Login</a>
+</form></main>`;
+
+/** Servicewelt mit Login: Nur `right` ergibt eine Sitzung; `landing` ersetzt die Login-Seite */
+async function logIn(password: string, { landing = LOGIN_FORM, redirect = "" } = {}) {
+  const context = await browser.newContext({ locale: "de-DE", timezoneId: "Europe/Berlin" });
+  const page = await context.newPage();
+  const posted: string[] = [];
+  let session = false;
+  const html = (body: string) => ({ contentType: "text/html; charset=utf-8", body });
+  await context.route("https://**/*", (route) => {
+    const request = route.request();
+    const { host, pathname } = new URL(request.url());
+    if (request.method() === "POST") {
+      const form = new URLSearchParams(request.postData() ?? "");
+      posted.push(`${host} ${form.get("alias")}`);
+      session = form.get("password") === "right";
+      return route.fulfill(html(session ? "<h1>Start</h1>" : landing));
+    }
+    if (pathname === "/" && host === "service.sim.de" && redirect)
+      return route.fulfill(html(`<script>location.replace("${redirect}")</script>`));
+    if (pathname === "/") return route.fulfill(html(landing));
+    return route.fulfill(
+      html(session ? "<h2>Rechnungen</h2>" : `<script>location.replace("/")</script>`),
+    );
+  });
+  try {
+    const ctx = ctxFor(page, context);
+    const error = await recipe.login!(ctx, { username: "erika", password }).then(
+      () => null,
+      (e: unknown) => String(e),
+    );
+    return { error, posted, loggedIn: error === null && (await recipe.isLoggedIn(ctx)) };
+  } finally {
+    await context.close();
+  }
+}
+
+describe("Rezept sim-de: automatisch anmelden", () => {
+  it("meldet sich mit den hinterlegten Zugangsdaten an", async () => {
+    expect(await logIn("right")).toEqual({
+      error: null,
+      posted: ["service.sim.de erika"],
+      loggedIn: true,
+    });
+  });
+
+  it("meldet abgelehnte Zugangsdaten nach einem Versuch als Fehler, ohne sie zu nennen", async () => {
+    const { error, posted } = await logIn("wrong-secret");
+    expect(error).toContain("nicht angenommen");
+    expect(error).not.toContain("wrong-secret");
+    expect(posted).toHaveLength(1);
+  });
+
+  it("gibt die Zugangsdaten nicht auf einer fremden Seite ein", async () => {
+    const { error, posted } = await logIn("right", { redirect: "https://login.example.com/" });
+    expect(error).toContain("unerwartete Seite login.example.com");
+    expect(posted).toEqual([]);
+  });
+});

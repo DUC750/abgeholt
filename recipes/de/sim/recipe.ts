@@ -11,7 +11,8 @@ import {
   LoginRequiredError,
 } from "../../../src/recipe/contract.ts";
 
-const BASE = "https://service.sim.de";
+const HOST = "service.sim.de";
+const BASE = `https://${HOST}`;
 const INVOICES = `${BASE}/mytariff/invoice/showAll`;
 
 interface SimInvoiceData {
@@ -57,15 +58,51 @@ async function openInvoices(page: Page): Promise<boolean> {
   return new URL(page.url()).pathname === "/mytariff/invoice/showAll";
 }
 
+/** Zugangsdaten gehen nur an die Servicewelt, nie an eine Seite, auf die sie umgeleitet hat */
+function assertLoginPage(page: Page): void {
+  const { protocol, host } = new URL(page.url());
+  if (protocol !== "https:" || host !== HOST) {
+    throw new Error(`Login: unerwartete Seite ${host}, Zugangsdaten nicht eingegeben`);
+  }
+}
+
 export default defineBrowserRecipe({
   id: "sim-de",
   name: "sim.de",
-  version: "1.0.0",
+  version: "1.1.0",
   loginUrl: `${BASE}/`,
-  hosts: ["service.sim.de"],
+  hosts: [HOST],
 
   async isLoggedIn({ page }) {
     return openInvoices(page);
+  },
+
+  async login({ page, step }, { username, password }) {
+    const passwordField = page.getByRole("textbox", { name: "Servicewelt-Passwort" });
+    await step("Login-Seite öffnen", async () => {
+      await page.goto(`${BASE}/`);
+      await passwordField.waitFor({ timeout: 20_000 }).catch(() => {
+        throw new Error(
+          "sim.de zeigt kein Login-Formular (Captcha?): bitte im Login-Fenster anmelden",
+        );
+      });
+    });
+    await step("Zugangsdaten eingeben", async () => {
+      assertLoginPage(page);
+      await page.getByRole("textbox", { name: "Benutzername" }).fill(username);
+      await passwordField.fill(password);
+    });
+    await step("Anmeldung abschließen", async () => {
+      // „Login“ ist ein Link, der das Formular abschickt: erst die Antwort abwarten, dann die Sitzung prüfen
+      const answered = page.waitForEvent("load", { timeout: 30_000 });
+      await Promise.all([answered, page.getByRole("link", { name: "Login", exact: true }).click()]);
+      // Nur ein Versuch: Weitere mit falschem Passwort könnten den Zugang sperren
+      if (!(await openInvoices(page))) {
+        throw new Error(
+          "sim.de hat die Anmeldung nicht angenommen (Passwort, zweiter Faktor oder Captcha?): bitte im Login-Fenster anmelden",
+        );
+      }
+    });
   },
 
   async listInvoices({ page, step }, { since }) {
