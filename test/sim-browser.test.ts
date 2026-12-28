@@ -176,10 +176,28 @@ const LOGIN_FORM = `<!doctype html><a href="/">Zum Login</a><main>
 <a href="#" onclick="document.getElementById('login').submit(); return false">Login</a>
 </form></main>`;
 
-/** Servicewelt mit Login: Nur `right` ergibt eine Sitzung; `landing` ersetzt die Login-Seite */
-async function logIn(password: string, { landing = LOGIN_FORM, redirect = "" } = {}) {
+/** Kürzt das Warten auf ein Element oder Ereignis, das in der nachgebauten Seite nie kommt */
+function shortenWaits(page: Page, timeout: number) {
+  const byRole = page.getByRole.bind(page);
+  page.getByRole = (...args) => {
+    const locator = byRole(...args);
+    const waitFor = locator.waitFor.bind(locator);
+    locator.waitFor = (options) => waitFor({ ...options, timeout });
+    return locator;
+  };
+  const waitForEvent = page.waitForEvent.bind(page) as (event: string, options: object) => unknown;
+  page.waitForEvent = ((event: string, options: object) =>
+    waitForEvent(event, { ...options, timeout })) as Page["waitForEvent"];
+}
+
+/**
+ * Servicewelt mit Login: Nur `right` ergibt eine Sitzung; `landing` ersetzt die Login-Seite, `waitMs` die Wartezeiten
+ * des Rezepts
+ */
+async function logIn(password: string, { landing = LOGIN_FORM, redirect = "", waitMs = 0 } = {}) {
   const context = await browser.newContext({ locale: "de-DE", timezoneId: "Europe/Berlin" });
   const page = await context.newPage();
+  if (waitMs) shortenWaits(page, waitMs);
   const posted: string[] = [];
   let session = false;
   const html = (body: string) => ({ contentType: "text/html; charset=utf-8", body });
@@ -230,6 +248,21 @@ describe("Rezept sim-de: automatisch anmelden", () => {
   it("gibt die Zugangsdaten nicht auf einer fremden Seite ein", async () => {
     const { error, posted } = await logIn("right", { redirect: "https://login.example.com/" });
     expect(error).toContain("unerwartete Seite login.example.com");
+    expect(posted).toEqual([]);
+  });
+
+  it("verweist auf das Login-Fenster, wenn die Seite kein Login-Formular zeigt", async () => {
+    const { error, posted } = await logIn("right", { landing: "<h1>Captcha</h1>", waitMs: 500 });
+    expect(error).toContain("kein Login-Formular");
+    expect(error).toContain("bitte im Login-Fenster anmelden");
+    expect(posted).toEqual([]);
+  });
+
+  it("verweist auf das Login-Fenster, wenn der Klick auf „Login“ keine neue Seite lädt", async () => {
+    const landing = LOGIN_FORM.replace("document.getElementById('login').submit(); ", "");
+    const { error, posted } = await logIn("right", { landing, waitMs: 500 });
+    expect(error).toContain("nicht angenommen");
+    expect(error).toContain("bitte im Login-Fenster anmelden");
     expect(posted).toEqual([]);
   });
 });

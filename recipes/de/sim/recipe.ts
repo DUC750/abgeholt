@@ -93,8 +93,9 @@ export default defineBrowserRecipe({
       await passwordField.fill(password);
     });
     await step("Anmeldung abschließen", async () => {
-      // „Login“ ist ein Link, der das Formular abschickt: erst die Antwort abwarten, dann die Sitzung prüfen
-      const answered = page.waitForEvent("load", { timeout: 30_000 });
+      // „Login“ ist ein Link, der das Formular abschickt: erst die Antwort abwarten, dann die Sitzung prüfen.
+      // Lädt nach dem Klick keine neue Seite, entscheidet ebenfalls die Sitzung
+      const answered = page.waitForEvent("load", { timeout: 30_000 }).catch(() => null);
       await Promise.all([answered, page.getByRole("link", { name: "Login", exact: true }).click()]);
       // Nur ein Versuch: Weitere mit falschem Passwort könnten den Zugang sperren
       if (!(await openInvoices(page))) {

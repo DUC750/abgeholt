@@ -13,4 +13,4 @@ das Portal zeigt. Den Einzelverbindungsnachweis lässt es weg.
 - **Per Mail:** sim.de meldet eine neue Rechnung per Mail, hängt sie aber nicht an.
 - Beträge stehen nur im PDF, nicht in der Liste.
 
-Zuletzt geprüft: 2026-12-23
+Zuletzt geprüft: 2026-12-28
