@@ -201,16 +201,16 @@ async function logIn(password: string, { landing = LOGIN_FORM, redirect = "", wa
   const posted: string[] = [];
   let session = false;
   const html = (body: string) => ({ contentType: "text/html; charset=utf-8", body });
-  await context.route("https://**/*", (route) => {
+  await context.route(/^https?:/, (route) => {
     const request = route.request();
-    const { host, pathname } = new URL(request.url());
+    const { protocol, host, pathname } = new URL(request.url());
     if (request.method() === "POST") {
       const form = new URLSearchParams(request.postData() ?? "");
-      posted.push(`${host} ${form.get("alias")}`);
+      posted.push(`${host} ${form.get("alias")} ${form.get("password")}`);
       session = form.get("password") === "right";
       return route.fulfill(html(session ? "<h1>Start</h1>" : landing));
     }
-    if (pathname === "/" && host === "service.sim.de" && redirect)
+    if (`${protocol}//${host}${pathname}` === "https://service.sim.de/" && redirect)
       return route.fulfill(html(`<script>location.replace("${redirect}")</script>`));
     if (pathname === "/") return route.fulfill(html(landing));
     return route.fulfill(
@@ -233,7 +233,7 @@ describe("Rezept sim-de: automatisch anmelden", () => {
   it("meldet sich mit den hinterlegten Zugangsdaten an", async () => {
     expect(await logIn("right")).toEqual({
       error: null,
-      posted: ["service.sim.de erika"],
+      posted: ["service.sim.de erika right"],
       loggedIn: true,
     });
   });
@@ -249,6 +249,21 @@ describe("Rezept sim-de: automatisch anmelden", () => {
     const { error, posted } = await logIn("right", { redirect: "https://login.example.com/" });
     expect(error).toContain("unerwartete Seite login.example.com");
     expect(posted).toEqual([]);
+  });
+
+  it("gibt die Zugangsdaten nicht ohne https ein", async () => {
+    const { error, posted } = await logIn("right", { redirect: "http://service.sim.de/" });
+    expect(error).toContain("unerwartete Seite service.sim.de");
+    expect(posted).toEqual([]);
+  });
+
+  it("gibt das Passwort nicht auf einer fremden Seite ein, die nach dem Benutzernamen lädt", async () => {
+    const landing = `${LOGIN_FORM}<script>document.getElementById("alias").addEventListener("input", () => {
+      if (location.host === "service.sim.de") location.replace("https://login.example.com/");
+    })</script>`;
+    const { error, posted } = await logIn("right", { landing, waitMs: 500 });
+    expect(error).not.toBeNull();
+    expect(posted.join()).not.toContain("right");
   });
 
   it("verweist auf das Login-Fenster, wenn die Seite kein Login-Formular zeigt", async () => {

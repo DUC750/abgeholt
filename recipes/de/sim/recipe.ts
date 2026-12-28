@@ -88,9 +88,15 @@ export default defineBrowserRecipe({
       });
     });
     await step("Zugangsdaten eingeben", async () => {
+      // Beide Felder vor der Adressprüfung festhalten: Wechselt die Seite danach, scheitert die Eingabe,
+      // statt auf der neuen Seite ein gleichnamiges Feld zu füllen
+      const usernameInput = await page
+        .getByRole("textbox", { name: "Benutzername" })
+        .elementHandle();
+      const passwordInput = await passwordField.elementHandle();
       assertLoginPage(page);
-      await page.getByRole("textbox", { name: "Benutzername" }).fill(username);
-      await passwordField.fill(password);
+      await usernameInput?.fill(username);
+      await passwordInput?.fill(password);
     });
     await step("Anmeldung abschließen", async () => {
       // „Login“ ist ein Link, der das Formular abschickt: erst die Antwort abwarten, dann die Sitzung prüfen.
