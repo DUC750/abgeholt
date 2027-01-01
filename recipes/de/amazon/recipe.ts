@@ -7,7 +7,7 @@
  */
 import type { Page } from "playwright";
 import type { BrowserContextForRecipe, InvoiceRef } from "../../../src/recipe/contract.ts";
-import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
+import { defineBrowserRecipe, LoginRequiredError } from "../../../src/recipe/contract.ts";
 
 const BASE = "https://www.amazon.de";
 const ORDERS = `${BASE}/your-orders/orders`;
@@ -149,11 +149,16 @@ interface AmazonInvoiceData {
   key: string;
 }
 
-/** Popover einer Bestellung als HTML; eine Fehlerseite ist ein Fehler, nicht „noch keine Rechnung“ (#226) */
+/**
+ * Popover einer Bestellung als HTML. Eine Fehlerseite ist ein Fehler, nicht „noch keine Rechnung“ (#226). Ist die
+ * Sitzung abgelaufen, leitet Amazon auf die Anmeldung um, und die kommt mit HTTP 200 (geprüft 2027-01).
+ */
 async function loadPopover(fetchFile: BrowserContextForRecipe["fetchFile"], url: string) {
   const { status, bytes } = await fetchFile(url);
   if (status !== 200) throw new Error(`HTTP ${status}`);
-  return new TextDecoder().decode(bytes);
+  const html = new TextDecoder().decode(bytes);
+  if (/<form\b[^>]*\/ap\/signin/.test(html)) throw new LoginRequiredError("Sitzung abgelaufen");
+  return html;
 }
 
 /**
