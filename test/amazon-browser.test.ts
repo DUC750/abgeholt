@@ -178,6 +178,20 @@ describe("Rezept amazon-de: Bestellkarten", () => {
     );
     expect(invoices).toEqual([]);
   });
+
+  it("nennt den HTTP-Status, wenn statt der Rechnungen einer Bestellung eine Fehlerseite kommt", async () => {
+    // Sonst gälte die Bestellung als „noch keine Rechnung“ und der Abruf als erfolgreich (#226)
+    const cards = [
+      card(["BESTELLUNG AUFGEGEBEN", "3. März 2026", "SUMME", "29,99 €", `BESTELLNR. ${ORDER}`]),
+    ];
+    const error = await list("Meine Bestellungen", cards, "2026-01-01", async () =>
+      reply("<h1>Service nicht verfügbar</h1>", 503),
+    ).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).message).toContain(
+      "Rechnungen der Bestellung abfragen: HTTP 503",
+    );
+  });
 });
 
 describe("Rezept amazon-de: Herunterladen", () => {
