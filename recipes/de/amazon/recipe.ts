@@ -6,7 +6,7 @@
  * Eine API gibt es nur für Amazon Business.
  */
 import type { Page } from "playwright";
-import type { InvoiceRef } from "../../../src/recipe/contract.ts";
+import type { BrowserContextForRecipe, InvoiceRef } from "../../../src/recipe/contract.ts";
 import { defineBrowserRecipe } from "../../../src/recipe/contract.ts";
 
 const BASE = "https://www.amazon.de";
@@ -149,6 +149,13 @@ interface AmazonInvoiceData {
   key: string;
 }
 
+/** Popover einer Bestellung als HTML; eine Fehlerseite ist ein Fehler, nicht „noch keine Rechnung“ (#226) */
+async function loadPopover(fetchFile: BrowserContextForRecipe["fetchFile"], url: string) {
+  const { status, bytes } = await fetchFile(url);
+  if (status !== 200) throw new Error(`HTTP ${status}`);
+  return new TextDecoder().decode(bytes);
+}
+
 /**
  * Link eines Belegs aus dem gerade geladenen Popover. Der Link aus dem Auflisten taugt dafür nicht: Bei langen Abrufen
  * liefert er später oft kein PDF mehr (gemeldet 2026-12, #214). Kommt seit dem Auflisten ein Beleg derselben Art dazu,
@@ -200,10 +207,10 @@ export default defineBrowserRecipe({
           }
           const { popover } = order;
           if (!popover) continue;
-          const overview = await step("Rechnungen der Bestellung abfragen", () =>
-            fetchFile(popover),
+          const html = await step("Rechnungen der Bestellung abfragen", () =>
+            loadPopover(fetchFile, popover),
           );
-          const documents = documentLinks(new TextDecoder().decode(overview.bytes));
+          const documents = documentLinks(html);
           if (documents.length === 0) {
             log(`Bestellung vom ${date}: noch keine Rechnung`);
             continue;
@@ -232,11 +239,9 @@ export default defineBrowserRecipe({
 
   async download({ step, fetchFile }, invoice) {
     const { popover, key } = invoice.data as AmazonInvoiceData;
-    const path = await step("Link der Rechnung holen", async () => {
-      const overview = await fetchFile(popover);
-      if (overview.status !== 200) throw new Error(`HTTP ${overview.status}`);
-      return currentPath(new TextDecoder().decode(overview.bytes), key);
-    });
+    const path = await step("Link der Rechnung holen", async () =>
+      currentPath(await loadPopover(fetchFile, popover), key),
+    );
     const file = await step("Rechnung herunterladen", () => fetchFile(path));
     if (file.status !== 200) throw new Error(`HTTP ${file.status}`);
     return { bytes: file.bytes, filename: `amazon-${invoice.id.replaceAll("/", "-")}.pdf` };
