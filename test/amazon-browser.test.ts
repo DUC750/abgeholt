@@ -319,6 +319,16 @@ describe("Rezept amazon-de: Herunterladen", () => {
     expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
   });
 
+  it("hält einen bloßen Link zur Anmeldung neben der Rechnung nicht für die Anmeldeseite", async () => {
+    const links = expiringLinks([["Rechnung"]]);
+    const fetchFile: FetchFile = async (url) => {
+      const file = await links.fetchFile(url);
+      if (!url.includes("/invoice/popover")) return file;
+      return reply(`<a href="/ap/signin?x=1">Konto</a>${new TextDecoder().decode(file.bytes)}`);
+    };
+    expect(await listAndDownload({ ...links, fetchFile })).toEqual(["%PDF-1.7 Rechnung"]);
+  });
+
   it("nennt die Datei eines Abos ohne Schrägstrich", async () => {
     const fetchFile: FetchFile = async (url) =>
       reply(url.includes("/invoice/popover") ? popoverHtml(["Rechnung"]) : "%PDF-1.7");
