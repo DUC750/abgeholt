@@ -5,7 +5,11 @@
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import recipe from "../recipes/de/amazon/recipe.ts";
-import { type BrowserContextForRecipe, RecipeStepError } from "../src/recipe/contract.ts";
+import {
+  type BrowserContextForRecipe,
+  LoginRequiredError,
+  RecipeStepError,
+} from "../src/recipe/contract.ts";
 import { baseContext, browserContext } from "../src/recipe/execute.ts";
 
 const ORIGIN = "https://www.amazon.de";
@@ -33,6 +37,10 @@ const reply = (body: string, status = 200) => ({
   contentType: "text/html",
   bytes: new TextEncoder().encode(body),
 });
+
+/** Ohne Sitzung leitet Amazon das Popover auf die Anmeldung um; sie kommt mit HTTP 200 (geprüft 2027-01) */
+const SIGN_IN_PAGE = `<title>Amazon Anmelden</title>
+<form name="signIn" method="post" novalidate action="https://www.amazon.de/ap/signin" class="auth-validate-form"></form>`;
 
 /** Popover einer Bestellung: je Beschriftung ein Link */
 const popoverHtml = (labels: string[], documentId = DOCUMENT_ID) =>
@@ -192,6 +200,17 @@ describe("Rezept amazon-de: Bestellkarten", () => {
       "Rechnungen der Bestellung abfragen: HTTP 503",
     );
   });
+
+  it("verlangt die Anmeldung, wenn beim Auflisten statt der Rechnungen die Anmeldeseite kommt", async () => {
+    const cards = [
+      card(["BESTELLUNG AUFGEGEBEN", "3. März 2026", "SUMME", "29,99 €", `BESTELLNR. ${ORDER}`]),
+    ];
+    const error = await list("Meine Bestellungen", cards, "2026-01-01", async () =>
+      reply(SIGN_IN_PAGE),
+    ).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+  });
 });
 
 describe("Rezept amazon-de: Herunterladen", () => {
@@ -286,5 +305,29 @@ describe("Rezept amazon-de: Herunterladen", () => {
     const [error] = await listAndDownload({ ...links, fetchFile });
     expect(error).toBeInstanceOf(RecipeStepError);
     expect((error as RecipeStepError).message).toContain("Link der Rechnung holen: HTTP 503");
+  });
+
+  it("verlangt die Anmeldung, wenn beim Herunterladen die Anmeldeseite kommt", async () => {
+    const links = expiringLinks([["Rechnung"]]);
+    let popovers = 0;
+    const fetchFile: FetchFile = async (url) =>
+      url.includes("/invoice/popover") && ++popovers > 1
+        ? reply(SIGN_IN_PAGE)
+        : links.fetchFile(url);
+    const [error] = await listAndDownload({ ...links, fetchFile });
+    expect(error).toBeInstanceOf(RecipeStepError);
+    expect((error as RecipeStepError).cause).toBeInstanceOf(LoginRequiredError);
+  });
+
+  it("nennt die Datei eines Abos ohne Schrägstrich", async () => {
+    const fetchFile: FetchFile = async (url) =>
+      reply(url.includes("/invoice/popover") ? popoverHtml(["Rechnung"]) : "%PDF-1.7");
+    const ctx = { ...baseContext(recipe, { secrets: {} }), fetchFile } as BrowserContextForRecipe;
+    const { filename } = await recipe.download(ctx, {
+      id: "D01-1234567-7654321/2026-12-12/Rechnung",
+      date: "2026-12-12",
+      data: { popover: "/your-orders/invoice/popover?orderId=x", key: "Rechnung" },
+    });
+    expect(filename).toBe("amazon-D01-1234567-7654321-2026-12-12-Rechnung.pdf");
   });
 });
